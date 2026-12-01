@@ -676,3 +676,85 @@ body {
 .card--centrada ul {
   text-align: left;
 }
+
+/* Grilla de horario semanal estilo cuaderno escolar (azul, blanco y gris) */
+.horario-cuadricula-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.horario-cuadricula {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: collapse;
+  background-color: #ffffff;
+  border: 1px solid #cbd5e1;
+}
+
+.horario-cuadricula th {
+  background-color: #1e3a5f;
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 0.85rem;
+  padding: 0.65rem 0.5rem;
+  border: 1px solid #cbd5e1;
+  text-align: center;
+  letter-spacing: 0.03em;
+}
+
+.horario-cuadricula td {
+  border: 1px solid #cbd5e1;
+  padding: 0.55rem 0.5rem;
+  vertical-align: middle;
+  text-align: center;
+  font-size: 0.85rem;
+  color: #1e293b;
+}
+
+.horario-cuadricula__num {
+  font-weight: 700;
+  color: #1e3a5f;
+  background-color: #f8fafc;
+  width: 44px;
+}
+
+.horario-cuadricula__hora {
+  font-size: 0.8rem;
+  color: #475569;
+  background-color: #f8fafc;
+  white-space: nowrap;
+}
+
+.horario-cuadricula__recreo td {
+  background-color: #e2e8f0;
+  color: #1e3a5f;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 0.4rem 0.5rem;
+}
+
+.horario-celda-clase {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  background-color: #eff6ff;
+  border-left: 3px solid #2563eb;
+  border-radius: 4px;
+  padding: 0.35rem 0.45rem;
+}
+
+.horario-celda-clase__titulo {
+  font-weight: 700;
+  color: #1e3a8a;
+  font-size: 0.83rem;
+}
+
+.horario-celda-clase__sub {
+  color: #475569;
+  font-size: 0.76rem;
+}
+
+.horario-celda-libre {
+  color: #94a3b8;
+  font-size: 0.8rem;
+}

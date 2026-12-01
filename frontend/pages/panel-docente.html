@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Panel de Docente | Escuela Maestro Feliciano Rodríguez</title>
+  <link rel="stylesheet" href="../css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar__marca">
+      <h1>Escuela Maestro Feliciano Rodríguez</h1>
+      <span>Panel de Docente — Horarios, Alumnos y Reportes a Representantes</span>
+    </div>
+    <nav class="nav-links">
+      <a href="../index.html">Portal Principal</a>
+      <button type="button" id="btn-cerrar-sesion" class="btn-acceso">Cerrar Sesión</button>
+    </nav>
+  </header>
+
+  <main class="contenedor">
+    <section class="hero panel-cabecera">
+      <div>
+        <h2>Panel de Docente</h2>
+        <p id="docente-usuario-actual" class="panel-usuario">Cargando sesión...</p>
+      </div>
+      <button type="button" id="btn-recargar-docente" class="btn-secundario">Actualizar datos</button>
+    </section>
+
+    <div id="mensaje-docente" class="mensaje-estado" role="alert" aria-live="polite"></div>
+
+    <nav class="panel-tabs" aria-label="Secciones del panel de docente">
+      <button type="button" class="panel-tab panel-tab--activa" data-tab="horario">Mi Horario</button>
+      <button type="button" class="panel-tab" data-tab="alumnos">Lista de Alumnos</button>
+      <button type="button" class="panel-tab" data-tab="reportes">Reportes a Padres</button>
+    </nav>
+
+    <!-- Sección 1: Horario en bloques semanales -->
+    <section id="seccion-horario" class="panel-seccion panel-seccion--activa">
+      <article class="card">
+        <h3 id="titulo-horario-docente">Horario de Clases</h3>
+        <div id="bloques-docente-horarios" class="horario-cuadricula-wrap" aria-live="polite"></div>
+      </article>
+    </section>
+
+    <!-- Sección 2: Lista de alumnos -->
+    <section id="seccion-alumnos" class="panel-seccion">
+      <article class="card">
+        <h3>Estudiantes Asignados</h3>
+        <div class="form-grupo">
+          <label for="filtro-seccion-alumnos">Filtrar por sección</label>
+          <select id="filtro-seccion-alumnos">
+            <option value="">Todas mis secciones</option>
+          </select>
+        </div>
+        <div class="tabla-contenedor">
+          <table class="tabla-datos">
+            <thead>
+              <tr>
+                <th>id_estudiante</th>
+                <th>cedula_escolar</th>
+                <th>nombres</th>
+                <th>apellidos</th>
+                <th>id_seccion</th>
+                <th>estado</th>
+              </tr>
+            </thead>
+            <tbody id="tabla-docente-alumnos"></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <!-- Sección 3: Reportes a padres / representantes -->
+    <section id="seccion-reportes" class="panel-seccion">
+      <div class="grid-panel">
+        <article class="card">
+          <h3 id="titulo-form-reporte">Enviar Reporte al Representante</h3>
+          <form id="form-reporte-padre">
+            <div class="form-grupo">
+              <label for="reporte_id_estudiante">Estudiante</label>
+              <select id="reporte_id_estudiante" name="id_estudiante" required></select>
+            </div>
+            <div class="form-grupo">
+              <label for="reporte_representante">Representante principal</label>
+              <input type="text" id="reporte_representante" readonly placeholder="Se completa al elegir estudiante" />
+            </div>
+            <div class="form-grupo">
+              <label for="reporte_tipo">Tipo de reporte</label>
+              <select id="reporte_tipo" name="tipo_reporte" required>
+                <option value="academico">Seguimiento académico</option>
+                <option value="conducta">Convivencia y conducta</option>
+                <option value="asistencia">Asistencia y puntualidad</option>
+              </select>
+            </div>
+            <div class="form-grupo">
+              <label for="reporte_observacion">Observación para el representante</label>
+              <textarea id="reporte_observacion" name="observacion" rows="4" required placeholder="Describe el avance o situación del estudiante..."></textarea>
+            </div>
+            <button type="submit" id="btn-guardar-reporte" class="btn-primario">Guardar reporte</button>
+            <button type="button" id="btn-cancelar-edicion-reporte" class="btn-secundario">Cancelar edición</button>
+          </form>
+        </article>
+
+        <article class="card">
+          <h3>Historial de Reportes Enviados</h3>
+          <div class="tabla-contenedor">
+            <table class="tabla-datos">
+              <thead>
+                <tr>
+                  <th>Fecha</th>
+                  <th>id_estudiante</th>
+                  <th>Representante</th>
+                  <th>Tipo</th>
+                  <th>Observación</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="tabla-docente-reportes"></tbody>
+            </table>
+          </div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    Escuela Maestro Feliciano Rodríguez — Sistema de Gestión Escolar
+  </footer>
+
+  <script src="../js/config.js"></script>
+  <script src="../js/auth.js"></script>
+  <script src="../js/docente.js"></script>
+</body>
+</html>
