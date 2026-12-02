@@ -1,0 +1,90 @@
+/* Enlaces y modal de recuperación en login */
+.login-enlaces {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  font-size: 0.88rem;
+}
+
+.login-enlaces a,
+.btn-link {
+  background: none;
+  border: none;
+  padding: 0;
+  font-family: inherit;
+  font-size: inherit;
+  color: var(--azul-medio);
+  font-weight: bold;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.login-enlaces a:hover,
+.btn-link:hover {
+  text-decoration: underline;
+  color: var(--azul-oscuro);
+}
+
+.modal-fondo {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background-color: rgba(30, 58, 95, 0.55);
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  z-index: 50;
+}
+
+.modal-fondo--activo {
+  display: flex;
+}
+
+.modal-caja {
+  width: 100%;
+  max-width: 460px;
+  background-color: var(--blanco);
+  border: 1px solid var(--gris-borde);
+  border-radius: 8px;
+  padding: 1.5rem;
+  box-shadow: 0 10px 28px rgba(30, 58, 95, 0.22);
+}
+
+.modal-cabecera {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.6rem;
+}
+
+.modal-cabecera h3 {
+  color: var(--azul-oscuro);
+  font-size: 1.15rem;
+}
+
+.modal-cerrar {
+  background: none;
+  border: none;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--gris-texto);
+  cursor: pointer;
+}
+
+.modal-cerrar:hover {
+  color: var(--azul-oscuro);
+}
+
+.modal-acciones {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.modal-acciones .btn-primario {
+  width: auto;
+}

@@ -84,6 +84,7 @@ const API_CONFIG = Object.freeze({
   baseUrl: APP_CONFIG.API_BASE_URL,
   endpoints: Object.freeze({
     login: '/auth/login',
+    recuperarPassword: '/auth/recuperar-password',
     usuarios: '/usuarios',
     docentes: '/docentes',
     representantes: '/representantes',
