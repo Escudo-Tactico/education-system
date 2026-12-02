@@ -1,22 +1,38 @@
 // superadmin.js — Gestión integral para Superadmin
 
 const ROLES_RESPALDO = [
-  { Id_Rol: 1, Nombre_rol: 'Superadmin' },
   { Id_Rol: 2, Nombre_rol: 'Dirección' },
   { Id_Rol: 3, Nombre_rol: 'Secretaría' },
   { Id_Rol: 4, Nombre_rol: 'Docente' },
   { Id_Rol: 5, Nombre_rol: 'Representante' }
 ];
 
+const ID_ROL_SUPERADMIN = 1;
+let rolesPermitidos = [...ROLES_RESPALDO];
+
+function esRolSuperadmin(rol) {
+  if (!rol) return false;
+  const id = Number(rol.Id_Rol ?? rol.id_rol);
+  const nombre = String(rol.Nombre_rol ?? rol.nombre_rol ?? '').trim().toLowerCase();
+  return id === ID_ROL_SUPERADMIN || nombre === 'superadmin';
+}
+
+function obtenerRolesPermitidos(roles) {
+  const base = Array.isArray(roles) && roles.length ? roles : ROLES_RESPALDO;
+  const filtrados = base.filter((rol) => !esRolSuperadmin(rol));
+  return filtrados.length ? filtrados : ROLES_RESPALDO;
+}
+
 function renderizarSelectRoles(roles) {
   const select = document.getElementById('sa_id_rol');
   if (!select) return;
-  const lista = roles.length ? roles : ROLES_RESPALDO;
+  const lista = obtenerRolesPermitidos(roles);
+  rolesPermitidos = lista;
   select.innerHTML = '';
   lista.forEach((rol) => {
     const opt = document.createElement('option');
-    opt.value = rol.Id_Rol;
-    opt.textContent = rol.Nombre_rol;
+    opt.value = rol.Id_Rol ?? rol.id_rol;
+    opt.textContent = rol.Nombre_rol ?? rol.nombre_rol;
     select.appendChild(opt);
   });
 }
@@ -73,26 +89,45 @@ document.addEventListener('DOMContentLoaded', () => {
   iniciarFechaInstitucional();
   document.getElementById('btn-cerrar-sesion')?.addEventListener('click', cerrarSesion);
 
-  const vincular = (id, endpoint, datosFn, recargar = true) => {
+  const vincular = (id, endpoint, datosFn, recargar = true, validarFn = null) => {
     document.getElementById(id)?.addEventListener('submit', async (e) => {
       e.preventDefault();
       try {
-        const res = await fetchSeguro(endpoint, { method: 'POST', body: JSON.stringify(datosFn()) });
+        const datos = datosFn();
+        if (validarFn) {
+          validarFn(datos);
+        }
+        const res = await fetchSeguro(endpoint, { method: 'POST', body: JSON.stringify(datos) });
         mostrarToast(res.mensaje || 'Operación completada.', 'exito');
         e.target.reset();
+        renderizarSelectRoles(rolesPermitidos);
         if (recargar) cargarDatosSuperadmin();
       } catch (error) {
-        mostrarToast(traducirErrorConexion(error), 'error');
+        mostrarToast(error.esValidacionLocal ? error.message : traducirErrorConexion(error), 'error');
       }
     });
   };
 
-  vincular('form-usuario-sa', API_CONFIG.endpoints.superadminUsuarios, () => ({
-    id_rol: document.getElementById('sa_id_rol').value,
-    nombre_usuario: document.getElementById('sa_nombre_usuario').value.trim(),
-    correo: document.getElementById('sa_correo').value.trim(),
-    contraseña: document.getElementById('sa_contraseña').value
-  }));
+  vincular(
+    'form-usuario-sa',
+    API_CONFIG.endpoints.superadminUsuarios,
+    () => ({
+      id_rol: document.getElementById('sa_id_rol').value,
+      nombre_usuario: document.getElementById('sa_nombre_usuario').value.trim(),
+      correo: document.getElementById('sa_correo').value.trim(),
+      contraseña: document.getElementById('sa_contraseña').value
+    }),
+    true,
+    (datos) => {
+      const idRol = Number(datos.id_rol);
+      const rolElegido = rolesPermitidos.find((r) => Number(r.Id_Rol ?? r.id_rol) === idRol);
+      if (!rolElegido || esRolSuperadmin(rolElegido) || idRol === ID_ROL_SUPERADMIN) {
+        const err = new Error('No se permite crear ni asignar el rol de Superadmin.');
+        err.esValidacionLocal = true;
+        throw err;
+      }
+    }
+  );
 
   vincular('form-periodo-sa', API_CONFIG.endpoints.superadminPeriodos, () => ({
     nombre_periodo: document.getElementById('sa_nombre_periodo').value.trim(),
