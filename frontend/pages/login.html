@@ -4,113 +4,96 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Iniciar Sesión | Escuela Maestro Feliciano Rodríguez</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
   <link rel="stylesheet" href="../css/styles.css" />
 </head>
-<body>
-  <header class="topbar">
-    <div class="topbar__marca">
-      <div class="topbar__marca-grupo">
-        <svg class="topbar__icono" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-          <rect x="4" y="18" width="40" height="26" rx="3" fill="#e8f0f8" fill-opacity="0.2" stroke="#e8f0f8" stroke-width="2"/>
-          <path d="M24 4L4 18h40L24 4z" fill="#e8f0f8" fill-opacity="0.3" stroke="#e8f0f8" stroke-width="2" stroke-linejoin="round"/>
-          <rect x="14" y="28" width="8" height="16" rx="1" fill="none" stroke="#e8f0f8" stroke-width="2"/>
-          <rect x="26" y="28" width="8" height="8" rx="1" fill="none" stroke="#e8f0f8" stroke-width="2"/>
-          <circle cx="24" cy="13" r="3" fill="#e8f0f8" fill-opacity="0.6"/>
-          <line x1="24" y1="4" x2="24" y2="2" stroke="#e8f0f8" stroke-width="2" stroke-linecap="round"/>
-          <line x1="22" y1="2" x2="26" y2="2" stroke="#e8f0f8" stroke-width="2" stroke-linecap="round"/>
-        </svg>
+<body class="min-h-screen flex flex-col">
+  <header class="bg-[#0d47a1] text-white shadow-md no-print">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center text-[#e3f2fd]">
+          <i class="fa-solid fa-school text-xl"></i>
+        </div>
         <div>
-          <h1>Escuela Maestro Feliciano Rodríguez</h1>
-          <span>Acceso Institucional por Rol</span>
+          <h1 class="text-lg font-bold leading-tight">Escuela Maestro Feliciano Rodríguez</h1>
+          <p class="text-xs text-[#e3f2fd]">Acceso Institucional por Rol</p>
         </div>
       </div>
+      <nav class="flex items-center gap-2">
+        <a href="../index.html" class="btn-menu-nav"><i class="fa-solid fa-arrow-left"></i> Volver al Portal</a>
+      </nav>
     </div>
-    <nav class="nav-links" aria-label="Navegación">
-      <a href="../index.html">Volver al Portal</a>
-    </nav>
   </header>
 
-  <main class="contenedor contenedor--estrecho">
-    <section class="card">
-      <h2>Iniciar Sesión</h2>
-      <p class="bloque-subtitulo">
+  <main class="max-w-md w-full mx-auto px-4 py-10 flex-1 anim-entrada">
+    <section class="bg-white border border-[#d0d7de] rounded-2xl shadow-sm p-6">
+      <h2 class="text-xl font-bold text-[#0d47a1] mb-1">Iniciar Sesión</h2>
+      <p class="text-sm text-[#4a5568] mb-5">
         Ingresa con tu correo o usuario registrado para acceder a tu módulo asignado.
       </p>
 
-      <form id="form-login" novalidate>
-        <div class="form-grupo">
-          <label for="correo">Correo electrónico o usuario</label>
-          <input
-            type="text"
-            id="correo"
-            name="correo"
-            placeholder="usuario@institucion.edu"
-            autocomplete="username"
-            required
-          />
+      <form id="form-login" class="space-y-4" novalidate>
+        <div>
+          <label for="correo" class="block text-sm font-semibold text-[#0d47a1] mb-1">Correo electrónico o usuario</label>
+          <input type="text" id="correo" name="correo" placeholder="usuario@institucion.edu" autocomplete="username"
+            class="w-full px-3 py-2 border border-[#d0d7de] rounded-lg focus:outline-none focus:border-[#1976d2]" required />
         </div>
 
-        <div class="form-grupo">
-          <label for="password">Contraseña</label>
-          <input
-            type="password"
-            id="password"
-            name="password"
-            placeholder="Ingresa tu contraseña"
-            autocomplete="current-password"
-            required
-          />
+        <div>
+          <label for="password" class="block text-sm font-semibold text-[#0d47a1] mb-1">Contraseña</label>
+          <input type="password" id="password" name="password" placeholder="Ingresa tu contraseña" autocomplete="current-password"
+            class="w-full px-3 py-2 border border-[#d0d7de] rounded-lg focus:outline-none focus:border-[#1976d2]" required />
         </div>
 
-        <div class="login-enlaces">
-          <button type="button" id="btn-abrir-recuperacion" class="btn-link">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <button type="button" id="btn-abrir-recuperacion" class="text-[#1976d2] font-semibold hover:underline cursor-pointer">
             ¿Olvidaste tu contraseña?
           </button>
-          <a href="registro.html">¿No tienes cuenta? Regístrate</a>
+          <a href="registro.html" class="text-[#1976d2] font-semibold hover:underline">
+            ¿No tienes cuenta? Regístrate
+          </a>
         </div>
 
         <p id="mensaje-login" class="mensaje-estado" role="alert" aria-live="polite"></p>
 
-        <button type="submit" id="btn-login" class="btn-primario">Ingresar</button>
+        <button type="submit" id="btn-login" class="btn-aceptar w-full">
+          <i class="fa-solid fa-right-to-bracket"></i> Ingresar
+        </button>
       </form>
     </section>
   </main>
 
   <div id="modal-recuperacion" class="modal-fondo" role="dialog" aria-modal="true" aria-labelledby="titulo-recuperacion" hidden>
-    <div class="modal-caja">
-      <div class="modal-cabecera">
-        <h3 id="titulo-recuperacion">Recuperar contraseña</h3>
-        <button type="button" id="btn-cerrar-recuperacion" class="modal-cerrar" aria-label="Cerrar">&times;</button>
+    <div class="modal-caja anim-entrada">
+      <div class="flex items-center justify-between mb-3">
+        <h3 id="titulo-recuperacion" class="text-lg font-bold text-[#0d47a1]">Recuperar contraseña</h3>
+        <button type="button" id="btn-cerrar-recuperacion" class="text-[#4a5568] hover:text-[#0d47a1] text-2xl leading-none cursor-pointer" aria-label="Cerrar">&times;</button>
       </div>
-      <p class="bloque-subtitulo">
+      <p class="text-sm text-[#4a5568] mb-4">
         Ingresa el correo electrónico afiliado a tu cuenta para enviarte las instrucciones de recuperación.
       </p>
-      <form id="form-recuperar" novalidate>
-        <div class="form-grupo">
-          <label for="correo-recuperacion">Correo electrónico afiliado</label>
-          <input
-            type="email"
-            id="correo-recuperacion"
-            name="correo"
-            placeholder="usuario@institucion.edu"
-            autocomplete="email"
-            required
-          />
+      <form id="form-recuperar" class="space-y-4" novalidate>
+        <div>
+          <label for="correo-recuperacion" class="block text-sm font-semibold text-[#0d47a1] mb-1">Correo electrónico afiliado</label>
+          <input type="email" id="correo-recuperacion" name="correo" placeholder="usuario@institucion.edu" autocomplete="email"
+            class="w-full px-3 py-2 border border-[#d0d7de] rounded-lg focus:outline-none focus:border-[#1976d2]" required />
         </div>
         <p id="mensaje-recuperacion" class="mensaje-estado" role="alert" aria-live="polite"></p>
-        <div class="modal-acciones">
-          <button type="button" id="btn-cancelar-recuperacion" class="btn-secundario">Cancelar</button>
-          <button type="submit" id="btn-recuperar" class="btn-primario">Enviar solicitud</button>
+        <div class="flex justify-end gap-2">
+          <button type="button" id="btn-cancelar-recuperacion" class="btn-cancelar">Cancelar</button>
+          <button type="submit" id="btn-recuperar" class="btn-aceptar">Enviar solicitud</button>
         </div>
       </form>
     </div>
   </div>
 
-  <footer class="footer">
+  <footer class="bg-white border-t border-[#d0d7de] text-center py-4 text-xs text-[#4a5568] no-print">
     Escuela Maestro Feliciano Rodríguez — Sistema de Gestión Escolar
   </footer>
 
   <script src="../js/config.js"></script>
+  <script src="../js/ui.js"></script>
   <script src="../js/auth.js"></script>
 </body>
 </html>

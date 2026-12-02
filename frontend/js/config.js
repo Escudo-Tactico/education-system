@@ -1,4 +1,4 @@
-// config.js — Configuración central del frontend
+// config.js — Configuración central del frontend y esquema de Supabase
 
 const APP_CONFIG = Object.freeze({
   INSTITUCION: Object.freeze({
@@ -6,15 +6,15 @@ const APP_CONFIG = Object.freeze({
     subtitulo: 'Portal Institucional y Gestión Escolar'
   }),
 
-  // Ajustar según entorno local o despliegue
   API_BASE_URL: 'http://localhost:3000/api',
 
   STORAGE_KEYS: Object.freeze({
-    TOKEN: 'emfr_token',
-    USUARIO: 'emfr_usuario'
+    TOKEN: 'mf_token',
+    USUARIO: 'mf_usuario'
   }),
 
   ROLES: Object.freeze({
+    SUPERADMIN: 'superadmin',
     DIRECCION: 'direccion',
     SECRETARIA: 'secretaria',
     DOCENTE: 'docente',
@@ -28,55 +28,28 @@ const APP_CONFIG = Object.freeze({
     RECHAZADA: 'rechazada'
   }),
 
-  CHECKLIST_DOCUMENTOS: Object.freeze([
-    { campo: 'partida_nacimiento', etiqueta: 'Partida de nacimiento' },
-    { campo: 'cedula_representante', etiqueta: 'Cédula del representante' },
-    { campo: 'cedula_estudiante', etiqueta: 'Cédula o cédula escolar del estudiante' },
-    { campo: 'fotos', etiqueta: 'Fotos tipo carnet' },
-    { campo: 'planillas', etiqueta: 'Planillas de inscripción' }
-  ]),
-
-  // Tablas y columnas exactas de Supabase + entidades pendientes (ver PROJECT_CONTEXT.md)
+  // Tablas y columnas exactas de Supabase
   CAMPOS_MODELO: Object.freeze({
     Roles: Object.freeze(['Id_Rol', 'Nombre_rol', 'Descripcion']),
-    Usuarios: Object.freeze([
-      'id_usuario', 'nombre_usuario', 'correo', 'contraseña',
-      'id_rol', 'estado', 'fecha_creacion'
-    ]),
-    Docentes: Object.freeze([
-      'id_docente', 'id_usuario', 'cedula', 'nombres', 'apellidos',
-      'telefono', 'correo', 'direccion', 'estado'
-    ]),
-    Representantes: Object.freeze([
-      'id_representante', 'id_usuario', 'cedula',
-      'Nombres', 'Apellidos', // mayúsculas tal cual en Supabase
-      'telefono', 'correo', 'direccion'
-    ]),
-    Estudiantes: Object.freeze([
-      'id_estudiante', 'cedula_escolar', 'nombres', 'apellidos',
-      'fecha_nacimiento', 'sexo', 'direccion', 'estado'
-    ]),
-    Estudiante_representante: Object.freeze([
-      'id_representante_estudiante', 'id_estudiante',
-      'id_representante', 'parentesco', 'es_principal'
-    ]),
-    // Pendientes de levantamiento en BD
-    Secciones: Object.freeze([
-      'id_seccion', 'grado', 'letra_seccion', 'periodo_escolar', 'id_docente'
-    ]),
-    Inscripciones: Object.freeze([
-      'id_inscripcion', 'fecha_inscripcion', 'estado', 'id_estudiante', 'id_seccion'
-    ]),
-    Checklist_documento: Object.freeze([
-      'id_checklist', 'partida_nacimiento', 'cedula_representante',
-      'cedula_estudiante', 'fotos', 'planillas', 'id_inscripcion'
-    ]),
-    Calificaciones: Object.freeze([
-      'id_nota', 'lapso', 'asignatura', 'nota', 'id_estudiante'
-    ]),
-    Horarios_aulas: Object.freeze([
-      'id_seccion', 'id_docente', 'grado', 'letra_seccion', 'bloque_horario', 'aula'
-    ])
+    Usuarios: Object.freeze(['id_usuario', 'id_rol', 'nombre_usuario', 'correo', 'contraseña', 'estado', 'fecha_creacion']),
+    Docentes: Object.freeze(['id_docente', 'id_usuario', 'cedula', 'nombres', 'apellidos', 'telefono', 'correo', 'direccion', 'estado']),
+    Representantes: Object.freeze(['id_representante', 'id_usuario', 'cedula', 'Nombres', 'Apellidos', 'telefono', 'correo', 'direccion']),
+    Estudiantes: Object.freeze(['id_estudiante', 'cedula_escolar', 'nombres', 'apellidos', 'fecha_nacimiento', 'sexo', 'direccion', 'estado']),
+    'Estudiante-representante': Object.freeze(['id_representante_estudiante', 'id_estudiante', 'id_representante', 'parentesco', 'es_principal']),
+    'Periodo academicos': Object.freeze(['id_periodo', 'nombre_periodo', 'fecha_inicio', 'fecha_fin', 'estado']),
+    Grados: Object.freeze(['id_grado', 'nombre_grado', 'descripcion', 'estado']),
+    Secciones: Object.freeze(['id_seccion', 'id_grado', 'nombre_seccion', 'capacidad', 'estado']),
+    Asignaturas: Object.freeze(['id_asignatura', 'nombre_asignatura', 'descripcion', 'estado']),
+    Aula: Object.freeze(['id_aula', 'nombre_aula', 'descripcion', 'estado']),
+    Turnos: Object.freeze(['id_turno', 'nombre_turno', 'hora_inicio', 'hora_fin', 'estado']),
+    Inscripciones: Object.freeze(['id_inscripcion', 'id_estudiante', 'id_periodo', 'id_grado', 'id_seccion', 'fecha_inscripcion', 'estado']),
+    Documentos: Object.freeze(['id_documento', 'nombre_documento', 'descripcion', 'obligatorio', 'estado']),
+    Calificaciones: Object.freeze(['id_calificacion', 'id_estudiante', 'id_asignatura', 'calificacion', 'actividad', 'observacion', 'fecha_registro', 'id_usuario_registro']),
+    Solicitudes_modificacion: Object.freeze(['id_solicitud', 'id_calificacion', 'id_usuario_solicitante', 'id_usuario_autorizador', 'nota_anterior', 'nota_nueva', 'motivo', 'estado']),
+    Reportes: Object.freeze(['id_reporte', 'id_estudiante', 'id_representante', 'id_usuario_autor', 'titulo', 'tipo_reporte', 'comentario', 'fecha_creacion']),
+    Galeria: Object.freeze(['id_foto', 'id_usuario', 'titulo', 'descripcion', 'ruta_imagen', 'fecha_publicacion', 'estado']),
+    'Inftomacion institucional': Object.freeze(['id_informacion', 'id_usuario', 'mision', 'vision', 'objetivos', 'descripcion', 'fecha_actualizacion']),
+    Bitacora: Object.freeze(['id_bitacora', 'in_usuario', 'accion_grado', 'descripcion', 'motivo', 'fecha_hora'])
   })
 });
 
@@ -84,19 +57,39 @@ const API_CONFIG = Object.freeze({
   baseUrl: APP_CONFIG.API_BASE_URL,
   endpoints: Object.freeze({
     login: '/auth/login',
+    registro: '/auth/registro',
     recuperarPassword: '/auth/recuperar-password',
-    usuarios: '/usuarios',
-    docentes: '/docentes',
-    representantes: '/representantes',
-    estudiantes: '/estudiantes',
-    secciones: '/secciones',
-    inscripciones: '/inscripciones',
-    checklist: '/checklist',
-    horarios: '/horarios'
+    portalGaleria: '/portal/galeria',
+    portalInformacion: '/portal/informacion',
+    portalDocentes: '/portal/docentes',
+    superadminUsuarios: '/superadmin/usuarios',
+    superadminRoles: '/superadmin/roles',
+    superadminPeriodos: '/superadmin/periodos',
+    superadminGaleria: '/superadmin/galeria',
+    superadminInformacion: '/superadmin/informacion',
+    superadminBitacora: '/superadmin/bitacora',
+    directorDocentes: '/director/docentes',
+    directorCatalogo: '/director/catalogo',
+    directorGrados: '/director/grados',
+    directorAsignaturas: '/director/asignaturas',
+    directorAulas: '/director/aulas',
+    directorTurnos: '/director/turnos',
+    directorSolicitudes: '/director/solicitudes',
+    directorBitacora: '/director/bitacora',
+    estudiantes: '/secretaria/estudiantes',
+    secciones: '/secretaria/secciones',
+    inscripciones: '/secretaria/inscripciones',
+    documentos: '/secretaria/documentos',
+    secretariaHorarios: '/secretaria/horarios',
+    secretariaReportes: '/secretaria/reportes',
+    docenteHorarios: '/docente/horarios',
+    docenteCalificaciones: '/docente/calificaciones',
+    docenteSolicitudes: '/docente/solicitudes',
+    docenteReportes: '/docente/reportes',
+    representanteResumen: '/representante/resumen'
   })
 });
 
-// Construye URL completa evitando barras duplicadas
 function construirUrlApi(ruta = '') {
   const base = APP_CONFIG.API_BASE_URL.replace(/\/+$/, '');
   const segmento = String(ruta).replace(/^\/+/, '');
