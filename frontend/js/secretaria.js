@@ -1,13 +1,60 @@
-// secretaria.js — Gestión de estudiantes, secciones, horarios, inscripciones, documentos y notificaciones
+// secretaria.js — Gestión de estudiantes, secciones, horarios, inscripciones, checklist documental y notificaciones
+
+const CHECKLIST_DOCUMENTOS_BASE = [
+  { id_documento: 1, nombre_documento: 'Partida de nacimiento', obligatorio: true, estado: 'pendiente' },
+  { id_documento: 2, nombre_documento: 'Copia de cédula de representante', obligatorio: true, estado: 'pendiente' },
+  { id_documento: 3, nombre_documento: 'Fotos tipo carnet', obligatorio: true, estado: 'pendiente' },
+  { id_documento: 4, nombre_documento: 'Boletín de notas', obligatorio: false, estado: 'opcional' }
+];
 
 function formatearValorCeldaSecretaria(campo, valor) {
+  if (campo === 'obligatorio') {
+    return valor === true || valor === 1 || valor === '1' ? 'Obligatorio' : 'Opcional';
+  }
   if (campo === 'estado') {
     if (valor === 1 || valor === true || valor === '1' || valor === 'activo') return 'Activo';
     if (valor === 0 || valor === false || valor === '0' || valor === 'inactivo') return 'Inactivo';
+    if (valor === 'entregado') return 'Entregado';
+    if (valor === 'pendiente') return 'Pendiente';
+    if (valor === 'opcional') return 'Opcional';
     return valor ?? '—';
   }
   if (typeof valor === 'boolean') return valor ? 'Sí' : 'No';
   return valor ?? '—';
+}
+
+function normalizarFilaInscripcion(fila) {
+  const rep = fila.representante || fila.datos_representante || {};
+  const nombreCompleto =
+    fila.representante_nombre_completo ||
+    [rep.nombres ?? fila.rep_nombres, rep.apellidos ?? fila.rep_apellidos]
+      .filter(Boolean)
+      .join(' ')
+      .trim();
+
+  return {
+    ...fila,
+    representante_nombre: nombreCompleto || '—',
+    representante_cedula: rep.cedula ?? fila.rep_cedula ?? fila.cedula_representante ?? '—',
+    representante_telefono: rep.telefono ?? fila.rep_telefono ?? fila.telefono_representante ?? '—',
+    representante_parentesco: fila.parentesco ?? rep.parentesco ?? fila.rep_parentesco ?? '—',
+    representante_ocupacion: rep.ocupacion ?? fila.rep_ocupacion ?? fila.ocupacion_representante ?? '—',
+    representante_direccion: rep.direccion ?? fila.rep_direccion ?? fila.direccion_representante ?? '—'
+  };
+}
+
+function sincronizarChecklistConCatalogo(documentosBackend = []) {
+  if (!Array.isArray(documentosBackend) || !documentosBackend.length) return;
+  const checkboxes = document.querySelectorAll('.chk-recaudo-doc');
+  checkboxes.forEach((chk) => {
+    const nombre = (chk.dataset.nombre || '').toLowerCase();
+    const coincidencia = documentosBackend.find((d) =>
+      (d.nombre_documento || '').toLowerCase().includes(nombre.slice(0, 12))
+    );
+    if (coincidencia?.id_documento) {
+      chk.dataset.idDocumento = String(coincidencia.id_documento);
+    }
+  });
 }
 
 function pintarTablaSecretaria(idTbody, filas, campos) {
@@ -110,17 +157,29 @@ async function cargarPanelSecretaria() {
       'estado'
     ]);
 
-    pintarTablaSecretaria('tabla-sec-inscripciones', inscRes.inscripciones || [], [
+    const inscripcionesNormalizadas = (inscRes.inscripciones || []).map(normalizarFilaInscripcion);
+    pintarTablaSecretaria('tabla-sec-inscripciones', inscripcionesNormalizadas, [
       'id_inscripcion',
       'id_estudiante',
       'id_periodo',
       'id_grado',
       'id_seccion',
       'fecha_inscripcion',
-      'estado'
+      'estado',
+      'representante_nombre',
+      'representante_cedula',
+      'representante_telefono',
+      'representante_parentesco',
+      'representante_ocupacion',
+      'representante_direccion'
     ]);
 
-    pintarTablaSecretaria('tabla-sec-documentos', docRes.documentos || [], [
+    const docsLista = Array.isArray(docRes.documentos) && docRes.documentos.length
+      ? docRes.documentos
+      : CHECKLIST_DOCUMENTOS_BASE;
+
+    sincronizarChecklistConCatalogo(docRes.documentos || []);
+    pintarTablaSecretaria('tabla-sec-documentos', docsLista, [
       'id_documento',
       'nombre_documento',
       'obligatorio',
@@ -173,21 +232,53 @@ document.addEventListener('DOMContentLoaded', () => {
   vincularFormulario('form-inscripcion', API_CONFIG.endpoints.inscripciones, () => {
     const fechaInput = document.getElementById('insc_fecha_inscripcion').value;
     const fechaHoy = new Date().toISOString().slice(0, 10);
+
+    const representante = {
+      cedula: document.getElementById('rep_cedula').value.trim(),
+      nombres: document.getElementById('rep_nombres').value.trim(),
+      apellidos: document.getElementById('rep_apellidos').value.trim(),
+      telefono: document.getElementById('rep_telefono').value.trim(),
+      direccion: document.getElementById('rep_direccion').value.trim(),
+      ocupacion: document.getElementById('rep_ocupacion').value.trim()
+    };
+
+    const parentesco = document.getElementById('rep_parentesco').value;
+
     return {
       id_estudiante: Number(document.getElementById('insc_id_estudiante').value),
       id_periodo: Number(document.getElementById('insc_id_periodo').value),
       id_grado: Number(document.getElementById('insc_id_grado').value),
       id_seccion: Number(document.getElementById('insc_id_seccion').value),
       fecha_inscripcion: fechaInput || fechaHoy,
-      estado: document.getElementById('insc_estado').value
+      estado: document.getElementById('insc_estado').value,
+      parentesco,
+      representante
     };
   });
 
-  vincularFormulario('form-documento', API_CONFIG.endpoints.documentos, () => ({
-    nombre_documento: document.getElementById('doc_nombre_documento').value.trim(),
-    descripcion: document.getElementById('doc_descripcion').value.trim(),
-    obligatorio: document.getElementById('doc_obligatorio').checked
-  }));
+  vincularFormulario('form-documento', API_CONFIG.endpoints.documentos, () => {
+    const idInscripcion = Number(document.getElementById('doc_id_inscripcion').value);
+    const fechaEntregaInput = document.getElementById('doc_fecha_entrega').value;
+    const fechaHoy = new Date().toISOString().slice(0, 10);
+    const observacion = document.getElementById('doc_observacion').value.trim();
+
+    const recaudos = Array.from(document.querySelectorAll('.chk-recaudo-doc')).map((chk, idx) => ({
+      id_inscripcion: idInscripcion,
+      id_documento: Number(chk.dataset.idDocumento || idx + 1),
+      nombre_documento: chk.dataset.nombre,
+      obligatorio: chk.dataset.obligatorio === 'true',
+      estado: chk.checked ? 'entregado' : 'pendiente',
+      fecha_entrega: chk.checked ? (fechaEntregaInput || fechaHoy) : null,
+      observacion
+    }));
+
+    return {
+      id_inscripcion: idInscripcion,
+      fecha_entrega: fechaEntregaInput || fechaHoy,
+      observacion,
+      recaudos
+    };
+  });
 
   vincularFormulario('form-reporte-sec', API_CONFIG.endpoints.secretariaReportes, () => {
     const repValor = document.getElementById('sec_rep_id_representante')?.value;
