@@ -1,11 +1,21 @@
-// secretaria.js — Gestión de estudiantes, secciones, horarios, inscripciones, documentos y reportes
+// secretaria.js — Gestión de estudiantes, secciones, horarios, inscripciones, documentos y notificaciones
+
+function formatearValorCeldaSecretaria(campo, valor) {
+  if (campo === 'estado') {
+    if (valor === 1 || valor === true || valor === '1' || valor === 'activo') return 'Activo';
+    if (valor === 0 || valor === false || valor === '0' || valor === 'inactivo') return 'Inactivo';
+    return valor ?? '—';
+  }
+  if (typeof valor === 'boolean') return valor ? 'Sí' : 'No';
+  return valor ?? '—';
+}
 
 function pintarTablaSecretaria(idTbody, filas, campos) {
   const tbody = document.getElementById(idTbody);
   if (!tbody) return;
   tbody.innerHTML = '';
 
-  if (!filas.length) {
+  if (!Array.isArray(filas) || !filas.length) {
     tbody.innerHTML = `<tr><td colspan="${campos.length}" class="p-4 text-center text-[#4a5568]">Sin registros disponibles.</td></tr>`;
     return;
   }
@@ -15,35 +25,60 @@ function pintarTablaSecretaria(idTbody, filas, campos) {
     campos.forEach((campo) => {
       const td = document.createElement('td');
       td.className = 'p-2.5';
-      const valor = fila[campo];
-      td.textContent = typeof valor === 'boolean' ? (valor ? 'Sí' : 'No') : (valor ?? '—');
+      td.textContent = formatearValorCeldaSecretaria(campo, fila[campo]);
       tr.appendChild(td);
     });
     tbody.appendChild(tr);
   });
 }
 
-function pintarHorariosSecretaria({ secciones = [], grados = [], aulas = [], turnos = [] }) {
+function pintarHorariosSecretaria({
+  horarios = [],
+  asignaciones = [],
+  secciones = [],
+  grados = [],
+  aulas = [],
+  turnos = []
+}) {
   const tbody = document.getElementById('tabla-sec-horarios');
   if (!tbody) return;
   tbody.innerHTML = '';
 
-  if (!secciones.length) {
-    tbody.innerHTML = '<tr><td colspan="5" class="p-4 text-center text-[#4a5568]">No hay horarios o secciones configuradas.</td></tr>';
+  const filasBase = Array.isArray(horarios) && horarios.length ? horarios : secciones;
+  if (!filasBase.length) {
+    tbody.innerHTML = '<tr><td colspan="6" class="p-4 text-center text-[#4a5568]">No hay horarios o secciones configuradas.</td></tr>';
     return;
   }
 
-  secciones.forEach((sec, idx) => {
-    const grado = grados.find((g) => g.id_grado === sec.id_grado);
-    const aula = aulas[idx % Math.max(aulas.length, 1)];
-    const turno = turnos[idx % Math.max(turnos.length, 1)];
+  filasBase.forEach((item, idx) => {
+    const asignacion = item.id_asignacion
+      ? asignaciones.find((a) => a.id_asignacion === item.id_asignacion)
+      : asignaciones[idx];
+
+    const idSeccion = item.id_seccion ?? asignacion?.id_seccion;
+    const seccion = secciones.find((s) => s.id_seccion === idSeccion) || (!item.id_horario ? item : null);
+
+    const idGrado = seccion?.id_grado ?? item.id_grado;
+    const grado = grados.find((g) => g.id_grado === idGrado);
+
+    const idAula = asignacion?.id_aula ?? item.id_aula;
+    const aula = aulas.find((a) => a.id_aula === idAula) || aulas[idx % Math.max(aulas.length, 1)];
+
+    const idTurno = asignacion?.id_turno ?? item.id_turno;
+    const turno = turnos.find((t) => t.id_turno === idTurno) || turnos[idx % Math.max(turnos.length, 1)];
+
+    const diaSemana = item.dia_semana || 'Por asignar';
+    const horaInicio = item.hora_inicio || turno?.hora_inicio || '07:30';
+    const horaFin = item.hora_fin || turno?.hora_fin || '12:35';
+
     const tr = document.createElement('tr');
     tr.innerHTML = `
-      <td class="p-2.5">${sec.nombre_seccion}</td>
-      <td class="p-2.5">${grado ? grado.nombre_grado : `Grado #${sec.id_grado}`}</td>
+      <td class="p-2.5">${seccion ? seccion.nombre_seccion : (idSeccion ? `Sección #${idSeccion}` : '—')}</td>
+      <td class="p-2.5">${grado ? grado.nombre_grado : (idGrado ? `Grado #${idGrado}` : '—')}</td>
+      <td class="p-2.5">${diaSemana}</td>
       <td class="p-2.5">${aula ? aula.nombre_aula : 'Por asignar'}</td>
       <td class="p-2.5">${turno ? turno.nombre_turno : 'Mañana'}</td>
-      <td class="p-2.5">${turno ? `${turno.hora_inicio} - ${turno.hora_fin}` : '07:30 - 12:35'}</td>
+      <td class="p-2.5">${horaInicio} - ${horaFin}</td>
     `;
     tbody.appendChild(tr);
   });
@@ -59,10 +94,39 @@ async function cargarPanelSecretaria() {
       fetchSeguro(API_CONFIG.endpoints.secretariaHorarios)
     ]);
 
-    pintarTablaSecretaria('tabla-sec-estudiantes', estRes.estudiantes || [], ['id_estudiante', 'cedula_escolar', 'nombres', 'apellidos', 'estado']);
-    pintarTablaSecretaria('tabla-sec-secciones', secRes.secciones || [], ['id_seccion', 'id_grado', 'nombre_seccion', 'capacidad', 'estado']);
-    pintarTablaSecretaria('tabla-sec-inscripciones', inscRes.inscripciones || [], ['id_inscripcion', 'id_estudiante', 'id_periodo', 'id_grado', 'id_seccion', 'estado']);
-    pintarTablaSecretaria('tabla-sec-documentos', docRes.documentos || [], ['id_documento', 'nombre_documento', 'obligatorio', 'estado']);
+    pintarTablaSecretaria('tabla-sec-estudiantes', estRes.estudiantes || [], [
+      'id_estudiante',
+      'cedula_escolar',
+      'nombres',
+      'apellidos',
+      'estado'
+    ]);
+
+    pintarTablaSecretaria('tabla-sec-secciones', secRes.secciones || [], [
+      'id_seccion',
+      'id_grado',
+      'nombre_seccion',
+      'capacidad',
+      'estado'
+    ]);
+
+    pintarTablaSecretaria('tabla-sec-inscripciones', inscRes.inscripciones || [], [
+      'id_inscripcion',
+      'id_estudiante',
+      'id_periodo',
+      'id_grado',
+      'id_seccion',
+      'fecha_inscripcion',
+      'estado'
+    ]);
+
+    pintarTablaSecretaria('tabla-sec-documentos', docRes.documentos || [], [
+      'id_documento',
+      'nombre_documento',
+      'obligatorio',
+      'estado'
+    ]);
+
     pintarHorariosSecretaria(horRes || {});
   } catch (error) {
     mostrarToast(traducirErrorConexion(error), 'error');
@@ -106,13 +170,18 @@ document.addEventListener('DOMContentLoaded', () => {
     capacidad: Number(document.getElementById('sec_capacidad').value)
   }));
 
-  vincularFormulario('form-inscripcion', API_CONFIG.endpoints.inscripciones, () => ({
-    id_estudiante: Number(document.getElementById('insc_id_estudiante').value),
-    id_periodo: Number(document.getElementById('insc_id_periodo').value),
-    id_grado: Number(document.getElementById('insc_id_grado').value),
-    id_seccion: Number(document.getElementById('insc_id_seccion').value),
-    estado: document.getElementById('insc_estado').value
-  }));
+  vincularFormulario('form-inscripcion', API_CONFIG.endpoints.inscripciones, () => {
+    const fechaInput = document.getElementById('insc_fecha_inscripcion').value;
+    const fechaHoy = new Date().toISOString().slice(0, 10);
+    return {
+      id_estudiante: Number(document.getElementById('insc_id_estudiante').value),
+      id_periodo: Number(document.getElementById('insc_id_periodo').value),
+      id_grado: Number(document.getElementById('insc_id_grado').value),
+      id_seccion: Number(document.getElementById('insc_id_seccion').value),
+      fecha_inscripcion: fechaInput || fechaHoy,
+      estado: document.getElementById('insc_estado').value
+    };
+  });
 
   vincularFormulario('form-documento', API_CONFIG.endpoints.documentos, () => ({
     nombre_documento: document.getElementById('doc_nombre_documento').value.trim(),
@@ -120,12 +189,19 @@ document.addEventListener('DOMContentLoaded', () => {
     obligatorio: document.getElementById('doc_obligatorio').checked
   }));
 
-  vincularFormulario('form-reporte-sec', API_CONFIG.endpoints.secretariaReportes, () => ({
-    id_estudiante: Number(document.getElementById('sec_rep_id_estudiante').value),
-    titulo: document.getElementById('sec_rep_titulo').value.trim(),
-    comentario: document.getElementById('sec_rep_comentario').value.trim(),
-    tipo_reporte: 'administrativo'
-  }));
+  vincularFormulario('form-reporte-sec', API_CONFIG.endpoints.secretariaReportes, () => {
+    const repValor = document.getElementById('sec_rep_id_representante')?.value;
+    const payload = {
+      id_estudiante: Number(document.getElementById('sec_rep_id_estudiante').value),
+      titulo: document.getElementById('sec_rep_titulo').value.trim(),
+      comentario: document.getElementById('sec_rep_comentario').value.trim(),
+      tipo_reporte: 'administrativo'
+    };
+    if (repValor) {
+      payload.id_representante = Number(repValor);
+    }
+    return payload;
+  });
 
   cargarPanelSecretaria();
 });
