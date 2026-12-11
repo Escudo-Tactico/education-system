@@ -1,6 +1,6 @@
 # Backend PHP — Escuela Maestro Feliciano Rodríguez
 
-API REST en **PHP 8+** conectada a Supabase mediante PostgREST (`curl` + `openssl`), usando sesiones nativas de PHP (sin JWT ni dependencias externas obligatorias).
+API REST en **PHP 8+** conectada a Supabase mediante PostgREST (`curl` + `openssl`), usando sesiones nativas de PHP.
 
 ## Requisitos
 - PHP 8.0 o superior (`C:\xampp\php\php.exe` en XAMPP) con las extensiones `curl`, `openssl`, `json` y `mbstring` habilitadas.
