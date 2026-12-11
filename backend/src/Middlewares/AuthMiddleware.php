@@ -4,13 +4,11 @@ declare(strict_types=1);
 
 namespace App\Middlewares;
 
-use App\Config\Env;
 use App\Core\Http;
-use App\Core\Jwt;
-use Throwable;
+use App\Core\Session;
 
 /**
- * Middlewares de verificación de token JWT y autorización por rol.
+ * Middlewares de verificación de sesión PHP y autorización por rol.
  */
 final class AuthMiddleware
 {
@@ -41,22 +39,12 @@ final class AuthMiddleware
                 ? trim(substr($authHeader, 7))
                 : '';
 
-            if ($token === '') {
-                return Http::json(['mensaje' => 'Acceso no autorizado. Inicia sesión para continuar.'], 401);
+            $usuario = Session::obtenerUsuario($token !== '' ? $token : null);
+            if (!is_array($usuario)) {
+                return Http::json(['mensaje' => 'Acceso no autorizado o sesión expirada. Inicia sesión para continuar.'], 401);
             }
 
-            $secret = trim((string) Env::get('JWT_SECRET', ''));
-            if ($secret === '') {
-                error_log('[AuthMiddleware] JWT_SECRET no configurado en el servidor.');
-                return Http::json(['mensaje' => 'Configuración de autenticación incompleta en el servidor.'], 500);
-            }
-
-            try {
-                $req['usuario'] = Jwt::decode($token, $secret);
-            } catch (Throwable $e) {
-                return Http::json(['mensaje' => 'Tu sesión ha expirado o el token no es válido.'], 401);
-            }
-
+            $req['usuario'] = $usuario;
             return $next($req);
         };
     }

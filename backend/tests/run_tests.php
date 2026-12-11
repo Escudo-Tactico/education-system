@@ -7,8 +7,8 @@ require_once dirname(__DIR__) . '/src/Routes/api.php';
 
 use App\Config\SupabaseClient;
 use App\Core\Http;
-use App\Core\Jwt;
 use App\Core\Router;
+use App\Core\Session;
 use App\Middlewares\AuthMiddleware;
 
 $failures = 0;
@@ -35,35 +35,21 @@ function assertSame(mixed $expected, mixed $actual, string $label): void
 }
 
 // Configurar entorno de prueba aislado
-putenv('JWT_SECRET=test_secret_siges_2026_muy_seguro');
-$_ENV['JWT_SECRET'] = 'test_secret_siges_2026_muy_seguro';
 putenv('ALLOW_PUBLIC_REGISTRATION=false');
 $_ENV['ALLOW_PUBLIC_REGISTRATION'] = 'false';
 
 Http::enableTestMode();
+Session::enableTestMode();
 
-// 1. Pruebas JWT estrictas
-$secret = 'test_secret_siges_2026_muy_seguro';
-$token = Jwt::encode(['id_usuario' => 7, 'Nombre_rol' => 'Secretaría'], $secret, 3600);
-$decoded = Jwt::decode($token, $secret);
-assertSame(7, $decoded['id_usuario'] ?? null, 'JWT decode devuelve id_usuario');
-assertSame('Secretaría', $decoded['Nombre_rol'] ?? null, 'JWT decode devuelve Nombre_rol');
+// 1. Pruebas de sesiones nativas PHP (sin JWT)
+$sessionId = Session::iniciar(['id_usuario' => 7, 'Nombre_rol' => 'Secretaría']);
+$sessionUser = Session::obtenerUsuario($sessionId);
+assertSame(7, $sessionUser['id_usuario'] ?? null, 'Session devuelve id_usuario');
+assertSame('Secretaría', $sessionUser['Nombre_rol'] ?? null, 'Session devuelve Nombre_rol');
+assertSame(null, Session::obtenerUsuario('token_inexistente_123456'), 'Session rechaza id inválido');
 
-$jwtEmptySecretFailed = false;
-try {
-    Jwt::encode(['id_usuario' => 1], '');
-} catch (Throwable) {
-    $jwtEmptySecretFailed = true;
-}
-assertTrue($jwtEmptySecretFailed, 'JWT rechaza secreto vacío');
-
-$jwtTamperedFailed = false;
-try {
-    Jwt::decode($token . 'tamper', $secret);
-} catch (Throwable) {
-    $jwtTamperedFailed = true;
-}
-assertTrue($jwtTamperedFailed, 'JWT rechaza firma alterada');
+Session::cerrar($sessionId);
+assertSame(null, Session::obtenerUsuario($sessionId), 'Session cerrada deja de ser válida');
 
 // 2. Normalización de roles
 assertSame('direccion', AuthMiddleware::normalizarRol('Dirección'), 'normalizarRol quita tildes');
@@ -154,7 +140,7 @@ $resLoginOk = $router->dispatch([
     'body' => ['correo' => 'secre@escuela.edu', 'password' => 'ClaveSegura123'],
 ]);
 assertSame(200, $resLoginOk['status'], 'Login válido devuelve 200');
-assertTrue(!empty($resLoginOk['body']['token']), 'Login válido emite token JWT');
+assertTrue(!empty($resLoginOk['body']['token']), 'Login válido emite identificador de sesión');
 
 $resLoginInactivo = $router->dispatch([
     'method' => 'POST',
@@ -191,7 +177,7 @@ $resForbiddenSuperadmin = $router->dispatch([
 ]);
 assertSame(403, $resForbiddenSuperadmin['status'], 'Secretaría no puede acceder a rutas de Superadmin');
 
-$tokenSuperadmin = Jwt::encode(['id_usuario' => 1, 'id_rol' => 1, 'Nombre_rol' => 'Superadmin'], $secret);
+$tokenSuperadmin = Session::iniciar(['id_usuario' => 1, 'id_rol' => 1, 'Nombre_rol' => 'Superadmin']);
 $resCrearSuperadminBloqueado = $router->dispatch([
     'method' => 'POST',
     'path' => '/api/superadmin/usuarios',
@@ -210,7 +196,7 @@ assertSame(201, $resCrearUsuarioValido['status'], 'Superadmin puede crear usuari
 assertTrue(!isset($resCrearUsuarioValido['body']['usuario']['contraseña']), 'Respuesta de creación oculta hash de contraseña');
 
 // 8. Director: bitácora y aprobación de solicitud de nota
-$tokenDirector = Jwt::encode(['id_usuario' => 2, 'id_rol' => 2, 'Nombre_rol' => 'Dirección'], $secret);
+$tokenDirector = Session::iniciar(['id_usuario' => 2, 'id_rol' => 2, 'Nombre_rol' => 'Dirección']);
 $resDirBitacora = $router->dispatch([
     'method' => 'GET',
     'path' => '/api/director/bitacora',
@@ -227,7 +213,7 @@ $resAprobarSol = $router->dispatch([
 ]);
 assertSame(200, $resAprobarSol['status'], 'PUT /api/director/solicitudes/5 devuelve 200');
 
-// 9. Secretaría: checklist de recaudos y ruta de estudiantes
+// 9. Secretaría: checklist de recaudos
 $resChecklist = $router->dispatch([
     'method' => 'POST',
     'path' => '/api/secretaria/documentos',
@@ -243,7 +229,7 @@ $resChecklist = $router->dispatch([
 assertSame(201, $resChecklist['status'], 'POST /api/secretaria/documentos soporta checklist recaudos');
 
 // 10. Representante: resumen
-$tokenRep = Jwt::encode(['id_usuario' => 50, 'id_rol' => 5, 'Nombre_rol' => 'Representante'], $secret);
+$tokenRep = Session::iniciar(['id_usuario' => 50, 'id_rol' => 5, 'Nombre_rol' => 'Representante']);
 $resRep = $router->dispatch([
     'method' => 'GET',
     'path' => '/api/representante/resumen',
@@ -253,7 +239,23 @@ $resRep = $router->dispatch([
 assertSame(200, $resRep['status'], 'GET /api/representante/resumen devuelve 200');
 assertSame(201, $resRep['body']['estudiantes'][0]['id_estudiante'] ?? null, 'Resumen representante incluye estudiante vinculado');
 
-// 11. Ruta inexistente -> 404
+// 11. Logout invalida sesión
+$resLogout = $router->dispatch([
+    'method' => 'POST',
+    'path' => '/api/auth/logout',
+    'headers' => ['Authorization' => "Bearer {$tokenRep}"],
+    'body' => [],
+]);
+assertSame(200, $resLogout['status'], 'POST /api/auth/logout devuelve 200');
+$resRepTrasLogout = $router->dispatch([
+    'method' => 'GET',
+    'path' => '/api/representante/resumen',
+    'headers' => ['Authorization' => "Bearer {$tokenRep}"],
+    'body' => [],
+]);
+assertSame(401, $resRepTrasLogout['status'], 'Sesión cerrada es rechazada con 401');
+
+// 12. Ruta inexistente -> 404
 $res404 = $router->dispatch(['method' => 'GET', 'path' => '/api/no-existe', 'headers' => [], 'body' => []]);
 assertSame(404, $res404['status'], 'Ruta desconocida devuelve 404');
 

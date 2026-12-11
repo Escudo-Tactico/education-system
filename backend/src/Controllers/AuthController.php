@@ -6,7 +6,7 @@ namespace App\Controllers;
 
 use App\Config\Env;
 use App\Core\Http;
-use App\Core\Jwt;
+use App\Core\Session;
 use App\Middlewares\BitacoraMiddleware;
 
 /**
@@ -26,11 +26,6 @@ final class AuthController extends BaseController
 
         if ($correo === '' || $password === '') {
             return Http::json(['mensaje' => 'Ingresa tu correo o usuario y tu contraseña.'], 400);
-        }
-
-        $secret = trim((string) Env::get('JWT_SECRET', ''));
-        if ($secret === '') {
-            return $this->logAndRespondError('AuthController::login', 'JWT_SECRET no configurado.', 'El servicio de autenticación no está configurado correctamente.', 500);
         }
 
         $identificadorSeguro = str_replace('"', '\"', $correo);
@@ -69,7 +64,7 @@ final class AuthController extends BaseController
             'Nombre_rol' => $nombreRol,
         ];
 
-        $token = Jwt::encode($payload, $secret, 28800);
+        $token = Session::iniciar($payload);
 
         BitacoraMiddleware::registrarBitacora(
             $this->supabase,
@@ -201,5 +196,21 @@ final class AuthController extends BaseController
         return Http::json([
             'mensaje' => 'Solicitud de recuperación registrada en el sistema. El envío automático de correos aún está pendiente de configuración; contacta con Dirección o Superadministrador si requieres restablecimiento inmediato.',
         ], 202);
+    }
+
+    public function logout(array $req): array
+    {
+        $headers = $req['headers'] ?? [];
+        $authHeader = '';
+        foreach ($headers as $key => $val) {
+            if (strtolower((string) $key) === 'authorization') {
+                $authHeader = trim((string) $val);
+                break;
+            }
+        }
+        $token = str_starts_with($authHeader, 'Bearer ') ? trim(substr($authHeader, 7)) : null;
+        Session::cerrar($token);
+
+        return Http::json(['mensaje' => 'Sesión cerrada correctamente.'], 200);
     }
 }

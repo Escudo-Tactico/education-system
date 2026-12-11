@@ -41,6 +41,7 @@ function registrarRutasApi(Router $router, ?SupabaseClient $supabase): void
 
     // Autenticación
     $router->post('/api/auth/login', [$auth, 'login']);
+    $router->post('/api/auth/logout', [$auth, 'logout']);
     $router->post('/api/auth/registro', [$auth, 'registrarRepresentantePublico']);
     $router->post('/api/auth/recuperar-password', [$auth, 'recuperarPassword']);
 

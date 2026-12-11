@@ -1,6 +1,6 @@
 # Backend PHP — Escuela Maestro Feliciano Rodríguez
 
-API REST en **PHP 8+** conectada a Supabase mediante PostgREST (`curl` + `openssl`), sin dependencias externas obligatorias.
+API REST en **PHP 8+** conectada a Supabase mediante PostgREST (`curl` + `openssl`), usando sesiones nativas de PHP (sin JWT ni dependencias externas obligatorias).
 
 ## Requisitos
 - PHP 8.0 o superior (`C:\xampp\php\php.exe` en XAMPP) con las extensiones `curl`, `openssl`, `json` y `mbstring` habilitadas.
@@ -11,7 +11,6 @@ API REST en **PHP 8+** conectada a Supabase mediante PostgREST (`curl` + `openss
    - `APP_ENV=development`
    - `SUPABASE_URL`
    - `SUPABASE_SERVICE_ROLE_KEY`
-   - `JWT_SECRET` (obligatorio; sin clave fija de respaldo)
    - `CORS_ALLOWED_ORIGINS` (orígenes permitidos separados por coma)
    - `ALLOW_PUBLIC_REGISTRATION=false` (mantiene bloqueado el autorregistro público según la regla institucional)
 2. Inicia el servidor integrado de PHP en el puerto `3000` (compatible con `API_BASE_URL` del frontend):
