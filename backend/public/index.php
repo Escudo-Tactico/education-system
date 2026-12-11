@@ -1,0 +1,52 @@
+<?php
+
+declare(strict_types=1);
+
+require_once dirname(__DIR__) . '/src/bootstrap.php';
+require_once dirname(__DIR__) . '/src/Routes/api.php';
+
+use App\Config\SupabaseClient;
+use App\Core\Http;
+use App\Core\Router;
+
+$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+$origin = $_SERVER['HTTP_ORIGIN'] ?? null;
+
+if (Http::applyCors($origin, $method)) {
+    exit;
+}
+
+$requestUri = $_SERVER['REQUEST_URI'] ?? '/';
+$path = parse_url($requestUri, PHP_URL_PATH) ?: '/';
+
+// Soportar despliegue en subcarpeta bajo Apache/XAMPP si SCRIPT_NAME contiene un prefijo
+$scriptDir = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '')), '/');
+if ($scriptDir !== '' && $scriptDir !== '/' && str_starts_with($path, $scriptDir)) {
+    $path = substr($path, strlen($scriptDir)) ?: '/';
+}
+
+$headers = function_exists('getallheaders') ? (getallheaders() ?: []) : [];
+if (!isset($headers['Authorization']) && isset($_SERVER['HTTP_AUTHORIZATION'])) {
+    $headers['Authorization'] = $_SERVER['HTTP_AUTHORIZATION'];
+}
+
+$supabase = SupabaseClient::fromEnv();
+if ($supabase === null) {
+    error_log('Advertencia: faltan SUPABASE_URL o SUPABASE_SERVICE_ROLE_KEY en el entorno.');
+}
+
+$router = new Router();
+registrarRutasApi($router, $supabase);
+
+try {
+    $router->dispatch([
+        'method' => $method,
+        'path' => $path,
+        'headers' => $headers,
+        'body' => Http::readJsonBody(),
+        'params' => [],
+    ]);
+} catch (Throwable $e) {
+    error_log('[API Fatal] ' . $e->getMessage());
+    Http::json(['mensaje' => 'Error interno al procesar la solicitud.'], 500);
+}

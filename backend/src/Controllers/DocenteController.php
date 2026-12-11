@@ -1,0 +1,155 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controllers;
+
+use App\Core\Http;
+
+/**
+ * Controlador Docente: horarios, calificaciones, solicitudes de cambio de nota y reportes.
+ */
+final class DocenteController extends BaseController
+{
+    public function listarHorariosDocente(array $req): array
+    {
+        if ($err = $this->asegurarDb()) {
+            return $err;
+        }
+
+        $secciones = $this->supabase->select('Secciones', 'id_seccion,id_grado,nombre_seccion,capacidad,estado', [], ['order' => 'id_seccion.asc']);
+        $grados = $this->supabase->select('Grados', 'id_grado,nombre_grado,estado', [], ['order' => 'id_grado.asc']);
+        $aulas = $this->supabase->select('Aula', 'id_aula,nombre_aula,estado', [], ['order' => 'id_aula.asc']);
+        $turnos = $this->supabase->select('Turnos', 'id_turno,nombre_turno,hora_inicio,hora_fin,estado', [], ['order' => 'id_turno.asc']);
+
+        foreach ([$secciones, $grados, $aulas, $turnos] as $consulta) {
+            if ($consulta['error'] !== null) {
+                return $this->logAndRespondError('DocenteController::listarHorariosDocente', $consulta['error'], 'No se pudieron consultar las secciones y horarios.', 500);
+            }
+        }
+
+        return Http::json([
+            'secciones' => $secciones['data'] ?? [],
+            'grados' => $grados['data'] ?? [],
+            'aulas' => $aulas['data'] ?? [],
+            'turnos' => $turnos['data'] ?? [],
+        ], 200);
+    }
+
+    public function listarCalificaciones(array $req): array
+    {
+        if ($err = $this->asegurarDb()) {
+            return $err;
+        }
+
+        $res = $this->supabase->select(
+            'Calificaciones',
+            'id_calificacion,id_estudiante,id_asignatura,calificacion,actividad,observacion,fecha_registro,id_usuario_registro',
+            [],
+            ['order' => 'id_calificacion.desc']
+        );
+
+        if ($res['error'] !== null) {
+            return $this->logAndRespondError('DocenteController::listarCalificaciones', $res['error'], 'No se pudieron consultar las calificaciones.', 500);
+        }
+
+        return Http::json(['calificaciones' => $res['data'] ?? []], 200);
+    }
+
+    public function registrarCalificacion(array $req): array
+    {
+        if ($err = $this->asegurarDb()) {
+            return $err;
+        }
+
+        $body = $req['body'] ?? [];
+        $idEstudiante = $body['id_estudiante'] ?? null;
+        $idAsignatura = $body['id_asignatura'] ?? null;
+        $calificacion = $body['calificacion'] ?? null;
+        $actividad = trim((string) ($body['actividad'] ?? ''));
+
+        if (!$idEstudiante || !$idAsignatura || $calificacion === null || $calificacion === '' || $actividad === '') {
+            return Http::json(['mensaje' => 'Estudiante, asignatura, actividad y calificación son obligatorios.'], 400);
+        }
+
+        $res = $this->supabase->insert('Calificaciones', [
+            'id_estudiante' => $idEstudiante,
+            'id_asignatura' => $idAsignatura,
+            'calificacion' => $calificacion,
+            'actividad' => $actividad,
+            'observacion' => (string) ($body['observacion'] ?? ''),
+            'fecha_registro' => gmdate('c'),
+            'id_usuario_registro' => $req['usuario']['id_usuario'] ?? null,
+        ], true);
+
+        if ($res['error'] !== null) {
+            return $this->logAndRespondError('DocenteController::registrarCalificacion', $res['error'], 'No se pudo registrar la calificación.', 400);
+        }
+
+        return Http::json(['mensaje' => 'Calificación registrada correctamente.', 'calificacion' => $res['data']], 201);
+    }
+
+    public function solicitarModificacionNota(array $req): array
+    {
+        if ($err = $this->asegurarDb()) {
+            return $err;
+        }
+
+        $body = $req['body'] ?? [];
+        $idCalificacion = $body['id_calificacion'] ?? null;
+        $notaNueva = $body['nota_nueva'] ?? null;
+        $motivo = trim((string) ($body['motivo'] ?? ''));
+
+        if (!$idCalificacion || $notaNueva === null || $notaNueva === '' || $motivo === '') {
+            return Http::json(['mensaje' => 'Calificación, nota nueva y motivo son obligatorios.'], 400);
+        }
+
+        $res = $this->supabase->insert('Solicitudes_modificacion', [
+            'id_calificacion' => $idCalificacion,
+            'id_usuario_solicitante' => $req['usuario']['id_usuario'] ?? null,
+            'id_usuario_autorizador' => null,
+            'nota_anterior' => $body['nota_anterior'] ?? null,
+            'nota_nueva' => $notaNueva,
+            'motivo' => $motivo,
+            'estado' => 'pendiente',
+        ], true);
+
+        if ($res['error'] !== null) {
+            return $this->logAndRespondError('DocenteController::solicitarModificacionNota', $res['error'], 'No se pudo enviar la solicitud de modificación.', 400);
+        }
+
+        return Http::json(['mensaje' => 'Solicitud enviada a Dirección para su revisión.', 'solicitud' => $res['data']], 201);
+    }
+
+    public function crearReporteDocente(array $req): array
+    {
+        if ($err = $this->asegurarDb()) {
+            return $err;
+        }
+
+        $body = $req['body'] ?? [];
+        $idEstudiante = $body['id_estudiante'] ?? null;
+        $titulo = trim((string) ($body['titulo'] ?? ''));
+        $comentario = trim((string) ($body['comentario'] ?? ''));
+
+        if (!$idEstudiante || $titulo === '' || $comentario === '') {
+            return Http::json(['mensaje' => 'Estudiante, título y comentario son obligatorios.'], 400);
+        }
+
+        $res = $this->supabase->insert('Reportes', [
+            'id_estudiante' => $idEstudiante,
+            'id_representante' => $body['id_representante'] ?? null,
+            'id_usuario_autor' => $req['usuario']['id_usuario'] ?? null,
+            'titulo' => $titulo,
+            'tipo_reporte' => $body['tipo_reporte'] ?? 'academico',
+            'comentario' => $comentario,
+            'fecha_creacion' => gmdate('c'),
+        ], true);
+
+        if ($res['error'] !== null) {
+            return $this->logAndRespondError('DocenteController::crearReporteDocente', $res['error'], 'No se pudo crear el reporte.', 400);
+        }
+
+        return Http::json(['mensaje' => 'Reporte enviado correctamente.', 'reporte' => $res['data']], 201);
+    }
+}
