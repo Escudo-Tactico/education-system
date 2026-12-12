@@ -1,8 +1,23 @@
-# CakePHP 3
-
+# Environment files and local secrets
 .env
-backend/.env
+.env.*
+!.env.example
+!.env.*.example
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.*.example
 
+# Local backups and temporary editor files
+*.bak
+*.backup
+*.old
+*.orig
+*~
+*.swp
+*.swo
+
+# CakePHP 3
 /vendor/*
 /config/app.php
 
@@ -13,7 +28,6 @@ backend/.env
 /tmp/cache/views/*
 !/tmp/cache/views/empty
 /tmp/sessions/*
-!/tmp/sessions/empty
 /tmp/tests/*
 !/tmp/tests/empty
 
@@ -21,7 +35,6 @@ backend/.env
 !/logs/empty
 
 # CakePHP 2
-
 /app/tmp/*
 /app/Config/core.php
 /app/Config/database.php
