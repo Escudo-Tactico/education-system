@@ -205,7 +205,7 @@ final class SupabaseClient
                 continue;
             }
             if (is_array($condition) && isset($condition['in'])) {
-                $values = array_map(fn ($v) => is_numeric($v) ? (string) $v : '"' . str_replace('"', '\\"', (string) $v) . '"', $condition['in']);
+                $values = array_map(fn ($v) => is_numeric($v) ? (string) $v : '"' . str_replace('"', '\"', (string) $v) . '"', $condition['in']);
                 $queryParts[] = rawurlencode((string) $column) . '=in.(' . implode(',', $values) . ')';
                 continue;
             }
@@ -283,7 +283,7 @@ final class SupabaseClient
         if ($body !== null) {
             try {
                 $jsonBody = json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-            } catch (\\JsonException $e) {
+            } catch (\JsonException $e) {
                 return ['data' => null, 'error' => 'El cuerpo de la solicitud contiene datos que no se pueden codificar como JSON.', 'status' => 400];
             }
         }
