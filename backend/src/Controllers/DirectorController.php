@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Core\Http;
+use App\Middlewares\AuthMiddleware;
 
 /**
  * Controlador de Dirección: docentes, catálogo académico, solicitudes y bitácora.
@@ -70,7 +71,7 @@ final class DirectorController extends BaseController
             ['maybeSingle' => true]
         );
         if ($rolUsuario['error'] !== null || !is_array($rolUsuario['data']) ||
-            \App\Middlewares\AuthMiddleware::normalizarRol((string) $rolUsuario['data']['nombre_rol']) !== 'docente') {
+            AuthMiddleware::normalizarRol((string) $rolUsuario['data']['nombre_rol']) !== 'docente') {
             return Http::json(['mensaje' => 'El usuario seleccionado debe tener asignado el rol DOCENTE.'], 400);
         }
 
