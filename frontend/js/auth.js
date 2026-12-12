@@ -19,10 +19,23 @@ function obtenerUsuarioActual() {
   }
 }
 
-function cerrarSesion() {
-  localStorage.removeItem(AUTH_STORAGE_KEYS.token);
-  localStorage.removeItem(AUTH_STORAGE_KEYS.usuario);
-  window.location.href = '../index.html';
+async function cerrarSesion() {
+  const token = localStorage.getItem(AUTH_STORAGE_KEYS.token);
+  try {
+    if (token) {
+      await fetch(`${API_CONFIG.baseUrl}/auth/logout`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+    }
+  } catch (error) {
+    // Aunque el servidor no responda, se limpia la sesión local para cerrar el acceso en este navegador.
+    console.warn('No se pudo confirmar el cierre de sesión en el servidor.', error);
+  } finally {
+    localStorage.removeItem(AUTH_STORAGE_KEYS.token);
+    localStorage.removeItem(AUTH_STORAGE_KEYS.usuario);
+    window.location.href = '../index.html';
+  }
 }
 
 function normalizarNombreRol(rol) {
