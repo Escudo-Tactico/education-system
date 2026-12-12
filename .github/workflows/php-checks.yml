@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - rey-line
+      - rey-line-premerge-fixes-20261212
   pull_request:
     branches:
       - main
