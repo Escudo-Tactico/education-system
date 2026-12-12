@@ -157,7 +157,7 @@ final class DirectorController extends BaseController
                 'id_usuario_autorizador' => $req['usuario']['id_usuario'] ?? null,
                 'fecha_respuesta' => gmdate('c'),
             ],
-            ['id_solicitud' => "eq.{$id}"],
+            ['id_solicitud' => "eq.{$id}", 'estado' => 'eq.PENDIENTE'],
             true
         );
 
