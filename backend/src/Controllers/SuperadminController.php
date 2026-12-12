@@ -272,7 +272,7 @@ final class SuperadminController extends BaseController
 
         $res = $idFoto
             ? $this->supabase->updatePrivileged('galeria', $registro, ['id_foto' => "eq.{$idFoto}"], true)
-            : $this->supabase->insert('galeria', $registro, true);
+            : $this->supabase->insertPrivileged('galeria', $registro);
 
         if ($res['error'] !== null) {
             return $this->logAndRespondError('SuperadminController::guardarFotoGaleria', $res['error'], 'No se pudo guardar la imagen en Galeria.', 400);
@@ -307,7 +307,7 @@ final class SuperadminController extends BaseController
 
         $res = $idInfo
             ? $this->supabase->updatePrivileged('informacion_institucional', $registro, ['id_informacion' => "eq.{$idInfo}"], true)
-            : $this->supabase->insert('informacion_institucional', $registro, true);
+            : $this->supabase->insertPrivileged('informacion_institucional', $registro);
 
         if ($res['error'] !== null) {
             return $this->logAndRespondError('SuperadminController::guardarInformacionInstitucional', $res['error'], 'No se pudo actualizar la información institucional.', 400);
