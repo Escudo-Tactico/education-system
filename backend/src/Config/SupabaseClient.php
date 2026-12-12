@@ -161,11 +161,11 @@ final class SupabaseClient
 
     public function authRecover(string $email, ?string $redirectTo = null): array
     {
-        $payload = ['email' => $email];
+        $url = $this->baseUrl . '/auth/v1/recover';
         if ($redirectTo !== null && trim($redirectTo) !== '') {
-            $payload['redirect_to'] = trim($redirectTo);
+            $url .= '?redirect_to=' . rawurlencode(trim($redirectTo));
         }
-        return $this->request('POST', $this->baseUrl . '/auth/v1/recover', $payload, [], null, null, true);
+        return $this->request('POST', $url, ['email' => $email], [], null, null, true);
     }
 
     public function authUpdateUserPassword(string $accessToken, string $password): array
