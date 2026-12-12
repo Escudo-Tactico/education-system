@@ -38,16 +38,16 @@ final class DirectorController extends BaseController
         }
 
         $body = $req['body'] ?? [];
-        $cedula = trim((string) ($body['cedula'] ?? ''));
+        $cedula = trim((string) ($body['cedula'] ?? ''));\n        $idUsuario = filter_var($body['id_usuario'] ?? null, FILTER_VALIDATE_INT);
         $nombres = trim((string) ($body['nombres'] ?? ''));
         $apellidos = trim((string) ($body['apellidos'] ?? ''));
 
-        if ($cedula === '' || $nombres === '' || $apellidos === '') {
+        if ($cedula === '' || $nombres === '' || $apellidos === '' || $idUsuario === false || $idUsuario < 1) {
             return Http::json(['mensaje' => 'Cédula, nombres y apellidos son obligatorios.'], 400);
         }
 
         $res = $this->supabase->insert('docentes', [
-            'id_usuario' => $body['id_usuario'] ?? null,
+            'id_usuario' => $idUsuario,
             'cedula' => $cedula,
             'nombres' => $nombres,
             'apellidos' => $apellidos,
@@ -148,7 +148,7 @@ final class DirectorController extends BaseController
             'solicitudes_modificacion_notas',
             [
                 'estado' => $estado,
-                'id_usuario_autorizador' => $req['usuario']['id_usuario'] ?? null,
+                'id_usuario_autorizador' => $req['usuario']['id_usuario'] ?? null,\n                'fecha_respuesta' => gmdate('c'),
             ],
             ['id_solicitud' => "eq.{$id}"],
             true
@@ -206,7 +206,7 @@ final class DirectorController extends BaseController
             }
         }
 
-        $res = $this->supabase->insert($tabla, $body, true);
+        $payload = $body;\n        if (array_key_exists('estado', $payload)) {\n            $payload['estado'] = filter_var($payload['estado'], FILTER_VALIDATE_BOOLEAN);\n        }\n\n        $res = $this->supabase->insert($tabla, $payload, true);
         if ($res['error'] !== null) {
             return $this->logAndRespondError("DirectorController::{$tabla}", $res['error'], "No se pudo guardar el registro en {$tabla}.", 400);
         }
