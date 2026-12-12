@@ -72,6 +72,18 @@ foreach ($requests as $request) {
 }
 check(($loginAuthRequest['password'] ?? '') === PasswordHasher::toAuthPassword('ClaveDePrueba'), 'El login envía MD5 doble a Supabase Auth.');
 check(PasswordHasher::toAuthPassword('ClaveDePrueba') === md5(md5('ClaveDePrueba')), 'El helper calcula MD5 dos veces.');
+$resetResponse = $authController->restablecerPassword([
+    'headers' => ['Authorization' => 'Bearer recovery-access-token'],
+    'body' => ['password' => 'NuevaClaveSegura2026!'],
+]);
+check(($resetResponse['status'] ?? 0) === 200, 'El endpoint completa la recuperación de contraseña con un token válido.');
+$resetRequest = null;
+foreach ($requests as $request) {
+    if (($request['method'] ?? '') === 'PUT' && str_contains($request['url'], '/auth/v1/user')) {
+        $resetRequest = json_decode((string) $request['body'], true);
+    }
+}
+check(($resetRequest['password'] ?? '') === PasswordHasher::toAuthPassword('NuevaClaveSegura2026!'), 'El restablecimiento también envía MD5 doble a Supabase Auth.');
 
 $middleware = AuthMiddleware::verificarToken($client);
 $next = static fn (array $request): array => ['status' => 200, 'body' => ['usuario' => $request['usuario'] ?? null]];
