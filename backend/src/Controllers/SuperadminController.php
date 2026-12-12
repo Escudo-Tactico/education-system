@@ -179,7 +179,9 @@ final class SuperadminController extends BaseController
 
         $res = $this->supabase->updatePrivileged('usuarios', $campos, ['id_usuario' => 'eq.' . $id], true);
         if ($res['error'] !== null) return $this->logAndRespondError('SuperadminController::actualizarUsuario', $res['error'], 'No se pudo actualizar el usuario.', 400);
-        return Http::json(['mensaje' => 'Usuario actualizado correctamente.', 'usuario' => $res['data']], 200);
+        $usuario = is_array($res['data']) ? $res['data'] : [];
+        unset($usuario['auth_user_id']);
+        return Http::json(['mensaje' => 'Usuario actualizado correctamente.', 'usuario' => $usuario], 200);
     }
 
     public function listarRoles(array $req): array
