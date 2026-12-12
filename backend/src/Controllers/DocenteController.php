@@ -159,7 +159,7 @@ final class DocenteController extends BaseController
             'calificacion' => $calificacion,
             'actividad' => $actividad,
             'observacion' => (string) ($body['observacion'] ?? ''),
-            'fecha_registro' => gmdate('c'),
+            'fecha_registro' => gmdate('Y-m-d'),
             'id_usuario_registro' => $req['usuario']['id_usuario'] ?? null,
             'id_asignacion' => $idAsignacion,
             'id_lapso' => $idLapso,
