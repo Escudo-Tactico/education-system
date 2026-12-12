@@ -52,7 +52,7 @@ verifyRepresentante(($response['status'] ?? 0) === 200, 'El resumen del represen
 verifyRepresentante(($response['body']['representante']['nombres'] ?? '') === 'Ana', 'El perfil usa la columna nombres en minúsculas.');
 verifyRepresentante(($response['body']['representante']['apellidos'] ?? '') === 'Pérez', 'El perfil usa la columna apellidos en minúsculas.');
 $profileRequest = $requests[0] ?? [];
-verifyRepresentante(str_contains((string) ($profileRequest['url'] ?? ''), 'select=id_representante%2Ccedula%2Cnombres%2Capellidos%2Ctelefono%2Ccorreo'), 'La consulta solicita nombres de columnas válidos en Supabase.');
+verifyRepresentante(str_contains((string) ($profileRequest['url'] ?? ''), 'select=id_representante,cedula,nombres,apellidos,telefono,correo'), 'La consulta solicita nombres de columnas válidos en Supabase.');
 
 Http::disableTestMode();
 if ($failures > 0) {
