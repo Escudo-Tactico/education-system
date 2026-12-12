@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/src/bootstrap.php';
 
-use App\\Config\\SupabaseClient;
-use App\\Middlewares\\BitacoraMiddleware;
+use App\Config\SupabaseClient;
+use App\Middlewares\BitacoraMiddleware;
 
 $checks = 0;
 $failures = 0;
@@ -17,7 +17,7 @@ function verifyBitacora(bool $condition, string $message): void
     $checks++;
     if (!$condition) {
         $failures++;
-        fwrite(STDERR, "[FAIL] {$message}\\n");
+        fwrite(STDERR, "[FAIL] {$message}\n");
     }
 }
 
@@ -46,8 +46,8 @@ verify(($payload[0]['id_usuario'] ?? null) === 7, 'El registro conserva el usuar
 verify(($payload[0]['accion'] ?? '') === 'PRUEBA', 'El registro conserva la acción auditada.');
 
 if ($failures > 0) {
-    fwrite(STDERR, "\\nResultado: {$failures} fallos de {$checks} comprobaciones.\\n");
+    fwrite(STDERR, "\nResultado: {$failures} fallos de {$checks} comprobaciones.\n");
     exit(1);
 }
 
-echo "OK: {$checks} comprobaciones de bitácora completadas.\\n";
+echo "OK: {$checks} comprobaciones de bitácora completadas.\n";
