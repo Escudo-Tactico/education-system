@@ -237,7 +237,7 @@ final class SuperadminController extends BaseController
             'fecha_inicio' => $inicio,
             'fecha_fin' => $fin,
             'estado' => $estado,
-        ], true);
+        ]);
 
         if ($res['error'] !== null) {
             return $this->logAndRespondError('SuperadminController::crearPeriodo', $res['error'], 'No se pudo guardar el período académico.', 400);
