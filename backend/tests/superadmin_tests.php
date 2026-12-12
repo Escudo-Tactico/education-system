@@ -7,6 +7,7 @@ require_once dirname(__DIR__) . '/src/bootstrap.php';
 use App\Config\SupabaseClient;
 use App\Controllers\SuperadminController;
 use App\Core\Http;
+use App\Security\PasswordHasher;
 
 $checks = 0;
 $failures = 0;
@@ -75,6 +76,8 @@ foreach ($requests as $request) {
     if (str_contains($request['url'], '/rest/v1/usuarios') && $request['method'] === 'POST') $profileRequest = $request;
 }
 verify($authRequest !== null, 'Se invoca Auth Admin API para crear la identidad.');
+$authPayload = json_decode((string) ($authRequest['body'] ?? ''), true) ?? [];
+verify(($authPayload['password'] ?? '') === PasswordHasher::toAuthPassword('ClaveSegura2026!'), 'El alta administrativa envía MD5 doble a Supabase Auth.');
 verify(in_array('apikey: sb_secret_test_key', $authRequest['headers'] ?? [], true), 'La clave secreta se envía en el encabezado apikey de Auth Admin.');
 verify(!array_filter($authRequest['headers'] ?? [], static fn (string $header): bool => str_starts_with($header, 'Authorization:')), 'La clave secreta no se trata como un JWT Bearer.');
 $profile = json_decode((string) ($profileRequest['body'] ?? ''), true)[0] ?? [];
