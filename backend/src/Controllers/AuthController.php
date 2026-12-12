@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Core\Http;
+use App\Security\PasswordHasher;
 
 /** Autenticación delegada en Supabase Auth; usuarios contiene solo el perfil institucional. */
 final class AuthController extends BaseController
