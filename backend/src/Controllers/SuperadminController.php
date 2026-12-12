@@ -226,7 +226,7 @@ final class SuperadminController extends BaseController
         $nombre = trim((string) ($body['nombre_periodo'] ?? ''));
         $inicio = (string) ($body['fecha_inicio'] ?? '');
         $fin = (string) ($body['fecha_fin'] ?? '');
-        $estado = filter_var($body['estado'] ?? true, FILTER_VALIDATE_BOOLEAN);
+        $estado = in_array(strtolower((string) ($body['estado'] ?? 'true')), ['1', 'true', 'activo', 'si', 'yes'], true);
 
         if ($nombre === '' || $inicio === '' || $fin === '') {
             return Http::json(['mensaje' => 'Completa nombre, fecha de inicio y fecha de fin del período.'], 400);
