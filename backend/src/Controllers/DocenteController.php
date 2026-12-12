@@ -236,8 +236,28 @@ final class DocenteController extends BaseController
         $titulo = trim((string) ($body['titulo'] ?? ''));
         $comentario = trim((string) ($body['comentario'] ?? ''));
 
-        if ((!$idEstudiante && !$idRepresentante) || $titulo === '' || $comentario === '') {
-            return Http::json(['mensaje' => 'Estudiante, título y comentario son obligatorios.'], 400);
+        if (!$idEstudiante || $titulo === '' || $comentario === '') {
+            return Http::json(['mensaje' => 'Estudiante, título y comentario son obligatorios para un reporte docente.'], 400);
+        }
+
+        if ($idRepresentante) {
+            if (!$this->supabase->hasAdminKey()) {
+                return Http::json(['mensaje' => 'No se puede verificar el vínculo del representante en este momento.'], 503);
+            }
+
+            $vinculo = $this->supabase->selectPrivileged(
+                'estudiante_representante',
+                'id_estudiante_representante',
+                [
+                    'id_estudiante' => 'eq.' . $idEstudiante,
+                    'id_representante' => 'eq.' . $idRepresentante,
+                ],
+                ['limit' => 1]
+            );
+
+            if ($vinculo['error'] !== null || empty($vinculo['data'])) {
+                return Http::json(['mensaje' => 'El representante seleccionado no está vinculado con el estudiante indicado.'], 400);
+            }
         }
 
         $res = $this->supabase->insert('reportes', [
