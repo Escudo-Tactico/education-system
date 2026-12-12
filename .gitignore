@@ -1,5 +1,8 @@
 # CakePHP 3
 
+.env
+backend/.env
+
 /vendor/*
 /config/app.php
 

@@ -1,0 +1,105 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Config\SupabaseClient;
+use App\Controllers\AuthController;
+use App\Controllers\DirectorController;
+use App\Controllers\DocenteController;
+use App\Controllers\PortalController;
+use App\Controllers\RepresentanteController;
+use App\Controllers\SecretariaController;
+use App\Controllers\SuperadminController;
+use App\Core\Http;
+use App\Core\Router;
+use App\Middlewares\AuthMiddleware;
+use App\Middlewares\BitacoraMiddleware;
+
+/**
+ * Registra todas las rutas REST de la aplicación en el Router.
+ */
+function registrarRutasApi(Router $router, ?SupabaseClient $supabase): void
+{
+    $auth = new AuthController($supabase);
+    $portal = new PortalController($supabase);
+    $superadmin = new SuperadminController($supabase);
+    $director = new DirectorController($supabase);
+    $secretaria = new SecretariaController($supabase);
+    $docente = new DocenteController($supabase);
+    $representante = new RepresentanteController($supabase);
+
+    $tokenMw = AuthMiddleware::verificarToken();
+    $auditar = fn (string $accion, callable|string $desc): array =>
+        $supabase !== null ? [BitacoraMiddleware::auditarAccion($supabase, $accion, $desc)] : [];
+
+    // Salud del servidor
+    $router->get('/api/salud', fn (array $req): array => Http::json([
+        'ok' => true,
+        'motor' => 'PHP ' . PHP_VERSION,
+        'mensaje' => 'Servidor PHP de la Escuela Maestro Feliciano Rodríguez activo.',
+    ]));
+
+    // Autenticación
+    $router->post('/api/auth/login', [$auth, 'login']);
+    $router->post('/api/auth/logout', [$auth, 'logout']);
+    $router->post('/api/auth/registro', [$auth, 'registrarRepresentantePublico']);
+    $router->post('/api/auth/recuperar-password', [$auth, 'recuperarPassword']);
+
+    // Portal público
+    $router->get('/api/portal/galeria', [$portal, 'obtenerGaleriaPublica']);
+    $router->get('/api/portal/informacion', [$portal, 'obtenerInformacionPublica']);
+    $router->get('/api/portal/docentes', [$portal, 'obtenerDocentesPublicos']);
+    // Alias público compatible con portal.js sin alterar el frontend
+    $router->get('/api/docentes', [$portal, 'obtenerDocentesPublicos']);
+
+    // Superadmin
+    $mwSuperadmin = [$tokenMw, AuthMiddleware::permitirRoles('superadmin')];
+    $router->get('/api/superadmin/usuarios', [$superadmin, 'listarUsuarios'], $mwSuperadmin);
+    $router->post('/api/superadmin/usuarios', [$superadmin, 'crearUsuario'], array_merge($mwSuperadmin, $auditar('CREAR_USUARIO', fn (array $r) => 'Creación de usuario: ' . ($r['body']['nombre_usuario'] ?? ''))));
+    $router->put('/api/superadmin/usuarios/:id', [$superadmin, 'actualizarUsuario'], array_merge($mwSuperadmin, $auditar('ACTUALIZAR_USUARIO', fn (array $r) => 'Actualización de usuario #' . ($r['params']['id'] ?? ''))));
+    $router->get('/api/superadmin/roles', [$superadmin, 'listarRoles'], $mwSuperadmin);
+    $router->post('/api/superadmin/roles', [$superadmin, 'crearRol'], array_merge($mwSuperadmin, $auditar('CREAR_ROL', fn (array $r) => 'Creación de rol: ' . ($r['body']['Nombre_rol'] ?? ''))));
+    $router->get('/api/superadmin/periodos', [$superadmin, 'listarPeriodos'], $mwSuperadmin);
+    $router->post('/api/superadmin/periodos', [$superadmin, 'crearPeriodo'], array_merge($mwSuperadmin, $auditar('CREAR_PERIODO', fn (array $r) => 'Registro de período: ' . ($r['body']['nombre_periodo'] ?? ''))));
+    $router->post('/api/superadmin/galeria', [$superadmin, 'guardarFotoGaleria'], array_merge($mwSuperadmin, $auditar('GUARDAR_GALERIA', fn (array $r) => 'Actualización de galería: ' . ($r['body']['titulo'] ?? ''))));
+    $router->post('/api/superadmin/informacion', [$superadmin, 'guardarInformacionInstitucional'], array_merge($mwSuperadmin, $auditar('GUARDAR_INFORMACION', 'Actualización de información institucional')));
+    $router->get('/api/superadmin/bitacora', [$superadmin, 'consultarBitacora'], $mwSuperadmin);
+
+    // Dirección
+    $mwDirector = [$tokenMw, AuthMiddleware::permitirRoles('direccion', 'director')];
+    $router->get('/api/director/docentes', [$director, 'listarDocentes'], $mwDirector);
+    $router->post('/api/director/docentes', [$director, 'crearDocente'], array_merge($mwDirector, $auditar('CREAR_DOCENTE', fn (array $r) => 'Registro de docente C.I. ' . ($r['body']['cedula'] ?? ''))));
+    $router->get('/api/director/catalogo', [$director, 'listarCatalogoAcademico'], $mwDirector);
+    $router->post('/api/director/grados', [$director, 'crearGrado'], array_merge($mwDirector, $auditar('CREAR_GRADO', fn (array $r) => 'Registro de grado: ' . ($r['body']['nombre_grado'] ?? ''))));
+    $router->post('/api/director/asignaturas', [$director, 'crearAsignatura'], array_merge($mwDirector, $auditar('CREAR_ASIGNATURA', fn (array $r) => 'Registro de asignatura: ' . ($r['body']['nombre_asignatura'] ?? ''))));
+    $router->post('/api/director/aulas', [$director, 'crearAula'], array_merge($mwDirector, $auditar('CREAR_AULA', fn (array $r) => 'Registro de aula: ' . ($r['body']['nombre_aula'] ?? ''))));
+    $router->post('/api/director/turnos', [$director, 'crearTurno'], array_merge($mwDirector, $auditar('CREAR_TURNO', fn (array $r) => 'Registro de turno: ' . ($r['body']['nombre_turno'] ?? ''))));
+    $router->get('/api/director/solicitudes', [$director, 'listarSolicitudesModificacion'], $mwDirector);
+    $router->put('/api/director/solicitudes/:id', [$director, 'resolverSolicitudModificacion'], array_merge($mwDirector, $auditar('RESOLVER_SOLICITUD_NOTA', fn (array $r) => 'Resolución solicitud #' . ($r['params']['id'] ?? '') . ' -> ' . ($r['body']['estado'] ?? ''))));
+    $router->get('/api/director/bitacora', [$director, 'consultarBitacora'], $mwDirector);
+
+    // Secretaría
+    $mwSecretaria = [$tokenMw, AuthMiddleware::permitirRoles('secretaria')];
+    $router->get('/api/secretaria/estudiantes', [$secretaria, 'listarEstudiantes'], $mwSecretaria);
+    $router->post('/api/secretaria/estudiantes', [$secretaria, 'registrarEstudiante'], array_merge($mwSecretaria, $auditar('REGISTRAR_ESTUDIANTE', fn (array $r) => 'Registro de estudiante: ' . ($r['body']['cedula_escolar'] ?? ''))));
+    $router->get('/api/secretaria/secciones', [$secretaria, 'listarSecciones'], $mwSecretaria);
+    $router->post('/api/secretaria/secciones', [$secretaria, 'crearSeccion'], array_merge($mwSecretaria, $auditar('CREAR_SECCION', fn (array $r) => 'Creación de sección: ' . ($r['body']['nombre_seccion'] ?? ''))));
+    $router->get('/api/secretaria/inscripciones', [$secretaria, 'listarInscripciones'], $mwSecretaria);
+    $router->post('/api/secretaria/inscripciones', [$secretaria, 'registrarInscripcion'], array_merge($mwSecretaria, $auditar('REGISTRAR_INSCRIPCION', fn (array $r) => 'Inscripción estudiante #' . ($r['body']['id_estudiante'] ?? ''))));
+    $router->get('/api/secretaria/documentos', [$secretaria, 'listarDocumentos'], $mwSecretaria);
+    $router->post('/api/secretaria/documentos', [$secretaria, 'guardarDocumento'], array_merge($mwSecretaria, $auditar('GUARDAR_DOCUMENTO', 'Registro documental en Secretaría')));
+    $router->get('/api/secretaria/horarios', [$secretaria, 'listarHorarios'], $mwSecretaria);
+    $router->post('/api/secretaria/reportes', [$secretaria, 'emitirReporte'], array_merge($mwSecretaria, $auditar('EMITIR_REPORTE_SECRETARIA', fn (array $r) => 'Notificación de Secretaría a estudiante #' . ($r['body']['id_estudiante'] ?? ''))));
+
+    // Docente
+    $mwDocente = [$tokenMw, AuthMiddleware::permitirRoles('docente', 'docentes')];
+    $router->get('/api/docente/horarios', [$docente, 'listarHorariosDocente'], $mwDocente);
+    $router->get('/api/docente/calificaciones', [$docente, 'listarCalificaciones'], $mwDocente);
+    $router->post('/api/docente/calificaciones', [$docente, 'registrarCalificacion'], array_merge($mwDocente, $auditar('REGISTRAR_CALIFICACION', fn (array $r) => 'Calificación estudiante #' . ($r['body']['id_estudiante'] ?? ''))));
+    $router->post('/api/docente/solicitudes', [$docente, 'solicitarModificacionNota'], array_merge($mwDocente, $auditar('SOLICITAR_MODIFICACION_NOTA', fn (array $r) => 'Solicitud cambio de nota #' . ($r['body']['id_calificacion'] ?? ''))));
+    $router->post('/api/docente/reportes', [$docente, 'crearReporteDocente'], array_merge($mwDocente, $auditar('EMITIR_REPORTE_DOCENTE', fn (array $r) => 'Reporte docente a estudiante #' . ($r['body']['id_estudiante'] ?? ''))));
+
+    // Representante
+    $mwRepresentante = [$tokenMw, AuthMiddleware::permitirRoles('representante', 'representantes')];
+    $router->get('/api/representante/resumen', [$representante, 'obtenerResumenRepresentante'], $mwRepresentante);
+}
