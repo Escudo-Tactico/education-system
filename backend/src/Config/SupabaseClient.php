@@ -159,9 +159,24 @@ final class SupabaseClient
         return $this->request('POST', $this->baseUrl . '/auth/v1/logout?scope=local', null, [], $accessToken);
     }
 
-    public function authRecover(string $email): array
+    public function authRecover(string $email, ?string $redirectTo = null): array
     {
-        return $this->request('POST', $this->baseUrl . '/auth/v1/recover', ['email' => $email], [], null, null, true);
+        $payload = ['email' => $email];
+        if ($redirectTo !== null && trim($redirectTo) !== '') {
+            $payload['redirect_to'] = trim($redirectTo);
+        }
+        return $this->request('POST', $this->baseUrl . '/auth/v1/recover', $payload, [], null, null, true);
+    }
+
+    public function authUpdateUserPassword(string $accessToken, string $password): array
+    {
+        return $this->request(
+            'PUT',
+            $this->baseUrl . '/auth/v1/user',
+            ['password' => $password],
+            [],
+            $accessToken
+        );
     }
 
     public function authRefresh(string $refreshToken): array
