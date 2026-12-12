@@ -83,7 +83,7 @@ async function cargarPanelDirector() {
       tbodyBit.innerHTML = '';
       (bitRes.bitacora || []).forEach((b) => {
         const tr = document.createElement('tr');
-        tr.innerHTML = `<td class="p-2.5">${b.id_bitacora}</td><td class="p-2.5">${b.in_usuario}</td><td class="p-2.5">${b.accion_grado}</td><td class="p-2.5">${b.descripcion}</td><td class="p-2.5">${b.fecha_hora}</td>`;
+        tr.innerHTML = `<td class="p-2.5">${b.id_bitacora}</td><td class="p-2.5">${b.id_usuario}</td><td class="p-2.5">${b.accion}</td><td class="p-2.5">${b.descripcion}</td><td class="p-2.5">${b.fecha_hora}</td>`;
         tbodyBit.appendChild(tr);
       });
     }
