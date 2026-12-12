@@ -27,6 +27,10 @@ El identificador `user.id` de Supabase Auth debe coincidir con `public.usuarios.
 
 Los roles se comparan por `nombre_rol`, normalizados. `SUPERADMINISTRADOR` se reconoce como `superadmin`; no se asigna autoridad usando IDs fijos.
 
+## Prueba automatizada del bloque de autenticación
+
+Ejecutar desde la raíz del repositorio: `php backend/tests/auth_tests.php`. Estas pruebas usan transporte simulado; no sustituyen una prueba de integración con credenciales y usuarios reales. La suite general anterior se conserva en `backend/tests/run_tests.php` y deberá actualizarse cuando se migren los demás controladores al esquema vigente.
+
 ## Pendientes antes de producción
 
 1. Implementar alta administrativa de usuarios mediante Supabase Auth Admin API, sin exponer claves secretas.
