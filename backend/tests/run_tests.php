@@ -5,9 +5,9 @@ declare(strict_types=1);
 /**
  * Ejecutor de pruebas vigente.
  *
- * La suite histórica probaba sesiones PHP y tablas/columnas que ya no forman
- * parte de la arquitectura actual. Las pruebas activas simulan Supabase Auth,
- * JWT y el módulo de Superadministrador.
+ * La suite activa cubre autenticación JWT, Superadministrador, bitácora,
+ * consulta de representante y validación de reportes docentes mediante
+ * transportes simulados. No sustituye las pruebas integrales con cuentas reales.
  */
 
 if (PHP_SAPI !== 'cli') {
