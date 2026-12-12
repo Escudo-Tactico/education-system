@@ -18,7 +18,7 @@ final class SecretariaController extends BaseController
         }
 
         $res = $this->supabase->select(
-            'Estudiantes',
+            'estudiantes',
             'id_estudiante,cedula_escolar,nombres,apellidos,fecha_nacimiento,sexo,direccion,estado',
             [],
             ['order' => 'id_estudiante.desc']
@@ -47,14 +47,14 @@ final class SecretariaController extends BaseController
             return Http::json(['mensaje' => 'Cédula escolar, nombres, apellidos y fecha de nacimiento son obligatorios.'], 400);
         }
 
-        $res = $this->supabase->insert('Estudiantes', [
+        $res = $this->supabase->insert('estudiantes', [
             'cedula_escolar' => $cedulaEscolar,
             'nombres' => $nombres,
             'apellidos' => $apellidos,
             'fecha_nacimiento' => $fechaNacimiento,
             'sexo' => $body['sexo'] ?? null,
             'direccion' => $body['direccion'] ?? null,
-            'estado' => $body['estado'] ?? 'activo',
+            'estado' => filter_var($body['estado'] ?? true, FILTER_VALIDATE_BOOLEAN),
         ], true);
 
         if ($res['error'] !== null) {
@@ -71,7 +71,7 @@ final class SecretariaController extends BaseController
         }
 
         $res = $this->supabase->select(
-            'Secciones',
+            'secciones',
             'id_seccion,id_grado,nombre_seccion,capacidad,estado',
             [],
             ['order' => 'id_seccion.asc']
@@ -99,7 +99,7 @@ final class SecretariaController extends BaseController
             return Http::json(['mensaje' => 'Grado, nombre de sección y capacidad son obligatorios.'], 400);
         }
 
-        $res = $this->supabase->insert('Secciones', [
+        $res = $this->supabase->insert('secciones', [
             'id_grado' => $idGrado,
             'nombre_seccion' => $nombreSeccion,
             'capacidad' => (int) $capacidad,
@@ -120,7 +120,7 @@ final class SecretariaController extends BaseController
         }
 
         $res = $this->supabase->select(
-            'Inscripciones',
+            'inscripciones',
             'id_inscripcion,id_estudiante,id_periodo,id_grado,id_seccion,fecha_inscripcion,estado',
             [],
             ['order' => 'id_inscripcion.desc']
@@ -149,13 +149,13 @@ final class SecretariaController extends BaseController
             return Http::json(['mensaje' => 'Selecciona estudiante, período, grado y sección.'], 400);
         }
 
-        $res = $this->supabase->insert('Inscripciones', [
+        $res = $this->supabase->insert('inscripciones', [
             'id_estudiante' => $idEstudiante,
             'id_periodo' => $idPeriodo,
             'id_grado' => $idGrado,
             'id_seccion' => $idSeccion,
             'fecha_inscripcion' => $body['fecha_inscripcion'] ?? gmdate('Y-m-d'),
-            'estado' => $body['estado'] ?? 'pendiente',
+            'estado' => strtoupper((string) ($body['estado'] ?? 'ACTIVA')),
         ], true);
 
         if ($res['error'] !== null) {
@@ -172,7 +172,7 @@ final class SecretariaController extends BaseController
         }
 
         $res = $this->supabase->select(
-            'Documentos',
+            'documentos',
             'id_documento,nombre_documento,descripcion,obligatorio,estado',
             [],
             ['order' => 'id_documento.asc']
@@ -195,11 +195,11 @@ final class SecretariaController extends BaseController
 
         // Flujo 1: registro de catálogo en Documentos
         if (!empty($body['nombre_documento'])) {
-            $res = $this->supabase->insert('Documentos', [
+            $res = $this->supabase->insert('documentos', [
                 'nombre_documento' => trim((string) $body['nombre_documento']),
                 'descripcion' => (string) ($body['descripcion'] ?? ''),
                 'obligatorio' => (bool) ($body['obligatorio'] ?? false),
-                'estado' => (string) ($body['estado'] ?? 'activo'),
+                'estado' => filter_var($body['estado'] ?? true, FILTER_VALIDATE_BOOLEAN),
             ], true);
 
             if ($res['error'] !== null) {
@@ -216,12 +216,12 @@ final class SecretariaController extends BaseController
             $filas = array_map(fn (array $item): array => [
                 'id_inscripcion' => $idInscripcion,
                 'id_documento' => $item['id_documento'] ?? null,
-                'estado' => $item['estado'] ?? 'pendiente',
+                'entregado' => array_key_exists('entregado', $item)\n                    ? filter_var($item['entregado'], FILTER_VALIDATE_BOOLEAN)\n                    : strtolower((string) ($item['estado'] ?? '')) === 'entregado',
                 'fecha_entrega' => $item['fecha_entrega'] ?? null,
                 'observacion' => $item['observacion'] ?? ($body['observacion'] ?? ''),
             ], $recaudos);
 
-            $res = $this->supabase->insert('recaudos_inscripcion', $filas);
+            $res = $this->supabase->insert('inscripcion_documentos', $filas);
             if ($res['error'] !== null) {
                 return $this->logAndRespondError('SecretariaController::guardarDocumento', $res['error'], 'No se pudo guardar el checklist de recaudos.', 400);
             }
@@ -238,10 +238,10 @@ final class SecretariaController extends BaseController
             return $err;
         }
 
-        $secciones = $this->supabase->select('Secciones', 'id_seccion,id_grado,nombre_seccion,capacidad,estado', [], ['order' => 'id_seccion.asc']);
-        $grados = $this->supabase->select('Grados', 'id_grado,nombre_grado,estado', [], ['order' => 'id_grado.asc']);
-        $aulas = $this->supabase->select('Aula', 'id_aula,nombre_aula,estado', [], ['order' => 'id_aula.asc']);
-        $turnos = $this->supabase->select('Turnos', 'id_turno,nombre_turno,hora_inicio,hora_fin,estado', [], ['order' => 'id_turno.asc']);
+        $secciones = $this->supabase->select('secciones', 'id_seccion,id_grado,nombre_seccion,capacidad,estado', [], ['order' => 'id_seccion.asc']);
+        $grados = $this->supabase->select('grados', 'id_grado,nombre_grado,estado', [], ['order' => 'id_grado.asc']);
+        $aulas = $this->supabase->select('aulas', 'id_aula,nombre_aula,estado', [], ['order' => 'id_aula.asc']);
+        $turnos = $this->supabase->select('turnos', 'id_turno,nombre_turno,hora_inicio,hora_fin,estado', [], ['order' => 'id_turno.asc']);
 
         foreach ([$secciones, $grados, $aulas, $turnos] as $consulta) {
             if ($consulta['error'] !== null) {
@@ -272,7 +272,7 @@ final class SecretariaController extends BaseController
             return Http::json(['mensaje' => 'Estudiante, título y comentario son obligatorios.'], 400);
         }
 
-        $res = $this->supabase->insert('Reportes', [
+        $res = $this->supabase->insert('reportes', [
             'id_estudiante' => $idEstudiante,
             'id_representante' => $body['id_representante'] ?? null,
             'id_usuario_autor' => $req['usuario']['id_usuario'] ?? null,
