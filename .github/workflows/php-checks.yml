@@ -1,0 +1,30 @@
+name: PHP checks
+
+on:
+  push:
+    branches:
+      - rey-line
+  pull_request:
+    branches:
+      - main
+      - rey-line
+
+jobs:
+  php:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: curl, mbstring
+          coverage: none
+      - name: Check PHP syntax
+        run: |
+          find backend -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Run authentication tests
+        run: php backend/tests/auth_tests.php
+      - name: Run Superadmin tests
+        run: php backend/tests/superadmin_tests.php
