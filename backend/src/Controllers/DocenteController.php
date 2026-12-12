@@ -66,7 +66,12 @@ final class DocenteController extends BaseController
         $idEstudiante = $body['id_estudiante'] ?? null;
         $idAsignatura = $body['id_asignatura'] ?? null;
         $calificacion = $body['calificacion'] ?? null;
-        $actividad = trim((string) ($body['actividad'] ?? ''));\n        $idAsignacion = $body['id_asignacion'] ?? null;\n        $idLapso = $body['id_lapso'] ?? null;\n        $idPeriodo = $body['id_periodo'] ?? null;\n        $idSeccion = $body['id_seccion'] ?? null;\n        $calificacion = strtoupper(trim((string) $calificacion));
+        $actividad = trim((string) ($body['actividad'] ?? ''));
+        $idAsignacion = $body['id_asignacion'] ?? null;
+        $idLapso = $body['id_lapso'] ?? null;
+        $idPeriodo = $body['id_periodo'] ?? null;
+        $idSeccion = $body['id_seccion'] ?? null;
+        $calificacion = strtoupper(trim((string) $calificacion));
 
         if (!$idEstudiante || !$idAsignatura || !$idAsignacion || !$idLapso || !$idPeriodo || !$idSeccion || !in_array($calificacion, ['A', 'B', 'C', 'D', 'E', 'F'], true) || $actividad === '') {
             return Http::json(['mensaje' => 'Estudiante, asignatura, actividad y calificación son obligatorios.'], 400);
@@ -79,7 +84,11 @@ final class DocenteController extends BaseController
             'actividad' => $actividad,
             'observacion' => (string) ($body['observacion'] ?? ''),
             'fecha_registro' => gmdate('c'),
-            'id_usuario_registro' => $req['usuario']['id_usuario'] ?? null,\n            'id_asignacion' => $idAsignacion,\n            'id_lapso' => $idLapso,\n            'id_periodo' => $idPeriodo,\n            'id_seccion' => $idSeccion,
+            'id_usuario_registro' => $req['usuario']['id_usuario'] ?? null,
+            'id_asignacion' => $idAsignacion,
+            'id_lapso' => $idLapso,
+            'id_periodo' => $idPeriodo,
+            'id_seccion' => $idSeccion,
         ], true);
 
         if ($res['error'] !== null) {
@@ -100,8 +109,14 @@ final class DocenteController extends BaseController
         $notaNueva = $body['nota_nueva'] ?? null;
         $motivo = trim((string) ($body['motivo'] ?? ''));
 
-        $notaNueva = strtoupper(trim((string) $notaNueva));\n        if (!$idCalificacion || !in_array($notaNueva, ['A', 'B', 'C', 'D', 'E', 'F'], true) || $motivo === '') {
+        $notaNueva = strtoupper(trim((string) $notaNueva));
+        if (!$idCalificacion || !in_array($notaNueva, ['A', 'B', 'C', 'D', 'E', 'F'], true) || $motivo === '') {
             return Http::json(['mensaje' => 'Calificación, nota nueva y motivo son obligatorios.'], 400);
+        }
+
+        $actual = $this->supabase->select('calificaciones', 'id_calificacion,calificacion', ['id_calificacion' => 'eq.' . $idCalificacion], ['maybeSingle' => true]);
+        if ($actual['error'] !== null || !is_array($actual['data'])) {
+            return Http::json(['mensaje' => 'No se encontró la calificación que deseas modificar.'], 404);
         }
 
         $res = $this->supabase->insert('solicitudes_modificacion_notas', [
