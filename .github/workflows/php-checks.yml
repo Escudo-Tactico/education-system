@@ -28,3 +28,5 @@ jobs:
         run: php backend/tests/auth_tests.php
       - name: Run Superadmin tests
         run: php backend/tests/superadmin_tests.php
+      - name: Run consolidated backend tests
+        run: php backend/tests/run_tests.php
