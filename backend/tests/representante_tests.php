@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/src/bootstrap.php';
 
-use App\\Config\\SupabaseClient;
-use App\\Controllers\\RepresentanteController;
-use App\\Core\\Http;
+use App\Config\SupabaseClient;
+use App\Controllers\RepresentanteController;
+use App\Core\Http;
 
 $checks = 0;
 $failures = 0;
@@ -18,7 +18,7 @@ function verifyRepresentante(bool $condition, string $message): void
     $checks++;
     if (!$condition) {
         $failures++;
-        fwrite(STDERR, "[FAIL] {$message}\\n");
+        fwrite(STDERR, "[FAIL] {$message}\n");
     }
 }
 
@@ -56,7 +56,7 @@ verifyRepresentante(str_contains((string) ($profileRequest['url'] ?? ''), 'selec
 
 Http::disableTestMode();
 if ($failures > 0) {
-    fwrite(STDERR, "\\nResultado: {$failures} fallos de {$checks} comprobaciones.\\n");
+    fwrite(STDERR, "\nResultado: {$failures} fallos de {$checks} comprobaciones.\n");
     exit(1);
 }
-echo "OK: {$checks} comprobaciones de representante completadas.\\n";
+echo "OK: {$checks} comprobaciones de representante completadas.\n";
