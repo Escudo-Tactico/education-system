@@ -75,8 +75,8 @@ foreach ($requests as $request) {
     if (str_contains($request['url'], '/rest/v1/usuarios') && $request['method'] === 'POST') $profileRequest = $request;
 }
 verify($authRequest !== null, 'Se invoca Auth Admin API para crear la identidad.');
-verify(in_array('apikey: sb_secret_test_key', $authRequest['headers'] ?? [], true), 'La clave secreta se usa solo en la llamada administrativa de Auth.');
-verify(in_array('Authorization: Bearer sb_secret_test_key', $authRequest['headers'] ?? [], true), 'La clave secreta se envía como credencial del endpoint administrativo.');
+verify(in_array('apikey: sb_secret_test_key', $authRequest['headers'] ?? [], true), 'La clave secreta se envía en el encabezado apikey de Auth Admin.');
+verify(!array_filter($authRequest['headers'] ?? [], static fn (string $header): bool => str_starts_with($header, 'Authorization:')), 'La clave secreta no se trata como un JWT Bearer.');
 $profile = json_decode((string) ($profileRequest['body'] ?? ''), true)[0] ?? [];
 verify(($profile['auth_user_id'] ?? '') === $authId, 'El perfil queda enlazado con auth_user_id.');
 verify(isset($profile['nombres'], $profile['apellidos']) && !isset($profile['contrasena'], $profile['password']), 'El perfil usa nombres y apellidos y no almacena contraseñas.');
