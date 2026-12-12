@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Config\Env;
 use App\Config\SupabaseClient;
+use App\Security\PasswordHasher;
 
 if (PHP_SAPI !== 'cli') {
     http_response_code(404);
@@ -52,7 +53,8 @@ if (!empty($existing['data'])) {
     exit(1);
 }
 
-$auth = $db->authAdminCreateUser($email, $password, true);
+$passwordAuth = PasswordHasher::toAuthPassword($password);
+$auth = $db->authAdminCreateUser($email, $passwordAuth, true);
 if ($auth['error'] !== null || !is_array($auth['data'])) {
     fwrite(STDERR, "Supabase Auth no pudo crear la identidad: " . ($auth['error'] ?? 'respuesta inválida') . "\n");
     exit(1);
