@@ -54,7 +54,7 @@ final class SecretariaController extends BaseController
             'fecha_nacimiento' => $fechaNacimiento,
             'sexo' => $body['sexo'] ?? null,
             'direccion' => $body['direccion'] ?? null,
-            'estado' => filter_var($body['estado'] ?? true, FILTER_VALIDATE_BOOLEAN),
+            'estado' => in_array(strtolower((string) ($body['estado'] ?? 'activo')), ['1', 'true', 'activo', 'si', 'yes'], true),
         ], true);
 
         if ($res['error'] !== null) {
@@ -149,13 +149,13 @@ final class SecretariaController extends BaseController
             return Http::json(['mensaje' => 'Selecciona estudiante, período, grado y sección.'], 400);
         }
 
-        $res = $this->supabase->insert('inscripciones', [
+        $estadoInscripcion = strtoupper(trim((string) ($body['estado'] ?? 'ACTIVA')));\n        if ($estadoInscripcion === 'ACTIVO') $estadoInscripcion = 'ACTIVA';\n        if ($estadoInscripcion === 'INACTIVO') $estadoInscripcion = 'INACTIVA';\n        if (!in_array($estadoInscripcion, ['ACTIVA', 'INACTIVA'], true)) {\n            return Http::json(['mensaje' => 'El estado de la inscripción debe ser ACTIVA o INACTIVA.'], 400);\n        }\n\n        $res = $this->supabase->insert('inscripciones', [
             'id_estudiante' => $idEstudiante,
             'id_periodo' => $idPeriodo,
             'id_grado' => $idGrado,
             'id_seccion' => $idSeccion,
             'fecha_inscripcion' => $body['fecha_inscripcion'] ?? gmdate('Y-m-d'),
-            'estado' => strtoupper((string) ($body['estado'] ?? 'ACTIVA')),
+            'estado' => $estadoInscripcion,
         ], true);
 
         if ($res['error'] !== null) {
@@ -213,7 +213,7 @@ final class SecretariaController extends BaseController
         $idInscripcion = $body['id_inscripcion'] ?? null;
         $recaudos = $body['recaudos'] ?? null;
         if ($idInscripcion && is_array($recaudos) && count($recaudos) > 0) {
-            $filas = array_map(fn (array $item): array => [
+            foreach ($recaudos as $item) {\n                $entregado = array_key_exists('entregado', $item)\n                    ? filter_var($item['entregado'], FILTER_VALIDATE_BOOLEAN)\n                    : strtolower((string) ($item['estado'] ?? '')) === 'entregado';\n                if (empty($item['id_documento']) || ($entregado && empty($item['fecha_entrega']))) {\n                    return Http::json(['mensaje' => 'Cada recaudo debe indicar un documento y, si fue entregado, su fecha de entrega.'], 400);\n                }\n            }\n\n            $filas = array_map(fn (array $item): array => [
                 'id_inscripcion' => $idInscripcion,
                 'id_documento' => $item['id_documento'] ?? null,
                 'entregado' => array_key_exists('entregado', $item)
