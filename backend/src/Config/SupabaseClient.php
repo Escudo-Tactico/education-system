@@ -97,6 +97,37 @@ final class SupabaseClient
             $this->adminKey,
             $this->adminKey
         );
+    } 
+
+    /** Consulta privilegiada: reservar para controladores protegidos por autorización administrativa. */
+    public function selectPrivileged(string $table, string $columns = '*', array $filters = [], array $options = []): array
+    {
+        if (!$this->hasAdminKey()) return ['data' => null, 'error' => 'Falta configurar SUPABASE_SECRET_KEY en el servidor.', 'status' => 503];
+        $queryParts = ['select=' . $this->encodeSelect($columns)];
+        foreach ($filters as $column => $condition) {
+            $queryParts[] = rawurlencode((string) $column) . '=' . $this->encodeFilterValue((string) $condition);
+        }
+        if (!empty($options['order'])) $queryParts[] = 'order=' . rawurlencode((string) $options['order']);
+        if (isset($options['limit'])) $queryParts[] = 'limit=' . (int) $options['limit'];
+        $response = $this->request('GET', $this->tableUrl($table) . '?' . implode('&', $queryParts), null, [], $this->adminKey, $this->adminKey);
+        if ($response['error'] === null && !empty($options['maybeSingle']) && is_array($response['data'])) {
+            $response['data'] = $response['data'][0] ?? null;
+        }
+        return $response;
+    }
+
+    /** Actualización privilegiada: reservar para controladores protegidos por autorización administrativa. */
+    public function updatePrivileged(string $table, array $values, array $filters, bool $single = false): array
+    {
+        if (!$this->hasAdminKey()) return ['data' => null, 'error' => 'Falta configurar SUPABASE_SECRET_KEY en el servidor.', 'status' => 503];
+        $queryParts = [];
+        foreach ($filters as $column => $condition) {
+            $queryParts[] = rawurlencode((string) $column) . '=' . $this->encodeFilterValue((string) $condition);
+        }
+        $headers = ['Prefer: return=representation'];
+        if ($single) $headers[] = 'Accept: application/vnd.pgrst.object+json';
+        $url = $this->tableUrl($table) . ($queryParts ? '?' . implode('&', $queryParts) : '');
+        return $this->request('PATCH', $url, $values, $headers, $this->adminKey, $this->adminKey);
     }
 
     public function authSignInWithPassword(string $email, string $password): array
