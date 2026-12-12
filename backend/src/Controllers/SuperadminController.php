@@ -33,14 +33,6 @@ final class SuperadminController extends BaseController
         return isset($matches[0]) && count($matches[0]) >= $minimo;
     }
 
-    private function asegurarClaveAdministrativa(): ?array
-    {
-        if (!$this->supabase->hasAdminKey()) {
-            return Http::json(['mensaje' => 'La administración de usuarios requiere configurar SUPABASE_SECRET_KEY en el servidor.'], 503);
-        }
-        return null;
-    }
-
     public function listarUsuarios(array $req): array
     {
         if ($err = $this->asegurarDb()) return $err;
