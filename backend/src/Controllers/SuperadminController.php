@@ -228,8 +228,8 @@ final class SuperadminController extends BaseController
         $fin = (string) ($body['fecha_fin'] ?? '');
         $estado = in_array(strtolower((string) ($body['estado'] ?? 'true')), ['1', 'true', 'activo', 'si', 'yes'], true);
 
-        $fechaInicio = DateTimeImmutable::createFromFormat('!Y-m-d', $inicio);
-        $fechaFin = DateTimeImmutable::createFromFormat('!Y-m-d', $fin);
+        $fechaInicio = \DateTimeImmutable::createFromFormat('!Y-m-d', $inicio);
+        $fechaFin = \DateTimeImmutable::createFromFormat('!Y-m-d', $fin);
         if ($nombre === '' || !$fechaInicio || !$fechaFin ||
             $fechaInicio->format('Y-m-d') !== $inicio ||
             $fechaFin->format('Y-m-d') !== $fin ||
