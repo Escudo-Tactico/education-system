@@ -280,7 +280,21 @@ $resAprobarSol = $router->dispatch([
 ]);
 assertSame(200, $resAprobarSol['status'], 'PUT /api/director/solicitudes/5 devuelve 200');
 
-// 9. Secretaría: checklist de recaudos
+// 9. Secretaría: inscripción sin estado explícito y checklist de recaudos
+$resInscripcionSinEstado = $router->dispatch([
+    'method' => 'POST',
+    'path' => '/api/secretaria/inscripciones',
+    'headers' => ['Authorization' => "Bearer {$tokenSecre}"],
+    'body' => [
+        'id_estudiante' => 201,
+        'id_periodo' => 1,
+        'id_grado' => 1,
+        'id_seccion' => 1,
+        'fecha_inscripcion' => '2026-12-12',
+    ],
+]);
+assertSame(201, $resInscripcionSinEstado['status'], 'POST /api/secretaria/inscripciones funciona sin enviar estado');
+
 $resChecklist = $router->dispatch([
     'method' => 'POST',
     'path' => '/api/secretaria/documentos',
@@ -290,6 +304,7 @@ $resChecklist = $router->dispatch([
         'observacion' => 'Carpeta completa',
         'recaudos' => [
             ['id_documento' => 1, 'estado' => 'entregado', 'fecha_entrega' => '2026-12-10'],
+            ['id_documento' => 5, 'estado' => 'entregado', 'fecha_entrega' => '2026-12-12'],
         ],
     ],
 ]);

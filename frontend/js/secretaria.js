@@ -4,7 +4,8 @@ const CHECKLIST_DOCUMENTOS_BASE = [
   { id_documento: 1, nombre_documento: 'Partida de nacimiento', obligatorio: true, estado: 'pendiente' },
   { id_documento: 2, nombre_documento: 'Copia de cédula de representante', obligatorio: true, estado: 'pendiente' },
   { id_documento: 3, nombre_documento: 'Fotos tipo carnet', obligatorio: true, estado: 'pendiente' },
-  { id_documento: 4, nombre_documento: 'Boletín de notas', obligatorio: false, estado: 'opcional' }
+  { id_documento: 4, nombre_documento: 'Boletín de notas', obligatorio: false, estado: 'opcional' },
+  { id_documento: 5, nombre_documento: 'Recibo de servicio público', obligatorio: true, estado: 'pendiente' }
 ];
 
 function formatearValorCeldaSecretaria(campo, valor) {
@@ -165,7 +166,6 @@ async function cargarPanelSecretaria() {
       'id_grado',
       'id_seccion',
       'fecha_inscripcion',
-      'estado',
       'representante_nombre',
       'representante_cedula',
       'representante_telefono',
@@ -250,7 +250,6 @@ document.addEventListener('DOMContentLoaded', () => {
       id_grado: Number(document.getElementById('insc_id_grado').value),
       id_seccion: Number(document.getElementById('insc_id_seccion').value),
       fecha_inscripcion: fechaInput || fechaHoy,
-      estado: document.getElementById('insc_estado').value,
       parentesco,
       representante
     };
