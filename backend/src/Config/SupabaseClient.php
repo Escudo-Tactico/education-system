@@ -12,12 +12,14 @@ final class SupabaseClient
     private string $baseUrl;
     private string $apiKey;
     private ?string $accessToken = null;
+    private string $adminKey;
     private $transport;
 
-    public function __construct(?string $baseUrl = null, ?string $apiKey = null, ?callable $transport = null)
+    public function __construct(?string $baseUrl = null, ?string $apiKey = null, ?callable $transport = null, ?string $adminKey = null)
     {
         $this->baseUrl = rtrim(trim((string) ($baseUrl ?? Env::get('SUPABASE_URL', ''))), '/');
         $this->apiKey = trim((string) ($apiKey ?? Env::get('SUPABASE_PUBLISHABLE_KEY', Env::get('SUPABASE_ANON_KEY', ''))));
+        $this->adminKey = trim((string) ($adminKey ?? Env::get('SUPABASE_SECRET_KEY', Env::get('SUPABASE_SERVICE_ROLE_KEY', ''))));
         $this->transport = $transport;
     }
 
@@ -25,7 +27,8 @@ final class SupabaseClient
     {
         $url = trim((string) Env::get('SUPABASE_URL', ''));
         $key = trim((string) Env::get('SUPABASE_PUBLISHABLE_KEY', Env::get('SUPABASE_ANON_KEY', '')));
-        return ($url !== '' && $key !== '') ? new self($url, $key) : null;
+        $adminKey = trim((string) Env::get('SUPABASE_SECRET_KEY', Env::get('SUPABASE_SERVICE_ROLE_KEY', '')));
+        return ($url !== '' && $key !== '') ? new self($url, $key, null, $adminKey) : null;
     }
 
     public function isConfigured(): bool
@@ -42,6 +45,58 @@ final class SupabaseClient
     public function clearAccessToken(): void
     {
         $this->accessToken = null;
+    }
+
+    public function hasAdminKey(): bool
+    {
+        return $this->adminKey !== '';
+    }
+
+    /** Crea una identidad mediante Auth Admin API. La clave privilegiada nunca se devuelve al cliente. */
+    public function authAdminCreateUser(string $email, string $password, bool $emailConfirmed = true): array
+    {
+        if (!$this->hasAdminKey()) {
+            return ['data' => null, 'error' => 'Falta configurar SUPABASE_SECRET_KEY en el servidor.', 'status' => 503];
+        }
+        return $this->request(
+            'POST',
+            $this->baseUrl . '/auth/v1/admin/users',
+            ['email' => $email, 'password' => $password, 'email_confirm' => $emailConfirmed],
+            [],
+            $this->adminKey,
+            $this->adminKey
+        );
+    }
+
+    public function authAdminDeleteUser(string $userId): array
+    {
+        if (!$this->hasAdminKey()) {
+            return ['data' => null, 'error' => 'Falta configurar SUPABASE_SECRET_KEY en el servidor.', 'status' => 503];
+        }
+        return $this->request(
+            'DELETE',
+            $this->baseUrl . '/auth/v1/admin/users/' . rawurlencode($userId),
+            null,
+            [],
+            $this->adminKey,
+            $this->adminKey
+        );
+    }
+
+    /** Inserta exclusivamente el perfil institucional durante el alta administrativa. */
+    public function insertPrivileged(string $table, array $row): array
+    {
+        if (!$this->hasAdminKey()) {
+            return ['data' => null, 'error' => 'Falta configurar SUPABASE_SECRET_KEY en el servidor.', 'status' => 503];
+        }
+        return $this->request(
+            'POST',
+            $this->tableUrl($table),
+            [$row],
+            ['Prefer: return=representation'],
+            $this->adminKey,
+            $this->adminKey
+        );
     }
 
     public function authSignInWithPassword(string $email, string $password): array
@@ -147,11 +202,12 @@ final class SupabaseClient
         return substr($condition, 0, $dotPos) . '.' . rawurlencode(substr($condition, $dotPos + 1));
     }
 
-    private function request(string $method, string $url, ?array $body = null, array $extraHeaders = [], ?string $bearerToken = null): array
+    private function request(string $method, string $url, ?array $body = null, array $extraHeaders = [], ?string $bearerToken = null, ?string $apiKeyOverride = null): array
     {
+        $key = trim((string) ($apiKeyOverride ?? $this->apiKey));
         $token = trim((string) ($bearerToken ?? $this->accessToken ?? $this->apiKey));
         $headers = array_merge([
-            'apikey: ' . $this->apiKey,
+            'apikey: ' . $key,
             'Authorization: Bearer ' . $token,
             'Content-Type: application/json',
         ], $extraHeaders);
