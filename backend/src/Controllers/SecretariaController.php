@@ -229,15 +229,20 @@ final class SecretariaController extends BaseController
                 }
             }
 
-            $filas = array_map(fn (array $item): array => [
-                'id_inscripcion' => $idInscripcion,
-                'id_documento' => $item['id_documento'] ?? null,
-                'entregado' => array_key_exists('entregado', $item)
+            $filas = array_map(static function (array $item) use ($idInscripcion, $body): array {
+                $entregado = array_key_exists('entregado', $item)
                     ? filter_var($item['entregado'], FILTER_VALIDATE_BOOLEAN)
-                    : strtolower((string) ($item['estado'] ?? '')) === 'entregado',
-                'fecha_entrega' => $item['fecha_entrega'] ?? null,
-                'observacion' => $item['observacion'] ?? ($body['observacion'] ?? ''),
-            ], $recaudos);
+                    : strtolower((string) ($item['estado'] ?? '')) === 'entregado';
+
+                return [
+                    'id_inscripcion' => $idInscripcion,
+                    'id_documento' => $item['id_documento'] ?? null,
+                    'entregado' => $entregado,
+                    'fecha_entrega' => $entregado ? ($item['fecha_entrega'] ?? null) : null,
+                    'ruta_archivo' => $item['ruta_archivo'] ?? null,
+                    'observacion' => $item['observacion'] ?? ($body['observacion'] ?? ''),
+                ];
+            }, $recaudos);
 
             $res = $this->supabase->insert('inscripcion_documentos', $filas);
             if ($res['error'] !== null) {
