@@ -25,7 +25,7 @@ final class BitacoraMiddleware
 
         try {
             // La tabla utiliza las columnas id_usuario y accion
-            $res = $supabase->insert('bitacora', [
+            $res = $supabase->insertPrivileged('bitacora', [
                 'id_usuario' => $idUsuario,
                 'accion' => $accionGrado,
                 'descripcion' => $descripcion,
