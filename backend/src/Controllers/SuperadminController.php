@@ -32,9 +32,18 @@ final class SuperadminController extends BaseController
         return isset($matches[0]) && count($matches[0]) >= $minimo;
     }
 
+    private function asegurarClaveAdministrativa(): ?array
+    {
+        if (!$this->supabase->hasAdminKey()) {
+            return Http::json(['mensaje' => 'La administración de usuarios requiere configurar SUPABASE_SECRET_KEY en el servidor.'], 503);
+        }
+        return null;
+    }
+
     public function listarUsuarios(array $req): array
     {
         if ($err = $this->asegurarDb()) return $err;
+        if ($err = $this->asegurarClaveAdministrativa()) return $err;
         $usuarios = $this->supabase->selectPrivileged('usuarios', 'id_usuario,id_rol,nombre_usuario,correo,nombres,apellidos,foto_url,estado,fecha_creacion,auth_user_id', [], ['order' => 'id_usuario.desc']);
         if ($usuarios['error'] !== null) return $this->logAndRespondError('SuperadminController::listarUsuarios', $usuarios['error'], 'No se pudieron consultar los usuarios.', 500);
         $roles = $this->supabase->selectPrivileged('roles', 'id_rol,nombre_rol,descripcion', [], ['order' => 'id_rol.asc']);
@@ -52,7 +61,7 @@ final class SuperadminController extends BaseController
     public function crearUsuario(array $req): array
     {
         if ($err = $this->asegurarDb()) return $err;
-        if (!$this->supabase->hasAdminKey()) return Http::json(['mensaje' => 'El alta administrativa no está habilitada: falta configurar la clave secreta de Supabase en el servidor.'], 503);
+        if ($err = $this->asegurarClaveAdministrativa()) return $err;
 
         $body = $req['body'] ?? [];
         $nombres = trim((string) ($body['nombres'] ?? ''));
@@ -119,6 +128,7 @@ final class SuperadminController extends BaseController
     public function actualizarUsuario(array $req): array
     {
         if ($err = $this->asegurarDb()) return $err;
+        if ($err = $this->asegurarClaveAdministrativa()) return $err;
         $id = filter_var($req['params']['id'] ?? null, FILTER_VALIDATE_INT);
         if ($id === false || $id < 1) return Http::json(['mensaje' => 'Identificador de usuario inválido.'], 400);
         $body = $req['body'] ?? [];
@@ -173,6 +183,7 @@ final class SuperadminController extends BaseController
     public function listarRoles(array $req): array
     {
         if ($err = $this->asegurarDb()) return $err;
+        if ($err = $this->asegurarClaveAdministrativa()) return $err;
         $res = $this->supabase->selectPrivileged('roles', 'id_rol,nombre_rol,descripcion', [], ['order' => 'id_rol.asc']);
         if ($res['error'] !== null) return $this->logAndRespondError('SuperadminController::listarRoles', $res['error'], 'No se pudieron consultar los roles.', 500);
         return Http::json(['roles' => $res['data'] ?? []], 200);
