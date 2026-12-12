@@ -16,6 +16,30 @@ $requests = [];
 $scenario = 'success';
 $userId = 'c0a80123-4567-489a-8bcd-123456789abc';
 
+$originalEnv = [];
+$testEnv = [
+    'SUPABASE_URL' => 'https://legacy-project.supabase.co',
+    'SUPABASE_PUBLISHABLE_KEY' => '',
+    'SUPABASE_ANON_KEY' => '',
+    'SUPABASE_KEY' => 'legacy-public-anon-key',
+    'SUPABASE_SECRET_KEY' => '',
+    'SUPABASE_SERVICE_ROLE_KEY' => '',
+];
+foreach ($testEnv as $name => $value) {
+    $originalEnv[$name] = array_key_exists($name, $_ENV) ? $_ENV[$name] : null;
+    $_ENV[$name] = $value;
+}
+$legacyConfiguredClient = SupabaseClient::fromEnv();
+check($legacyConfiguredClient instanceof SupabaseClient && $legacyConfiguredClient->isConfigured(), 'Acepta SUPABASE_KEY como alias público legacy.');
+check($legacyConfiguredClient instanceof SupabaseClient && !$legacyConfiguredClient->hasAdminKey(), 'La clave pública legacy nunca se usa como clave administrativa.');
+foreach ($originalEnv as $name => $value) {
+    if ($value === null) {
+        unset($_ENV[$name]);
+    } else {
+        $_ENV[$name] = $value;
+    }
+}
+
 function check(bool $condition, string $message): void
 {
     global $assertions, $failures;
