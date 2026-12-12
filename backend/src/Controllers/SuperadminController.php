@@ -228,8 +228,13 @@ final class SuperadminController extends BaseController
         $fin = (string) ($body['fecha_fin'] ?? '');
         $estado = in_array(strtolower((string) ($body['estado'] ?? 'true')), ['1', 'true', 'activo', 'si', 'yes'], true);
 
-        if ($nombre === '' || $inicio === '' || $fin === '') {
-            return Http::json(['mensaje' => 'Completa nombre, fecha de inicio y fecha de fin del período.'], 400);
+        $fechaInicio = DateTimeImmutable::createFromFormat('!Y-m-d', $inicio);
+        $fechaFin = DateTimeImmutable::createFromFormat('!Y-m-d', $fin);
+        if ($nombre === '' || !$fechaInicio || !$fechaFin ||
+            $fechaInicio->format('Y-m-d') !== $inicio ||
+            $fechaFin->format('Y-m-d') !== $fin ||
+            $fechaFin <= $fechaInicio) {
+            return Http::json(['mensaje' => 'Completa un nombre y un rango válido de fechas; la fecha final debe ser posterior a la inicial.'], 400);
         }
 
         $res = $this->supabase->insertPrivileged('periodos_academicos', [
