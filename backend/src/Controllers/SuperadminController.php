@@ -28,7 +28,8 @@ final class SuperadminController extends BaseController
 
     private function validarTexto(string $valor, int $minimo = 2): bool
     {
-        return mb_strlen(trim($valor)) >= $minimo;
+        preg_match_all('/./u', trim($valor), $matches);
+        return isset($matches[0]) && count($matches[0]) >= $minimo;
     }
 
     public function listarUsuarios(array $req): array
