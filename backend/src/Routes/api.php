@@ -28,7 +28,7 @@ function registrarRutasApi(Router $router, ?SupabaseClient $supabase): void
     $docente = new DocenteController($supabase);
     $representante = new RepresentanteController($supabase);
 
-    $tokenMw = AuthMiddleware::verificarToken();
+    $tokenMw = AuthMiddleware::verificarToken($supabase);
     $auditar = fn (string $accion, callable|string $desc): array =>
         $supabase !== null ? [BitacoraMiddleware::auditarAccion($supabase, $accion, $desc)] : [];
 
