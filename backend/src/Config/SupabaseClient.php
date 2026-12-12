@@ -58,13 +58,15 @@ final class SupabaseClient
         if (!$this->hasAdminKey()) {
             return ['data' => null, 'error' => 'Falta configurar SUPABASE_SECRET_KEY en el servidor.', 'status' => 503];
         }
+        $legacyBearer = str_starts_with($this->adminKey, 'sb_secret_') ? null : $this->adminKey;
         return $this->request(
             'POST',
             $this->baseUrl . '/auth/v1/admin/users',
             ['email' => $email, 'password' => $password, 'email_confirm' => $emailConfirmed],
             [],
+            $legacyBearer,
             $this->adminKey,
-            $this->adminKey
+            $legacyBearer === null
         );
     }
 
@@ -73,13 +75,15 @@ final class SupabaseClient
         if (!$this->hasAdminKey()) {
             return ['data' => null, 'error' => 'Falta configurar SUPABASE_SECRET_KEY en el servidor.', 'status' => 503];
         }
+        $legacyBearer = str_starts_with($this->adminKey, 'sb_secret_') ? null : $this->adminKey;
         return $this->request(
             'DELETE',
             $this->baseUrl . '/auth/v1/admin/users/' . rawurlencode($userId),
             null,
             [],
+            $legacyBearer,
             $this->adminKey,
-            $this->adminKey
+            $legacyBearer === null
         );
     }
 
@@ -89,13 +93,15 @@ final class SupabaseClient
         if (!$this->hasAdminKey()) {
             return ['data' => null, 'error' => 'Falta configurar SUPABASE_SECRET_KEY en el servidor.', 'status' => 503];
         }
+        $legacyBearer = str_starts_with($this->adminKey, 'sb_secret_') ? null : $this->adminKey;
         return $this->request(
             'POST',
             $this->tableUrl($table),
             [$row],
             ['Prefer: return=representation'],
+            $legacyBearer,
             $this->adminKey,
-            $this->adminKey
+            $legacyBearer === null
         );
     } 
 
@@ -109,7 +115,8 @@ final class SupabaseClient
         }
         if (!empty($options['order'])) $queryParts[] = 'order=' . rawurlencode((string) $options['order']);
         if (isset($options['limit'])) $queryParts[] = 'limit=' . (int) $options['limit'];
-        $response = $this->request('GET', $this->tableUrl($table) . '?' . implode('&', $queryParts), null, [], $this->adminKey, $this->adminKey);
+        $legacyBearer = str_starts_with($this->adminKey, 'sb_secret_') ? null : $this->adminKey;
+        $response = $this->request('GET', $this->tableUrl($table) . '?' . implode('&', $queryParts), null, [], $legacyBearer, $this->adminKey, $legacyBearer === null);
         if ($response['error'] === null && !empty($options['maybeSingle']) && is_array($response['data'])) {
             $response['data'] = $response['data'][0] ?? null;
         }
@@ -127,14 +134,15 @@ final class SupabaseClient
         $headers = ['Prefer: return=representation'];
         if ($single) $headers[] = 'Accept: application/vnd.pgrst.object+json';
         $url = $this->tableUrl($table) . ($queryParts ? '?' . implode('&', $queryParts) : '');
-        return $this->request('PATCH', $url, $values, $headers, $this->adminKey, $this->adminKey);
+        $legacyBearer = str_starts_with($this->adminKey, 'sb_secret_') ? null : $this->adminKey;
+        return $this->request('PATCH', $url, $values, $headers, $legacyBearer, $this->adminKey, $legacyBearer === null);
     }
 
     public function authSignInWithPassword(string $email, string $password): array
     {
         return $this->request('POST', $this->baseUrl . '/auth/v1/token?grant_type=password', [
             'email' => $email, 'password' => $password,
-        ], [], $this->apiKey);
+        ], [], null, null, true);
     }
 
     public function authGetUser(string $accessToken): array
@@ -149,14 +157,14 @@ final class SupabaseClient
 
     public function authRecover(string $email): array
     {
-        return $this->request('POST', $this->baseUrl . '/auth/v1/recover', ['email' => $email], [], $this->apiKey);
+        return $this->request('POST', $this->baseUrl . '/auth/v1/recover', ['email' => $email], [], null, null, true);
     }
 
     public function authRefresh(string $refreshToken): array
     {
         return $this->request('POST', $this->baseUrl . '/auth/v1/token?grant_type=refresh_token', [
             'refresh_token' => $refreshToken,
-        ], [], $this->apiKey);
+        ], [], null, null, true);
     }
 
     public function select(string $table, string $columns = '*', array $filters = [], array $options = []): array
@@ -233,15 +241,15 @@ final class SupabaseClient
         return substr($condition, 0, $dotPos) . '.' . rawurlencode(substr($condition, $dotPos + 1));
     }
 
-    private function request(string $method, string $url, ?array $body = null, array $extraHeaders = [], ?string $bearerToken = null, ?string $apiKeyOverride = null): array
+    private function request(string $method, string $url, ?array $body = null, array $extraHeaders = [], ?string $bearerToken = null, ?string $apiKeyOverride = null, bool $skipAuthorization = false): array
     {
         $key = trim((string) ($apiKeyOverride ?? $this->apiKey));
-        $token = trim((string) ($bearerToken ?? $this->accessToken ?? $this->apiKey));
-        $headers = array_merge([
-            'apikey: ' . $key,
-            'Authorization: Bearer ' . $token,
-            'Content-Type: application/json',
-        ], $extraHeaders);
+        $token = trim((string) ($bearerToken ?? $this->accessToken ?? ''));
+        $headers = ['apikey: ' . $key, 'Content-Type: application/json'];
+        if (!$skipAuthorization && $token !== '') {
+            $headers[] = 'Authorization: Bearer ' . $token;
+        }
+        $headers = array_merge($headers, $extraHeaders);
         $jsonBody = $body !== null ? json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null;
 
         if ($this->transport !== null) {
