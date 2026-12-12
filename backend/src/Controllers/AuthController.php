@@ -22,7 +22,8 @@ final class AuthController extends BaseController
             return Http::json(['mensaje' => 'Ingresa un correo electrónico válido y tu contraseña.'], 400);
         }
 
-        $passwordAuth = PasswordHasher::toAuthPassword($password);\n        $auth = $this->supabase->authSignInWithPassword($correo, $passwordAuth);
+        $passwordAuth = PasswordHasher::toAuthPassword($password);
+        $auth = $this->supabase->authSignInWithPassword($correo, $passwordAuth);
         if ($auth['error'] !== null || !is_array($auth['data'])) {
             $status = in_array($auth['status'], [400, 401, 403], true) ? 401 : 502;
             return Http::json([
