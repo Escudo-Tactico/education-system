@@ -1,67 +1,78 @@
-# Autenticación y acceso a datos de SIGES
+# Autenticación y seguridad del backend SIGES
 
-## Modelo adoptado
+## Modelo de identidad
 
-- El backend transforma la contraseña recibida mediante MD5 doble (`md5(md5(password))`) y entrega ese resultado a Supabase Auth, que verifica la credencial y emite el access token JWT. Supabase Auth conserva su propio hash con sal; el backend no guarda la contraseña ni el resultado MD5 en `public.usuarios`.
-- `public.usuarios` conserva el perfil institucional y se relaciona con `auth.users` mediante `auth_user_id`.
-- El backend valida cada Bearer token contra `GET /auth/v1/user` antes de resolver el perfil institucional.
-- Las consultas REST se envían con la publishable key en `apikey` y el JWT del usuario en `Authorization: Bearer ...`. PostgreSQL aplica así las políticas RLS como el usuario autenticado.
-- Los permisos se resuelven desde `public.roles`; el frontend no concede permisos.
+- Supabase Auth es el proveedor de identidad. `public.usuarios` conserva el perfil institucional y se relaciona con `auth.users(id)` mediante `auth_user_id`.
+- El backend transforma la contraseña con `md5(md5(password))` por compatibilidad con el requisito académico y entrega ese resultado a Supabase Auth. No guarda la contraseña ni el resultado MD5 en `public.usuarios`.
+- MD5 es débil y no debe considerarse un algoritmo moderno de almacenamiento de contraseñas. La transformación se conserva temporalmente para no bloquear cuentas; cualquier sustitución exige una migración compatible.
+- El backend valida el Bearer token mediante `GET /auth/v1/user` y después consulta el perfil institucional usando el JWT del usuario. PostgreSQL aplica las políticas RLS.
+- El rol se obtiene de `public.roles`, nunca de un dato enviado por el cliente. Solo se admiten `SUPERADMINISTRADOR`, `DIRECTOR`, `SECRETARIA`, `DOCENTE` y `REPRESENTANTE`.
+- Las cuentas institucionales deben tener perfil asociado y `estado = 1`. Un usuario Auth sin perfil, inactivo o con rol no reconocido no obtiene acceso.
 
-## Variables de entorno
+## Variables de entorno y claves
 
-Configurar `SUPABASE_URL` y `SUPABASE_PUBLISHABLE_KEY`. Se admite temporalmente `SUPABASE_ANON_KEY` como alternativa de bajo privilegio para la clave legacy.
+Configurar `SUPABASE_URL` y `SUPABASE_PUBLISHABLE_KEY`. Se admite temporalmente `SUPABASE_ANON_KEY` como alternativa legacy.
 
-No configurar una clave `service_role` o `sb_secret` para las operaciones ordinarias de los controladores. Esas claves omiten RLS y no deben llegar al navegador ni al repositorio.
+La clave `SUPABASE_SECRET_KEY` se utiliza únicamente para operaciones administrativas desde el servidor. Se admite temporalmente `SUPABASE_SERVICE_ROLE_KEY` como compatibilidad legacy. Nunca debe llegar al navegador ni al repositorio.
 
-## Endpoints
+Las consultas ordinarias usan la publishable key y el JWT de usuario. Las operaciones administrativas usan métodos separados (`selectPrivileged`, `insertPrivileged`, `updatePrivileged`) que requieren la clave administrativa. Las peticiones cURL verifican explícitamente el certificado TLS y el nombre del servidor; no siguen redirecciones HTTP.
 
-- `POST /api/auth/login`: recibe `correo` y `password` en texto por HTTPS; el backend aplica MD5 doble antes de llamar a Supabase Auth y devuelve el JWT de Supabase y el perfil institucional.
-- `POST /api/auth/logout`: recibe el JWT en `Authorization: Bearer ...` y solicita a Supabase Auth cerrar la sesión local.
-- `POST /api/auth/recuperar-password`: solicita recuperación mediante Supabase Auth y redirige a `FRONTEND_RESET_PASSWORD_URL` cuando está configurada; responde de forma genérica para no revelar si una cuenta existe.
-- `POST /api/auth/restablecer-password`: recibe el access token de recuperación como Bearer y una nueva contraseña; el backend valida la sesión, aplica MD5 doble y actualiza la contraseña en Supabase Auth.
-- `POST /api/auth/registro`: permanece bloqueado. Las cuentas deben crearse mediante un flujo administrativo protegido.
+## Endpoints de autenticación
 
-## Relación de identidad y perfil
+- `POST /api/auth/login`: valida el correo, autentica contra Supabase Auth, busca el perfil activo y comprueba que el rol pertenezca al catálogo institucional. Si la identidad Auth no tiene perfil, está inactiva, el rol falta o falla la consulta del perfil, el backend intenta revocar la sesión recién creada y limpia el token local del cliente HTTP.
+- `POST /api/auth/logout`: recibe un Bearer token y solicita el cierre de la sesión local (`scope=local`).
+- `POST /api/auth/recuperar-password`: solicita recuperación mediante Supabase Auth. La respuesta es genérica para no revelar si un correo existe.
+- `POST /api/auth/restablecer-password`: valida el token, comprueba que la identidad corresponda a un perfil institucional activo, aplica MD5 doble y actualiza la contraseña. Después solicita cierre global (`scope=global`) para revocar los refresh tokens de las sesiones anteriores.
+- `POST /api/auth/registro`: permanece bloqueado. Las cuentas se crean mediante un flujo administrativo protegido.
 
-El identificador `user.id` de Supabase Auth debe coincidir con `public.usuarios.auth_user_id`. El perfil debe estar activo (`estado = 1`) y el rol se consulta por `id_rol` en `public.roles`.
+**Importante sobre revocación:** Supabase documenta que los access tokens JWT ya emitidos pueden seguir siendo válidos hasta su expiración aunque se revoquen las sesiones/refresh tokens. El middleware consulta Supabase Auth y el perfil activo en cada petición protegida; la desactivación del perfil también impide que las funciones RLS resuelvan un usuario institucional activo.
 
-Los roles se comparan por `nombre_rol`, normalizados. `SUPERADMINISTRADOR` se reconoce como `superadmin`; no se asigna autoridad usando IDs fijos.
+## Middleware y autorización
 
-## Prueba automatizada del bloque de autenticación
+- `AuthMiddleware::verificarToken()` valida el token con Supabase Auth, comprueba el UUID de identidad, busca el perfil institucional activo y resuelve el rol desde PostgreSQL.
+- `AuthMiddleware::esRolValido()` rechaza roles fuera del catálogo institucional.
+- `AuthMiddleware::permitirRoles()` comprueba los roles autorizados por ruta. El Superadministrador conserva acceso transversal a los módulos protegidos por este middleware, según la regla de negocio actual.
+- Las rutas de login, logout y recuperación no usan el middleware de módulos: cada una aplica su propia validación. Logout y restablecimiento verifican el Bearer token con Supabase Auth.
 
-Ejecutar desde la raíz del repositorio: `php backend/tests/auth_tests.php`. Estas pruebas usan transporte simulado; no sustituyen una prueba de integración con credenciales y usuarios reales. La suite general anterior se conserva en `backend/tests/run_tests.php` y deberá actualizarse cuando se migren los demás controladores al esquema vigente.
+## Gestión de usuarios y Superadministrador
 
-## Pendientes antes de producción
+El alta ordinaria se encuentra bajo `/api/superadmin/usuarios` y exige token válido más rol Superadministrador. El backend crea primero la identidad en Supabase Auth Admin API y luego el perfil en `public.usuarios`, enlazándolo mediante `auth_user_id`. Si falla la inserción del perfil, intenta eliminar la identidad creada como compensación.
 
-1. Implementar alta administrativa de usuarios mediante Supabase Auth Admin API, sin exponer claves secretas.
-2. Implementar renovación de tokens con refresh token en cookie HttpOnly/Secure y ajustar el frontend.
-3. Revisar RLS de `bitacora` y adaptar su escritura a las columnas reales.
-4. Ejecutar pruebas de integración con cuentas de prueba y verificar permisos de cada rol.
-5. Configurar HTTPS, CORS restrictivo y protección contra fuerza bruta.
+El alta solicita nombres, apellidos, nombre de usuario, correo, contraseña inicial (mínimo 12 caracteres) y un rol existente. No permite crear otro Superadministrador desde el alta ordinaria. Las respuestas de administración no exponen `auth_user_id` como dato interno.
 
+El primer Superadministrador se configura únicamente mediante `backend/scripts/bootstrap_superadmin.php`, ejecutado desde CLI y habilitado temporalmente con `SUPABASE_BOOTSTRAP_SUPERADMIN_ENABLED=true`. Después del alta se debe volver a `false` y retirar las variables `BOOTSTRAP_SUPERADMIN_*` del entorno.
 
-## Gestión administrativa de usuarios y Superadministrador
+## Estado verificado de Supabase (12-12-2026)
 
-El alta ordinaria de cuentas está protegida por las rutas `/api/superadmin/usuarios` y requiere token válido más rol `SUPERADMINISTRADOR`. El backend crea primero la identidad en Supabase Auth Admin API y después el perfil en `public.usuarios`, enlazándolo mediante `auth_user_id`. Si falla el perfil, intenta eliminar la identidad creada para compensar la operación.
+Proyecto `Education System` (`lxidgdufxryanddsdvoj`), PostgreSQL 17:
 
-El alta solicita nombres, apellidos, nombre de usuario, correo, contraseña inicial (mínimo 12 caracteres) y rol existente. Antes de crear la identidad, el backend transforma la contraseña con MD5 doble, igual que en el inicio de sesión. La cuenta se crea con correo confirmado porque el Superadministrador valida el alta institucional antes de entregarla. El perfil no almacena contraseñas. El alta ordinaria no permite asignar ni crear otro rol `SUPERADMINISTRADOR`.
+- El catálogo `public.roles` contiene cinco roles institucionales.
+- En la inspección realizada, `auth.users` y `public.usuarios` no contienen usuarios/perfiles. Por tanto, todavía no hay cuentas reales con las que ejecutar una prueba integral de login.
+- Las tablas del esquema `public` tienen RLS habilitado. Las políticas consultadas restringen `usuarios` al perfil asociado con `auth.uid()`.
+- Las siete funciones auxiliares están en `private`, usan `SECURITY DEFINER` con `search_path` vacío y conceden ejecución a `authenticated`, no a `anon`.
+- `private.credenciales_md5_legacy` está protegida con RLS FORCE y no concede permisos de tabla a `anon` ni a `authenticated`. No debe convertirse en fuente de autenticación.
+- `public.bitacora` no tiene políticas RLS ni permisos de tabla para usuarios normales. El backend la consulta mediante la clave administrativa desde rutas protegidas.
+- El asesor de seguridad muestra avisos informativos por las dos tablas anteriores sin políticas. En el estado actual, la falta de políticas no concede acceso a usuarios normales porque tampoco tienen privilegios de tabla.
+- No se aplicaron cambios de esquema ni de datos durante esta revisión.
 
-Las consultas administrativas de usuarios/roles y las actualizaciones de perfiles utilizan métodos privilegiados separados. Solo deben invocarse desde controladores detrás del middleware `verificarToken` + `permitirRoles('superadmin')`. La clave secreta se usa en el encabezado `apikey`; no se trata como JWT de usuario. Las consultas ordinarias siguen usando el JWT del usuario y RLS.
+## Pruebas
 
-### Primer Superadministrador
+Ejecutar desde la raíz del repositorio:
 
-Como no existe actualmente un perfil Superadministrador, la primera cuenta se crea mediante el script CLI `backend/scripts/bootstrap_superadmin.php`. Nunca existe una ruta HTTP de bootstrap.
+- `php backend/tests/auth_tests.php`
+- `php backend/tests/superadmin_tests.php`
+- `php backend/tests/run_tests.php`
 
-1. Configura temporalmente en `backend/.env` la URL, publishable key, secret key y las variables `BOOTSTRAP_SUPERADMIN_*`.
-2. Establece `SUPABASE_BOOTSTRAP_SUPERADMIN_ENABLED=true`.
-3. Ejecuta desde la raíz del repositorio: `php backend/scripts/bootstrap_superadmin.php`.
-4. Comprueba que se creó la identidad y el perfil enlazado.
-5. Inmediatamente vuelve `SUPABASE_BOOTSTRAP_SUPERADMIN_ENABLED=false` y elimina las variables `BOOTSTRAP_SUPERADMIN_*`. Mantén la clave secreta solo en el entorno privado del backend.
+Las pruebas usan un transporte simulado. Verifican el flujo del código, pero no sustituyen una prueba de integración contra cuentas reales de Supabase. La prueba integral de autenticación queda pendiente hasta crear una cuenta de prueba institucional y su perfil asociado.
 
-El script se niega a ejecutarse fuera de CLI y si ya existe un perfil con rol `SUPERADMINISTRADOR`. No lo ejecutes hasta que el despliegue tenga un `.env` privado configurado. No se han creado usuarios reales ni se ha cambiado el esquema de Supabase durante este bloque.
+## Pendientes controlados
 
+1. Definir una migración compatible para abandonar MD5 doble sin bloquear cuentas existentes.
+2. Diseñar la entrega y custodia de refresh tokens antes de implementar renovación de sesión; no exponerlos en respuestas ni persistirlos en almacenamiento inseguro.
+3. Ejecutar pruebas reales con una cuenta de prueba y verificar el acceso de cada rol.
+4. Mantener las migraciones SQL versionadas en el repositorio y contrastadas con el esquema remoto.
+5. Revisar la política CORS y HTTPS en el entorno real de despliegue.
 
-### Convención académica de contraseña
+## Diferencia entre ramas Git
 
-Para cumplir el requisito del proyecto, todas las contraseñas enviadas a Supabase Auth deben transformarse exactamente como `md5(md5(password))`. El cliente web envía la contraseña original únicamente al backend mediante HTTPS; la transformación se realiza en PHP. No se debe aplicar MD5 a `SUPABASE_PUBLISHABLE_KEY` ni a `SUPABASE_SECRET_KEY`. Todo flujo futuro de cambio o restablecimiento de contraseña debe reutilizar `App\\Security\\PasswordHasher::toAuthPassword()` antes de actualizar la credencial en Auth. El flujo de restablecimiento usa `frontend/pages/restablecer-password.html` y `frontend/js/reset-password.js`. Configura `FRONTEND_RESET_PASSWORD_URL` en `backend/.env` y agrega esa URL a la lista de redirecciones permitidas en Supabase Auth. La pantalla recibe el access token de recuperación en el fragmento URL y lo entrega al backend como Bearer; no guarda ese token en localStorage.
+En la revisión del 12-12-2026, `main` usa sesiones nativas PHP, mientras que `rey-line` implementa autenticación JWT de Supabase Auth. La integración de esta rama en `main` requiere una revisión coordinada del contrato de autenticación; no se debe fusionar automáticamente el historial completo de `rey-line`.
