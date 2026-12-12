@@ -18,7 +18,8 @@ No configurar una clave `service_role` o `sb_secret` para las operaciones ordina
 
 - `POST /api/auth/login`: recibe `correo` y `password` en texto por HTTPS; el backend aplica MD5 doble antes de llamar a Supabase Auth y devuelve el JWT de Supabase y el perfil institucional.
 - `POST /api/auth/logout`: recibe el JWT en `Authorization: Bearer ...` y solicita a Supabase Auth cerrar la sesión local.
-- `POST /api/auth/recuperar-password`: solicita recuperación mediante Supabase Auth y responde de forma genérica para no revelar si una cuenta existe.
+- `POST /api/auth/recuperar-password`: solicita recuperación mediante Supabase Auth y redirige a `FRONTEND_RESET_PASSWORD_URL` cuando está configurada; responde de forma genérica para no revelar si una cuenta existe.
+- `POST /api/auth/restablecer-password`: recibe el access token de recuperación como Bearer y una nueva contraseña; el backend valida la sesión, aplica MD5 doble y actualiza la contraseña en Supabase Auth.
 - `POST /api/auth/registro`: permanece bloqueado. Las cuentas deben crearse mediante un flujo administrativo protegido.
 
 ## Relación de identidad y perfil
@@ -63,4 +64,4 @@ El script se niega a ejecutarse fuera de CLI y si ya existe un perfil con rol `S
 
 ### Convención académica de contraseña
 
-Para cumplir el requisito del proyecto, todas las contraseñas enviadas a Supabase Auth deben transformarse exactamente como `md5(md5(password))`. El cliente web envía la contraseña original únicamente al backend mediante HTTPS; la transformación se realiza en PHP. No se debe aplicar MD5 a `SUPABASE_PUBLISHABLE_KEY` ni a `SUPABASE_SECRET_KEY`. Todo flujo futuro de cambio o restablecimiento de contraseña debe reutilizar `App\\Security\\PasswordHasher::toAuthPassword()` antes de actualizar la credencial en Auth. El flujo de restablecimiento de contraseña todavía requiere una pantalla/endpoint de confirmación y debe completarse antes de habilitarlo para usuarios reales.
+Para cumplir el requisito del proyecto, todas las contraseñas enviadas a Supabase Auth deben transformarse exactamente como `md5(md5(password))`. El cliente web envía la contraseña original únicamente al backend mediante HTTPS; la transformación se realiza en PHP. No se debe aplicar MD5 a `SUPABASE_PUBLISHABLE_KEY` ni a `SUPABASE_SECRET_KEY`. Todo flujo futuro de cambio o restablecimiento de contraseña debe reutilizar `App\\Security\\PasswordHasher::toAuthPassword()` antes de actualizar la credencial en Auth. El flujo de restablecimiento usa `frontend/pages/restablecer-password.html` y `frontend/js/reset-password.js`. Configura `FRONTEND_RESET_PASSWORD_URL` en `backend/.env` y agrega esa URL a la lista de redirecciones permitidas en Supabase Auth. La pantalla recibe el access token de recuperación en el fragmento URL y lo entrega al backend como Bearer; no guarda ese token en localStorage.
