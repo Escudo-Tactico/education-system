@@ -18,17 +18,30 @@ final class SupabaseClient
     public function __construct(?string $baseUrl = null, ?string $apiKey = null, ?callable $transport = null, ?string $adminKey = null)
     {
         $this->baseUrl = rtrim(trim((string) ($baseUrl ?? Env::get('SUPABASE_URL', ''))), '/');
-        $this->apiKey = trim((string) ($apiKey ?? Env::get('SUPABASE_PUBLISHABLE_KEY', Env::get('SUPABASE_ANON_KEY', ''))));
+        $this->apiKey = trim((string) ($apiKey ?? self::publicApiKeyFromEnv()));
         $secretKey = trim((string) Env::get('SUPABASE_SECRET_KEY', ''));
         $legacyServiceRoleKey = trim((string) Env::get('SUPABASE_SERVICE_ROLE_KEY', ''));
         $this->adminKey = trim((string) ($adminKey ?? ($secretKey !== '' ? $secretKey : $legacyServiceRoleKey)));
         $this->transport = $transport;
     }
 
+    /** Obtiene una clave pública; SUPABASE_KEY se admite solo como alias legacy de anon. */
+    private static function publicApiKeyFromEnv(): string
+    {
+        foreach (['SUPABASE_PUBLISHABLE_KEY', 'SUPABASE_ANON_KEY', 'SUPABASE_KEY'] as $name) {
+            $value = trim((string) Env::get($name, ''));
+            if ($value !== '') {
+                return $value;
+            }
+        }
+
+        return '';
+    }
+
     public static function fromEnv(): ?self
     {
         $url = trim((string) Env::get('SUPABASE_URL', ''));
-        $key = trim((string) Env::get('SUPABASE_PUBLISHABLE_KEY', Env::get('SUPABASE_ANON_KEY', '')));
+        $key = self::publicApiKeyFromEnv();
         $secretKey = trim((string) Env::get('SUPABASE_SECRET_KEY', ''));
         $legacyServiceRoleKey = trim((string) Env::get('SUPABASE_SERVICE_ROLE_KEY', ''));
         $adminKey = $secretKey !== '' ? $secretKey : $legacyServiceRoleKey;
