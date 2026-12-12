@@ -57,6 +57,12 @@ check($profile['error'] === null && ($profile['data']['id_usuario'] ?? null) ===
 check(in_array('Authorization: Bearer signed-user-access-token', $lastRequest['headers'], true), 'PostgREST recibe el JWT del usuario para aplicar RLS.');
 
 Http::enableTestMode();
+$authController = new AuthController($client);
+$loginResponse = $authController->login(['body' => ['correo' => 'usuario@escuela.test', 'password' => 'ClaveDePrueba']]);
+check(($loginResponse['status'] ?? 0) === 200, 'El controlador permite iniciar sesión con un perfil institucional activo.');
+check(($loginResponse['body']['usuario']['Nombre_rol'] ?? '') === 'SUPERADMINISTRADOR', 'El login devuelve el rol consultado en la base de datos.');
+check(($loginResponse['body']['token'] ?? '') === 'signed-user-access-token', 'El login devuelve el JWT emitido por Supabase Auth.');
+
 $middleware = AuthMiddleware::verificarToken($client);
 $next = static fn (array $request): array => ['status' => 200, 'body' => ['usuario' => $request['usuario'] ?? null]];
 $response = $middleware(['headers' => ['Authorization' => 'Bearer signed-user-access-token']], $next);
