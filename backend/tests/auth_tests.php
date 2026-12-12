@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/src/bootstrap.php';
 
 use App\Config\SupabaseClient;
+use App\Controllers\AuthController;
 use App\Core\Http;
 use App\Middlewares\AuthMiddleware;
 
