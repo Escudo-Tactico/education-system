@@ -24,7 +24,7 @@ final class RepresentanteController extends BaseController
 
         $repRes = $this->supabase->select(
             'representantes',
-            'id_representante,cedula,Nombres,Apellidos,telefono,correo',
+            'id_representante,cedula,nombres,apellidos,telefono,correo',
             ['id_usuario' => "eq.{$idUsuario}"],
             ['maybeSingle' => true]
         );
@@ -46,7 +46,7 @@ final class RepresentanteController extends BaseController
 
         $vinculosRes = $this->supabase->select(
             'estudiante_representante',
-            'id_representante_estudiante,id_estudiante,parentesco,es_principal,Estudiantes(*)',
+            'id_representante_estudiante,id_estudiante,parentesco,es_principal,estudiantes(*)',
             ['id_representante' => 'eq.' . $representante['id_representante']]
         );
 
