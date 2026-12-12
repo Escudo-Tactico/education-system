@@ -18,7 +18,7 @@ final class DirectorController extends BaseController
         }
 
         $res = $this->supabase->select(
-            'Docentes',
+            'docentes',
             'id_docente,id_usuario,cedula,nombres,apellidos,telefono,correo,direccion,estado',
             [],
             ['order' => 'apellidos.asc']
@@ -46,7 +46,7 @@ final class DirectorController extends BaseController
             return Http::json(['mensaje' => 'Cédula, nombres y apellidos son obligatorios.'], 400);
         }
 
-        $res = $this->supabase->insert('Docentes', [
+        $res = $this->supabase->insert('docentes', [
             'id_usuario' => $body['id_usuario'] ?? null,
             'cedula' => $cedula,
             'nombres' => $nombres,
@@ -54,7 +54,7 @@ final class DirectorController extends BaseController
             'telefono' => $body['telefono'] ?? null,
             'correo' => $body['correo'] ?? null,
             'direccion' => $body['direccion'] ?? null,
-            'estado' => $body['estado'] ?? 'activo',
+            'estado' => filter_var($body['estado'] ?? true, FILTER_VALIDATE_BOOLEAN),
         ], true);
 
         if ($res['error'] !== null) {
@@ -70,11 +70,11 @@ final class DirectorController extends BaseController
             return $err;
         }
 
-        $grados = $this->supabase->select('Grados', '*', [], ['order' => 'id_grado.asc']);
-        $secciones = $this->supabase->select('Secciones', '*', [], ['order' => 'id_seccion.asc']);
-        $asignaturas = $this->supabase->select('Asignaturas', '*', [], ['order' => 'id_asignatura.asc']);
-        $aulas = $this->supabase->select('Aula', '*', [], ['order' => 'id_aula.asc']);
-        $turnos = $this->supabase->select('Turnos', '*', [], ['order' => 'id_turno.asc']);
+        $grados = $this->supabase->select('grados', '*', [], ['order' => 'id_grado.asc']);
+        $secciones = $this->supabase->select('secciones', '*', [], ['order' => 'id_seccion.asc']);
+        $asignaturas = $this->supabase->select('asignaturas', '*', [], ['order' => 'id_asignatura.asc']);
+        $aulas = $this->supabase->select('aulas', '*', [], ['order' => 'id_aula.asc']);
+        $turnos = $this->supabase->select('turnos', '*', [], ['order' => 'id_turno.asc']);
 
         foreach ([$grados, $secciones, $asignaturas, $aulas, $turnos] as $consulta) {
             if ($consulta['error'] !== null) {
@@ -93,22 +93,22 @@ final class DirectorController extends BaseController
 
     public function crearGrado(array $req): array
     {
-        return $this->crearItemCatalogo($req, 'Grados', ['nombre_grado'], 'Grado creado correctamente.');
+        return $this->crearItemCatalogo($req, 'grados', ['nombre_grado'], 'Grado creado correctamente.');
     }
 
     public function crearAsignatura(array $req): array
     {
-        return $this->crearItemCatalogo($req, 'Asignaturas', ['nombre_asignatura'], 'Asignatura creada correctamente.');
+        return $this->crearItemCatalogo($req, 'asignaturas', ['nombre_asignatura'], 'Asignatura creada correctamente.');
     }
 
     public function crearAula(array $req): array
     {
-        return $this->crearItemCatalogo($req, 'Aula', ['nombre_aula'], 'Aula registrada correctamente.');
+        return $this->crearItemCatalogo($req, 'aulas', ['nombre_aula'], 'Aula registrada correctamente.');
     }
 
     public function crearTurno(array $req): array
     {
-        return $this->crearItemCatalogo($req, 'Turnos', ['nombre_turno', 'hora_inicio', 'hora_fin'], 'Turno registrado correctamente.');
+        return $this->crearItemCatalogo($req, 'turnos', ['nombre_turno', 'hora_inicio', 'hora_fin'], 'Turno registrado correctamente.');
     }
 
     public function listarSolicitudesModificacion(array $req): array
@@ -118,7 +118,7 @@ final class DirectorController extends BaseController
         }
 
         $res = $this->supabase->select(
-            'Solicitudes_modificacion',
+            'solicitudes_modificacion_notas',
             'id_solicitud,id_calificacion,id_usuario_solicitante,id_usuario_autorizador,nota_anterior,nota_nueva,motivo,estado',
             [],
             ['order' => 'id_solicitud.desc']
@@ -138,14 +138,14 @@ final class DirectorController extends BaseController
         }
 
         $id = $req['params']['id'] ?? '';
-        $estado = strtolower(trim((string) ($req['body']['estado'] ?? '')));
+        $estado = strtoupper(trim((string) ($req['body']['estado'] ?? '')));
 
-        if (!in_array($estado, ['aprobada', 'rechazada'], true)) {
+        if (!in_array($estado, ['APROBADA', 'RECHAZADA'], true)) {
             return Http::json(['mensaje' => 'El estado debe ser aprobada o rechazada.'], 400);
         }
 
         $res = $this->supabase->update(
-            'Solicitudes_modificacion',
+            'solicitudes_modificacion_notas',
             [
                 'estado' => $estado,
                 'id_usuario_autorizador' => $req['usuario']['id_usuario'] ?? null,
@@ -159,9 +159,9 @@ final class DirectorController extends BaseController
         }
 
         $solicitud = $res['data'];
-        if ($estado === 'aprobada' && is_array($solicitud) && !empty($solicitud['id_calificacion'])) {
+        if ($estado === 'APROBADA' && is_array($solicitud) && !empty($solicitud['id_calificacion'])) {
             $updNota = $this->supabase->update(
-                'Calificaciones',
+                'calificaciones',
                 ['calificacion' => $solicitud['nota_nueva']],
                 ['id_calificacion' => 'eq.' . $solicitud['id_calificacion']]
             );
@@ -180,8 +180,8 @@ final class DirectorController extends BaseController
         }
 
         $res = $this->supabase->select(
-            'Bitacora',
-            'id_bitacora,in_usuario,accion_grado,descripcion,motivo,fecha_hora',
+            'bitacora',
+            'id_bitacora,id_usuario,accion,descripcion,motivo,fecha_hora',
             [],
             ['order' => 'fecha_hora.desc', 'limit' => 200]
         );
