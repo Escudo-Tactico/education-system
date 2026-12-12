@@ -19,7 +19,9 @@ final class SupabaseClient
     {
         $this->baseUrl = rtrim(trim((string) ($baseUrl ?? Env::get('SUPABASE_URL', ''))), '/');
         $this->apiKey = trim((string) ($apiKey ?? Env::get('SUPABASE_PUBLISHABLE_KEY', Env::get('SUPABASE_ANON_KEY', ''))));
-        $this->adminKey = trim((string) ($adminKey ?? Env::get('SUPABASE_SECRET_KEY', Env::get('SUPABASE_SERVICE_ROLE_KEY', ''))));
+        $secretKey = trim((string) Env::get('SUPABASE_SECRET_KEY', ''));
+        $legacyServiceRoleKey = trim((string) Env::get('SUPABASE_SERVICE_ROLE_KEY', ''));
+        $this->adminKey = trim((string) ($adminKey ?? ($secretKey !== '' ? $secretKey : $legacyServiceRoleKey)));
         $this->transport = $transport;
     }
 
@@ -27,7 +29,9 @@ final class SupabaseClient
     {
         $url = trim((string) Env::get('SUPABASE_URL', ''));
         $key = trim((string) Env::get('SUPABASE_PUBLISHABLE_KEY', Env::get('SUPABASE_ANON_KEY', '')));
-        $adminKey = trim((string) Env::get('SUPABASE_SECRET_KEY', Env::get('SUPABASE_SERVICE_ROLE_KEY', '')));
+        $secretKey = trim((string) Env::get('SUPABASE_SECRET_KEY', ''));
+        $legacyServiceRoleKey = trim((string) Env::get('SUPABASE_SERVICE_ROLE_KEY', ''));
+        $adminKey = $secretKey !== '' ? $secretKey : $legacyServiceRoleKey;
         return ($url !== '' && $key !== '') ? new self($url, $key, null, $adminKey) : null;
     }
 
