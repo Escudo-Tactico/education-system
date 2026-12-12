@@ -38,3 +38,24 @@ Ejecutar desde la raíz del repositorio: `php backend/tests/auth_tests.php`. Est
 3. Revisar RLS de `bitacora` y adaptar su escritura a las columnas reales.
 4. Ejecutar pruebas de integración con cuentas de prueba y verificar permisos de cada rol.
 5. Configurar HTTPS, CORS restrictivo y protección contra fuerza bruta.
+
+
+## Gestión administrativa de usuarios y Superadministrador
+
+El alta ordinaria de cuentas está protegida por las rutas `/api/superadmin/usuarios` y requiere token válido más rol `SUPERADMINISTRADOR`. El backend crea primero la identidad en Supabase Auth Admin API y después el perfil en `public.usuarios`, enlazándolo mediante `auth_user_id`. Si falla el perfil, intenta eliminar la identidad creada para compensar la operación.
+
+El alta solicita nombres, apellidos, nombre de usuario, correo, contraseña inicial (mínimo 12 caracteres) y rol existente. La cuenta se crea con correo confirmado porque el Superadministrador valida el alta institucional antes de entregarla. El perfil no almacena contraseñas. El alta ordinaria no permite asignar ni crear otro rol `SUPERADMINISTRADOR`.
+
+Las consultas administrativas de usuarios/roles y las actualizaciones de perfiles utilizan métodos privilegiados separados. Solo deben invocarse desde controladores detrás del middleware `verificarToken` + `permitirRoles('superadmin')`. La clave secreta se usa en el encabezado `apikey`; no se trata como JWT de usuario. Las consultas ordinarias siguen usando el JWT del usuario y RLS.
+
+### Primer Superadministrador
+
+Como no existe actualmente un perfil Superadministrador, la primera cuenta se crea mediante el script CLI `backend/scripts/bootstrap_superadmin.php`. Nunca existe una ruta HTTP de bootstrap.
+
+1. Configura temporalmente en `backend/.env` la URL, publishable key, secret key y las variables `BOOTSTRAP_SUPERADMIN_*`.
+2. Establece `SUPABASE_BOOTSTRAP_SUPERADMIN_ENABLED=true`.
+3. Ejecuta desde la raíz del repositorio: `php backend/scripts/bootstrap_superadmin.php`.
+4. Comprueba que se creó la identidad y el perfil enlazado.
+5. Inmediatamente vuelve `SUPABASE_BOOTSTRAP_SUPERADMIN_ENABLED=false` y elimina las variables `BOOTSTRAP_SUPERADMIN_*`. Mantén la clave secreta solo en el entorno privado del backend.
+
+El script se niega a ejecutarse fuera de CLI y si ya existe un perfil con rol `SUPERADMINISTRADOR`. No lo ejecutes hasta que el despliegue tenga un `.env` privado configurado. No se han creado usuarios reales ni se ha cambiado el esquema de Supabase durante este bloque.
