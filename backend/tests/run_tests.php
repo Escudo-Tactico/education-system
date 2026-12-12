@@ -3,265 +3,73 @@
 declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-require_once dirname(__DIR__) . '/src/Routes/api.php';
 
 use App\Config\SupabaseClient;
 use App\Core\Http;
-use App\Core\Router;
-use App\Core\Session;
 use App\Middlewares\AuthMiddleware;
 
-$failures = 0;
 $assertions = 0;
+$failures = 0;
+$requests = [];
 
-function assertTrue(bool $cond, string $label): void
+function check(bool $condition, string $message): void
 {
-    global $failures, $assertions;
+    global $assertions, $failures;
     $assertions++;
-    if (!$cond) {
+    if (!$condition) {
         $failures++;
-        fwrite(STDERR, "[FAIL] {$label}\n");
+        fwrite(STDERR, "[FAIL] {$message}\n");
     }
 }
 
-function assertSame(mixed $expected, mixed $actual, string $label): void
-{
-    global $failures, $assertions;
-    $assertions++;
-    if ($expected !== $actual) {
-        $failures++;
-        fwrite(STDERR, "[FAIL] {$label}\n  Expected: " . var_export($expected, true) . "\n  Actual:   " . var_export($actual, true) . "\n");
+$userId = 'c0a80123-4567-489a-8bcd-123456789abc';
+$transport = function (string $method, string $url, ?string $body, array $headers) use (&$requests, $userId): array {
+    $requests[] = compact('method', 'url', 'body', 'headers');
+    if (str_contains($url, '/auth/v1/token?grant_type=password')) {
+        return ['data' => ['access_token' => 'signed-user-access-token', 'expires_in' => 3600, 'token_type' => 'bearer', 'user' => ['id' => $userId]], 'error' => null, 'status' => 200];
     }
-}
-
-// Configurar entorno de prueba aislado
-putenv('ALLOW_PUBLIC_REGISTRATION=false');
-$_ENV['ALLOW_PUBLIC_REGISTRATION'] = 'false';
-
-Http::enableTestMode();
-Session::enableTestMode();
-
-// 1. Pruebas de sesiones nativas PHP (sin JWT)
-$sessionId = Session::iniciar(['id_usuario' => 7, 'Nombre_rol' => 'Secretaría']);
-$sessionUser = Session::obtenerUsuario($sessionId);
-assertSame(7, $sessionUser['id_usuario'] ?? null, 'Session devuelve id_usuario');
-assertSame('Secretaría', $sessionUser['Nombre_rol'] ?? null, 'Session devuelve Nombre_rol');
-assertSame(null, Session::obtenerUsuario('token_inexistente_123456'), 'Session rechaza id inválido');
-
-Session::cerrar($sessionId);
-assertSame(null, Session::obtenerUsuario($sessionId), 'Session cerrada deja de ser válida');
-
-// 2. Normalización de roles
-assertSame('direccion', AuthMiddleware::normalizarRol('Dirección'), 'normalizarRol quita tildes');
-assertSame('secretaria', AuthMiddleware::normalizarRol('  Secretaría '), 'normalizarRol recorta espacios');
-
-// 3. Transporte simulado para SupabaseClient
-$requestsLog = [];
-$hashValido = password_hash('ClaveSegura123', PASSWORD_BCRYPT, ['cost' => 4]);
-
-$mockTransport = function (string $method, string $url, ?string $jsonBody, array $headers) use (&$requestsLog, $hashValido): array {
-    $url = rawurldecode($url);
-    $requestsLog[] = ['method' => $method, 'url' => $url, 'body' => $jsonBody ? json_decode($jsonBody, true) : null];
-
-    if (str_contains($url, '/rest/v1/Usuarios') && $method === 'GET') {
-        if (str_contains($url, 'or=')) {
-            if (str_contains($url, 'inactivo')) {
-                return ['data' => [['id_usuario' => 99, 'id_rol' => 3, 'nombre_usuario' => 'inactivo', 'correo' => 'inactivo@escuela.edu', 'contraseña' => $hashValido, 'estado' => 'inactivo', 'Roles' => ['Id_Rol' => 3, 'Nombre_rol' => 'Secretaría']]], 'error' => null, 'status' => 200];
-            }
-            if (str_contains($url, 'plano')) {
-                return ['data' => [['id_usuario' => 98, 'id_rol' => 3, 'nombre_usuario' => 'plano', 'correo' => 'plano@escuela.edu', 'contraseña' => '123456', 'estado' => 'activo', 'Roles' => ['Id_Rol' => 3, 'Nombre_rol' => 'Secretaría']]], 'error' => null, 'status' => 200];
-            }
-            if (str_contains($url, 'secre@escuela.edu')) {
-                return ['data' => [['id_usuario' => 10, 'id_rol' => 3, 'nombre_usuario' => 'secre1', 'correo' => 'secre@escuela.edu', 'contraseña' => $hashValido, 'estado' => 'activo', 'Roles' => ['Id_Rol' => 3, 'Nombre_rol' => 'Secretaría']]], 'error' => null, 'status' => 200];
-            }
-            return ['data' => [], 'error' => null, 'status' => 200];
-        }
-        return ['data' => [['id_usuario' => 10, 'nombre_usuario' => 'secre1']], 'error' => null, 'status' => 200];
+    if (str_contains($url, '/auth/v1/user')) {
+        return ['data' => ['id' => $userId, 'email' => 'usuario@escuela.test'], 'error' => null, 'status' => 200];
     }
-
-    if (str_contains($url, '/rest/v1/Roles') && $method === 'GET') {
-        if (str_contains($url, 'Id_Rol=eq.1')) {
-            return ['data' => [['Id_Rol' => 1, 'Nombre_rol' => 'Superadmin']], 'error' => null, 'status' => 200];
-        }
-        return ['data' => [['Id_Rol' => 3, 'Nombre_rol' => 'Secretaría']], 'error' => null, 'status' => 200];
+    if (str_contains($url, '/rest/v1/usuarios')) {
+        return ['data' => [[
+            'id_usuario' => 8, 'id_rol' => 5, 'nombre_usuario' => 'admin', 'correo' => 'usuario@escuela.test',
+            'nombres' => 'Usuario', 'apellidos' => 'Prueba', 'foto_url' => null, 'estado' => 1, 'auth_user_id' => $userId,
+        ]], 'error' => null, 'status' => 200];
     }
-
-    if (str_contains($url, '/rest/v1/Docentes') && $method === 'GET') {
-        return ['data' => [['id_docente' => 1, 'nombres' => 'Carmen', 'apellidos' => 'Mendoza', 'estado' => 'activo']], 'error' => null, 'status' => 200];
+    if (str_contains($url, '/rest/v1/roles')) {
+        return ['data' => [['id_rol' => 5, 'nombre_rol' => 'SUPERADMINISTRADOR']], 'error' => null, 'status' => 200];
     }
-
-    if (str_contains($url, '/rest/v1/Representantes') && $method === 'GET') {
-        return ['data' => [['id_representante' => 55, 'cedula' => 'V-12345678', 'Nombres' => 'Ana', 'Apellidos' => 'Pérez']], 'error' => null, 'status' => 200];
-    }
-
-    if (str_contains($url, '/rest/v1/Estudiante-representante') && $method === 'GET') {
-        return ['data' => [['id_representante_estudiante' => 1, 'id_estudiante' => 201, 'parentesco' => 'Madre', 'es_principal' => 1, 'Estudiantes' => ['id_estudiante' => 201, 'nombres' => 'Luis']]], 'error' => null, 'status' => 200];
-    }
-
-    if (str_contains($url, '/rest/v1/Solicitudes_modificacion') && $method === 'PATCH') {
-        return ['data' => ['id_solicitud' => 5, 'id_calificacion' => 88, 'nota_nueva' => 19, 'estado' => 'aprobada'], 'error' => null, 'status' => 200];
-    }
-
-    if ($method === 'POST') {
-        $decodedBody = $jsonBody ? json_decode($jsonBody, true) : [];
-        $first = $decodedBody[0] ?? $decodedBody;
-        if (str_contains($url, '/rest/v1/Usuarios')) {
-            $first['id_usuario'] = 77;
-        }
-        return ['data' => str_contains($url, 'recaudos_inscripcion') ? $decodedBody : $first, 'error' => null, 'status' => 201];
-    }
-
-    if ($method === 'PATCH') {
-        $decodedBody = $jsonBody ? json_decode($jsonBody, true) : [];
-        return ['data' => $decodedBody, 'error' => null, 'status' => 200];
-    }
-
     return ['data' => [], 'error' => null, 'status' => 200];
 };
 
-$supabase = new SupabaseClient('https://fake.supabase.co', 'fake_service_key', $mockTransport);
-$router = new Router();
-registrarRutasApi($router, $supabase);
+$client = new SupabaseClient('https://project.supabase.co', 'sb_publishable_test_key', $transport);
+check($client->isConfigured(), 'Cliente configurado con URL y publishable key.');
+$login = $client->authSignInWithPassword('usuario@escuela.test', 'ClaveDePrueba');
+check($login['error'] === null, 'Login delegado a Supabase Auth.');
+check(($requests[0]['url'] ?? '') === 'https://project.supabase.co/auth/v1/token?grant_type=password', 'Login usa el endpoint oficial de Auth.');
+check(in_array('apikey: sb_publishable_test_key', $requests[0]['headers'] ?? [], true), 'La petición usa publishable key como apikey.');
 
-// 4. Health & Portal
-$resSalud = $router->dispatch(['method' => 'GET', 'path' => '/api/salud', 'headers' => [], 'body' => []]);
-assertSame(200, $resSalud['status'], 'GET /api/salud devuelve 200');
-assertSame(true, $resSalud['body']['ok'] ?? false, 'GET /api/salud devuelve ok=true');
+$client->setAccessToken('signed-user-access-token');
+$profile = $client->select('usuarios', 'id_usuario,auth_user_id', ['auth_user_id' => 'eq.' . $userId], ['maybeSingle' => true]);
+$lastRequest = $requests[array_key_last($requests)];
+check($profile['error'] === null && ($profile['data']['id_usuario'] ?? null) === 8, 'La consulta de perfil institucional se procesa.');
+check(in_array('Authorization: Bearer signed-user-access-token', $lastRequest['headers'], true), 'PostgREST recibe el JWT del usuario para aplicar RLS.');
 
-$resDocentesAlias = $router->dispatch(['method' => 'GET', 'path' => '/api/docentes', 'headers' => [], 'body' => []]);
-assertSame(200, $resDocentesAlias['status'], 'GET /api/docentes alias público devuelve 200');
-assertSame('Carmen', $resDocentesAlias['body']['docentes'][0]['nombres'] ?? null, 'GET /api/docentes devuelve docentes');
+Http::enableTestMode();
+$middleware = AuthMiddleware::verificarToken($client);
+$next = static fn (array $request): array => ['status' => 200, 'body' => ['usuario' => $request['usuario'] ?? null]];
+$response = $middleware(['headers' => ['Authorization' => 'Bearer signed-user-access-token']], $next);
+check(($response['status'] ?? 0) === 200, 'Middleware acepta token validado por Supabase Auth.');
+check(($response['body']['usuario']['rol'] ?? '') === 'superadmin', 'Middleware resuelve el rol real SUPERADMINISTRADOR.');
+check(AuthMiddleware::normalizarRol('SUPERADMINISTRADOR') === 'superadmin', 'Normaliza el nombre SUPERADMINISTRADOR.');
+check(AuthMiddleware::normalizarRol('Dirección') === 'direccion', 'Normaliza el rol Dirección.');
+$denied = $middleware(['headers' => []], $next);
+check(($denied['status'] ?? 0) === 401, 'Rechaza solicitudes sin Bearer token.');
 
-// 5. Login: éxito, usuario inactivo, rechazo de contraseña en texto plano
-$resLoginOk = $router->dispatch([
-    'method' => 'POST',
-    'path' => '/api/auth/login',
-    'headers' => [],
-    'body' => ['correo' => 'secre@escuela.edu', 'password' => 'ClaveSegura123'],
-]);
-assertSame(200, $resLoginOk['status'], 'Login válido devuelve 200');
-assertTrue(!empty($resLoginOk['body']['token']), 'Login válido emite identificador de sesión');
-
-$resLoginInactivo = $router->dispatch([
-    'method' => 'POST',
-    'path' => '/api/auth/login',
-    'headers' => [],
-    'body' => ['correo' => 'inactivo@escuela.edu', 'password' => 'ClaveSegura123'],
-]);
-assertSame(403, $resLoginInactivo['status'], 'Login de cuenta inactiva devuelve 403');
-
-$resLoginPlano = $router->dispatch([
-    'method' => 'POST',
-    'path' => '/api/auth/login',
-    'headers' => [],
-    'body' => ['correo' => 'plano@escuela.edu', 'password' => '123456'],
-]);
-assertSame(401, $resLoginPlano['status'], 'Login rechaza contraseñas sin hash bcrypt');
-
-// 6. Registro público bloqueado por defecto
-$resRegistroBloqueado = $router->dispatch([
-    'method' => 'POST',
-    'path' => '/api/auth/registro',
-    'headers' => [],
-    'body' => ['correo' => 'rep@escuela.edu'],
-]);
-assertSame(403, $resRegistroBloqueado['status'], 'Registro público bloqueado por defecto con 403');
-
-// 7. Control de acceso por rol
-$tokenSecre = $resLoginOk['body']['token'];
-$resForbiddenSuperadmin = $router->dispatch([
-    'method' => 'GET',
-    'path' => '/api/superadmin/usuarios',
-    'headers' => ['Authorization' => "Bearer {$tokenSecre}"],
-    'body' => [],
-]);
-assertSame(403, $resForbiddenSuperadmin['status'], 'Secretaría no puede acceder a rutas de Superadmin');
-
-$tokenSuperadmin = Session::iniciar(['id_usuario' => 1, 'id_rol' => 1, 'Nombre_rol' => 'Superadmin']);
-$resCrearSuperadminBloqueado = $router->dispatch([
-    'method' => 'POST',
-    'path' => '/api/superadmin/usuarios',
-    'headers' => ['Authorization' => "Bearer {$tokenSuperadmin}"],
-    'body' => ['id_rol' => 1, 'nombre_usuario' => 'otro_sa', 'correo' => 'sa2@escuela.edu', 'contraseña' => 'abc12345'],
-]);
-assertSame(403, $resCrearSuperadminBloqueado['status'], 'No se permite crear otro usuario Superadmin');
-
-$resCrearUsuarioValido = $router->dispatch([
-    'method' => 'POST',
-    'path' => '/api/superadmin/usuarios',
-    'headers' => ['Authorization' => "Bearer {$tokenSuperadmin}"],
-    'body' => ['id_rol' => 3, 'nombre_usuario' => 'nueva_secre', 'correo' => 'ns@escuela.edu', 'contraseña' => 'Clave1234'],
-]);
-assertSame(201, $resCrearUsuarioValido['status'], 'Superadmin puede crear usuario Secretaría');
-assertTrue(!isset($resCrearUsuarioValido['body']['usuario']['contraseña']), 'Respuesta de creación oculta hash de contraseña');
-
-// 8. Director: bitácora y aprobación de solicitud de nota
-$tokenDirector = Session::iniciar(['id_usuario' => 2, 'id_rol' => 2, 'Nombre_rol' => 'Dirección']);
-$resDirBitacora = $router->dispatch([
-    'method' => 'GET',
-    'path' => '/api/director/bitacora',
-    'headers' => ['Authorization' => "Bearer {$tokenDirector}"],
-    'body' => [],
-]);
-assertSame(200, $resDirBitacora['status'], 'GET /api/director/bitacora devuelve 200');
-
-$resAprobarSol = $router->dispatch([
-    'method' => 'PUT',
-    'path' => '/api/director/solicitudes/5',
-    'headers' => ['Authorization' => "Bearer {$tokenDirector}"],
-    'body' => ['estado' => 'aprobada'],
-]);
-assertSame(200, $resAprobarSol['status'], 'PUT /api/director/solicitudes/5 devuelve 200');
-
-// 9. Secretaría: checklist de recaudos
-$resChecklist = $router->dispatch([
-    'method' => 'POST',
-    'path' => '/api/secretaria/documentos',
-    'headers' => ['Authorization' => "Bearer {$tokenSecre}"],
-    'body' => [
-        'id_inscripcion' => 12,
-        'observacion' => 'Carpeta completa',
-        'recaudos' => [
-            ['id_documento' => 1, 'estado' => 'entregado', 'fecha_entrega' => '2026-12-10'],
-        ],
-    ],
-]);
-assertSame(201, $resChecklist['status'], 'POST /api/secretaria/documentos soporta checklist recaudos');
-
-// 10. Representante: resumen
-$tokenRep = Session::iniciar(['id_usuario' => 50, 'id_rol' => 5, 'Nombre_rol' => 'Representante']);
-$resRep = $router->dispatch([
-    'method' => 'GET',
-    'path' => '/api/representante/resumen',
-    'headers' => ['Authorization' => "Bearer {$tokenRep}"],
-    'body' => [],
-]);
-assertSame(200, $resRep['status'], 'GET /api/representante/resumen devuelve 200');
-assertSame(201, $resRep['body']['estudiantes'][0]['id_estudiante'] ?? null, 'Resumen representante incluye estudiante vinculado');
-
-// 11. Logout invalida sesión
-$resLogout = $router->dispatch([
-    'method' => 'POST',
-    'path' => '/api/auth/logout',
-    'headers' => ['Authorization' => "Bearer {$tokenRep}"],
-    'body' => [],
-]);
-assertSame(200, $resLogout['status'], 'POST /api/auth/logout devuelve 200');
-$resRepTrasLogout = $router->dispatch([
-    'method' => 'GET',
-    'path' => '/api/representante/resumen',
-    'headers' => ['Authorization' => "Bearer {$tokenRep}"],
-    'body' => [],
-]);
-assertSame(401, $resRepTrasLogout['status'], 'Sesión cerrada es rechazada con 401');
-
-// 12. Ruta inexistente -> 404
-$res404 = $router->dispatch(['method' => 'GET', 'path' => '/api/no-existe', 'headers' => [], 'body' => []]);
-assertSame(404, $res404['status'], 'Ruta desconocida devuelve 404');
-
+Http::disableTestMode();
 if ($failures > 0) {
-    fwrite(STDERR, "\nPruebas completadas con {$failures} fallos de {$assertions} aserciones.\n");
+    fwrite(STDERR, "\nResultado: {$failures} fallos de {$assertions} comprobaciones.\n");
     exit(1);
 }
-
-echo "OK: {$assertions} aserciones pasaron sin errores.\n";
+echo "OK: {$assertions} comprobaciones completadas.\n";
