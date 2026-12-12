@@ -35,15 +35,15 @@ $client = new SupabaseClient(
 
 BitacoraMiddleware::registrarBitacora($client, 7, 'PRUEBA', 'Registro de auditoría', 'Prueba automatizada');
 
-verify(count($requests) === 1, 'Registrar bitácora genera una única petición.');
+verifyBitacora(count($requests) === 1, 'Registrar bitácora genera una única petición.');
 $request = $requests[0] ?? [];
-verify(($request['method'] ?? '') === 'POST', 'La bitácora se registra mediante POST.');
-verify(str_contains((string) ($request['url'] ?? ''), '/rest/v1/bitacora'), 'La petición apunta a la tabla bitacora.');
-verify(in_array('apikey: sb_secret_test_key', $request['headers'] ?? [], true), 'La escritura utiliza la clave privilegiada del servidor.');
-verify(!array_filter($request['headers'] ?? [], static fn (string $header): bool => str_starts_with($header, 'Authorization:')), 'La clave secreta nueva no se envía como JWT Bearer.');
+verifyBitacora(($request['method'] ?? '') === 'POST', 'La bitácora se registra mediante POST.');
+verifyBitacora(str_contains((string) ($request['url'] ?? ''), '/rest/v1/bitacora'), 'La petición apunta a la tabla bitacora.');
+verifyBitacora(in_array('apikey: sb_secret_test_key', $request['headers'] ?? [], true), 'La escritura utiliza la clave privilegiada del servidor.');
+verifyBitacora(!array_filter($request['headers'] ?? [], static fn (string $header): bool => str_starts_with($header, 'Authorization:')), 'La clave secreta nueva no se envía como JWT Bearer.');
 $payload = json_decode((string) ($request['body'] ?? ''), true);
-verify(($payload[0]['id_usuario'] ?? null) === 7, 'El registro conserva el usuario que realizó la acción.');
-verify(($payload[0]['accion'] ?? '') === 'PRUEBA', 'El registro conserva la acción auditada.');
+verifyBitacora(($payload[0]['id_usuario'] ?? null) === 7, 'El registro conserva el usuario que realizó la acción.');
+verifyBitacora(($payload[0]['accion'] ?? '') === 'PRUEBA', 'El registro conserva la acción auditada.');
 
 if ($failures > 0) {
     fwrite(STDERR, "\nResultado: {$failures} fallos de {$checks} comprobaciones.\n");
