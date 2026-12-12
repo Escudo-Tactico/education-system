@@ -20,6 +20,7 @@ $tests = [
     __DIR__ . '/superadmin_tests.php',
     __DIR__ . '/bitacora_tests.php',
     __DIR__ . '/representante_tests.php',
+    __DIR__ . '/docente_tests.php',
 ];
 
 foreach ($tests as $test) {
