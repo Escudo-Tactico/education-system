@@ -31,7 +31,7 @@ $apellidos = trim((string) Env::get('BOOTSTRAP_SUPERADMIN_APELLIDOS', ''));
 $username = trim((string) Env::get('BOOTSTRAP_SUPERADMIN_NOMBRE_USUARIO', ''));
 
 if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($password) < 12 ||
-    mb_strlen($nombres) < 2 || mb_strlen($apellidos) < 2 || mb_strlen($username) < 2) {
+    strlen($nombres) < 2 || strlen($apellidos) < 2 || strlen($username) < 2) {
     fwrite(STDERR, "Completa email válido, contraseña de 12 caracteres o más, nombres, apellidos y nombre de usuario.\n");
     exit(1);
 }
