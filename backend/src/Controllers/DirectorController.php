@@ -38,7 +38,8 @@ final class DirectorController extends BaseController
         }
 
         $body = $req['body'] ?? [];
-        $cedula = trim((string) ($body['cedula'] ?? ''));\n        $idUsuario = filter_var($body['id_usuario'] ?? null, FILTER_VALIDATE_INT);
+        $cedula = trim((string) ($body['cedula'] ?? ''));
+        $idUsuario = filter_var($body['id_usuario'] ?? null, FILTER_VALIDATE_INT);
         $nombres = trim((string) ($body['nombres'] ?? ''));
         $apellidos = trim((string) ($body['apellidos'] ?? ''));
 
@@ -144,11 +145,17 @@ final class DirectorController extends BaseController
             return Http::json(['mensaje' => 'El estado debe ser aprobada o rechazada.'], 400);
         }
 
+        $solicitudActual = $this->supabase->select('solicitudes_modificacion_notas', 'id_solicitud,id_calificacion,nota_nueva,estado', ['id_solicitud' => 'eq.' . $id, 'estado' => 'eq.PENDIENTE'], ['maybeSingle' => true]);
+        if ($solicitudActual['error'] !== null || !is_array($solicitudActual['data'])) {
+            return Http::json(['mensaje' => 'La solicitud no existe o ya fue procesada.'], 404);
+        }
+
         $res = $this->supabase->update(
             'solicitudes_modificacion_notas',
             [
                 'estado' => $estado,
-                'id_usuario_autorizador' => $req['usuario']['id_usuario'] ?? null,\n                'fecha_respuesta' => gmdate('c'),
+                'id_usuario_autorizador' => $req['usuario']['id_usuario'] ?? null,
+                'fecha_respuesta' => gmdate('c'),
             ],
             ['id_solicitud' => "eq.{$id}"],
             true
@@ -206,7 +213,12 @@ final class DirectorController extends BaseController
             }
         }
 
-        $payload = $body;\n        if (array_key_exists('estado', $payload)) {\n            $payload['estado'] = filter_var($payload['estado'], FILTER_VALIDATE_BOOLEAN);\n        }\n\n        $res = $this->supabase->insert($tabla, $payload, true);
+        $payload = $body;
+        if (array_key_exists('estado', $payload)) {
+            $payload['estado'] = filter_var($payload['estado'], FILTER_VALIDATE_BOOLEAN);
+        }
+
+        $res = $this->supabase->insert($tabla, $payload, true);
         if ($res['error'] !== null) {
             return $this->logAndRespondError("DirectorController::{$tabla}", $res['error'], "No se pudo guardar el registro en {$tabla}.", 400);
         }
