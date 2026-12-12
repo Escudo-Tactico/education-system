@@ -215,7 +215,7 @@ final class DirectorController extends BaseController
 
         $payload = $body;
         if (array_key_exists('estado', $payload)) {
-            $payload['estado'] = filter_var($payload['estado'], FILTER_VALIDATE_BOOLEAN);
+            $payload['estado'] = in_array(strtolower((string) $payload['estado']), ['1', 'true', 'activo', 'si', 'yes'], true);
         }
 
         $res = $this->supabase->insert($tabla, $payload, true);
