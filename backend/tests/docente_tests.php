@@ -43,7 +43,7 @@ $missingStudent = $controller->crearReporteDocente(['body' => [
     'titulo' => 'Seguimiento',
     'comentario' => 'Observación académica',
 ]]);
-verify(($missingStudent['status'] ?? 0) === 400, 'Exige identificar al estudiante en un reporte docente.');
+verifyDocente(($missingStudent['status'] ?? 0) === 400, 'Exige identificar al estudiante en un reporte docente.');
 
 $guardianExists = false;
 $before = count($requests);
@@ -53,8 +53,8 @@ $invalidGuardian = $controller->crearReporteDocente(['body' => [
     'titulo' => 'Seguimiento',
     'comentario' => 'Observación académica',
 ]]);
-verify(($invalidGuardian['status'] ?? 0) === 400, 'Rechaza un representante que no está vinculado al estudiante.');
-verify(!array_filter(array_slice($requests, $before), static fn (array $request): bool => ($request['method'] ?? '') === 'POST' && str_contains($request['url'], '/rest/v1/reportes')), 'No inserta el reporte cuando el vínculo no existe.');
+verifyDocente(($invalidGuardian['status'] ?? 0) === 400, 'Rechaza un representante que no está vinculado al estudiante.');
+verifyDocente(!array_filter(array_slice($requests, $before), static fn (array $request): bool => ($request['method'] ?? '') === 'POST' && str_contains($request['url'], '/rest/v1/reportes')), 'No inserta el reporte cuando el vínculo no existe.');
 
 $guardianExists = true;
 $validGuardian = $controller->crearReporteDocente(['body' => [
@@ -63,7 +63,7 @@ $validGuardian = $controller->crearReporteDocente(['body' => [
     'titulo' => 'Seguimiento',
     'comentario' => 'Observación académica',
 ]]);
-verify(($validGuardian['status'] ?? 0) === 201, 'Permite reportar a un representante vinculado con el estudiante.');
+verifyDocente(($validGuardian['status'] ?? 0) === 201, 'Permite reportar a un representante vinculado con el estudiante.');
 
 Http::disableTestMode();
 if ($failures > 0) {
