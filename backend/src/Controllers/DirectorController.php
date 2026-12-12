@@ -53,6 +53,40 @@ final class DirectorController extends BaseController
             return Http::json(['mensaje' => 'Cédula, nombres y apellidos son obligatorios.'], 400);
         }
 
+        $usuario = $this->supabase->selectPrivileged(
+            'usuarios',
+            'id_usuario,id_rol',
+            ['id_usuario' => 'eq.' . $idUsuario],
+            ['maybeSingle' => true]
+        );
+        if ($usuario['error'] !== null || !is_array($usuario['data'])) {
+            return Http::json(['mensaje' => 'El usuario institucional indicado no existe.'], 400);
+        }
+
+        $rolUsuario = $this->supabase->selectPrivileged(
+            'roles',
+            'nombre_rol',
+            ['id_rol' => 'eq.' . $usuario['data']['id_rol']],
+            ['maybeSingle' => true]
+        );
+        if ($rolUsuario['error'] !== null || !is_array($rolUsuario['data']) ||
+            \\App\\Middlewares\\AuthMiddleware::normalizarRol((string) $rolUsuario['data']['nombre_rol']) !== 'docente') {
+            return Http::json(['mensaje' => 'El usuario seleccionado debe tener asignado el rol DOCENTE.'], 400);
+        }
+
+        $existente = $this->supabase->selectPrivileged(
+            'docentes',
+            'id_docente',
+            ['id_usuario' => 'eq.' . $idUsuario],
+            ['limit' => 1]
+        );
+        if ($existente['error'] !== null) {
+            return $this->logAndRespondError('DirectorController::crearDocente', $existente['error'], 'No se pudo validar el perfil docente.', 500);
+        }
+        if (!empty($existente['data'])) {
+            return Http::json(['mensaje' => 'Ese usuario ya tiene un perfil docente registrado.'], 409);
+        }
+
         $res = $this->supabase->insertPrivileged('docentes', [
             'id_usuario' => $idUsuario,
             'cedula' => $cedula,
