@@ -103,6 +103,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const res = await fetchSeguro(API_CONFIG.endpoints.directorDocentes, {
         method: 'POST',
         body: JSON.stringify({
+          id_usuario: Number(document.getElementById('dir_id_usuario').value),
           cedula: document.getElementById('dir_cedula').value.trim(),
           nombres: document.getElementById('dir_nombres').value.trim(),
           apellidos: document.getElementById('dir_apellidos').value.trim(),
