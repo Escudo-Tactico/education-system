@@ -203,7 +203,7 @@ final class SuperadminController extends BaseController
         }
 
         $res = $this->supabase->selectPrivileged(
-            'Periodo academicos',
+            'periodos_academicos',
             'id_periodo,nombre_periodo,fecha_inicio,fecha_fin,estado',
             [],
             ['order' => 'id_periodo.desc']
@@ -226,13 +226,13 @@ final class SuperadminController extends BaseController
         $nombre = trim((string) ($body['nombre_periodo'] ?? ''));
         $inicio = (string) ($body['fecha_inicio'] ?? '');
         $fin = (string) ($body['fecha_fin'] ?? '');
-        $estado = (string) ($body['estado'] ?? 'activo');
+        $estado = filter_var($body['estado'] ?? true, FILTER_VALIDATE_BOOLEAN);
 
         if ($nombre === '' || $inicio === '' || $fin === '') {
             return Http::json(['mensaje' => 'Completa nombre, fecha de inicio y fecha de fin del período.'], 400);
         }
 
-        $res = $this->supabase->insert('Periodo academicos', [
+        $res = $this->supabase->insertPrivileged('periodos_academicos', [
             'nombre_periodo' => $nombre,
             'fecha_inicio' => $inicio,
             'fecha_fin' => $fin,
@@ -266,13 +266,13 @@ final class SuperadminController extends BaseController
             'titulo' => $titulo,
             'descripcion' => (string) ($body['descripcion'] ?? ''),
             'ruta_imagen' => $rutaImagen,
-            'fecha_publicacion' => gmdate('c'),
-            'estado' => (string) ($body['estado'] ?? 'activo'),
+            'fecha_publicacion' => gmdate('Y-m-d'),
+            'estado' => filter_var($body['estado'] ?? true, FILTER_VALIDATE_BOOLEAN),
         ];
 
         $res = $idFoto
-            ? $this->supabase->updatePrivileged('Galeria', $registro, ['id_foto' => "eq.{$idFoto}"], true)
-            : $this->supabase->insert('Galeria', $registro, true);
+            ? $this->supabase->updatePrivileged('galeria', $registro, ['id_foto' => "eq.{$idFoto}"], true)
+            : $this->supabase->insert('galeria', $registro, true);
 
         if ($res['error'] !== null) {
             return $this->logAndRespondError('SuperadminController::guardarFotoGaleria', $res['error'], 'No se pudo guardar la imagen en Galeria.', 400);
@@ -302,12 +302,12 @@ final class SuperadminController extends BaseController
             'vision' => $vision,
             'objetivos' => (string) ($body['objetivos'] ?? ''),
             'descripcion' => (string) ($body['descripcion'] ?? ''),
-            'fecha_actualizacion' => gmdate('c'),
+            'fecha_actualizacion' => gmdate('Y-m-d'),
         ];
 
         $res = $idInfo
-            ? $this->supabase->updatePrivileged('Inftomacion institucional', $registro, ['id_informacion' => "eq.{$idInfo}"], true)
-            : $this->supabase->insert('Inftomacion institucional', $registro, true);
+            ? $this->supabase->updatePrivileged('informacion_institucional', $registro, ['id_informacion' => "eq.{$idInfo}"], true)
+            : $this->supabase->insert('informacion_institucional', $registro, true);
 
         if ($res['error'] !== null) {
             return $this->logAndRespondError('SuperadminController::guardarInformacionInstitucional', $res['error'], 'No se pudo actualizar la información institucional.', 400);
@@ -323,8 +323,8 @@ final class SuperadminController extends BaseController
         }
 
         $res = $this->supabase->selectPrivileged(
-            'Bitacora',
-            'id_bitacora,in_usuario,accion_grado,descripcion,motivo,fecha_hora',
+            'bitacora',
+            'id_bitacora,id_usuario,accion,descripcion,motivo,fecha_hora',
             [],
             ['order' => 'fecha_hora.desc', 'limit' => 200]
         );
