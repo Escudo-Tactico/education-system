@@ -146,7 +146,8 @@ async function cargarPanelSecretaria() {
       'cedula_escolar',
       'nombres',
       'apellidos',
-      'estado'
+      'estado',
+      'foto_url'
     ]);
 
     pintarTablaSecretaria('tabla-sec-secciones', secRes.secciones || [], [
