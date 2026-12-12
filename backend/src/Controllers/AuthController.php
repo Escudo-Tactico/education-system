@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace App\\Controllers;
+namespace App\Controllers;
 
-use App\\Config\\Env;
-use App\\Core\\Http;
-use App\\Middlewares\\AuthMiddleware;
-use App\\Security\\PasswordHasher;
+use App\Config\Env;
+use App\Core\Http;
+use App\Middlewares\AuthMiddleware;
+use App\Security\PasswordHasher;
 
 /** Autenticación delegada en Supabase Auth; usuarios contiene solo el perfil institucional. */
 final class AuthController extends BaseController
@@ -232,7 +232,7 @@ final class AuthController extends BaseController
         foreach ($headers as $key => $value) {
             if (strtolower((string) $key) === 'authorization') {
                 $header = trim((string) $value);
-                return preg_match('/^Bearer\\s+(.+)$/i', $header, $m) === 1 ? trim($m[1]) : '';
+                return preg_match('/^Bearer\s+(.+)$/i', $header, $m) === 1 ? trim($m[1]) : '';
             }
         }
         return '';
