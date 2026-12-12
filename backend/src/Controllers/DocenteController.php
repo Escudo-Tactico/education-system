@@ -17,10 +17,10 @@ final class DocenteController extends BaseController
             return $err;
         }
 
-        $secciones = $this->supabase->select('Secciones', 'id_seccion,id_grado,nombre_seccion,capacidad,estado', [], ['order' => 'id_seccion.asc']);
-        $grados = $this->supabase->select('Grados', 'id_grado,nombre_grado,estado', [], ['order' => 'id_grado.asc']);
-        $aulas = $this->supabase->select('Aula', 'id_aula,nombre_aula,estado', [], ['order' => 'id_aula.asc']);
-        $turnos = $this->supabase->select('Turnos', 'id_turno,nombre_turno,hora_inicio,hora_fin,estado', [], ['order' => 'id_turno.asc']);
+        $secciones = $this->supabase->select('secciones', 'id_seccion,id_grado,nombre_seccion,capacidad,estado', [], ['order' => 'id_seccion.asc']);
+        $grados = $this->supabase->select('grados', 'id_grado,nombre_grado,estado', [], ['order' => 'id_grado.asc']);
+        $aulas = $this->supabase->select('aulas', 'id_aula,nombre_aula,estado', [], ['order' => 'id_aula.asc']);
+        $turnos = $this->supabase->select('turnos', 'id_turno,nombre_turno,hora_inicio,hora_fin,estado', [], ['order' => 'id_turno.asc']);
 
         foreach ([$secciones, $grados, $aulas, $turnos] as $consulta) {
             if ($consulta['error'] !== null) {
@@ -43,8 +43,8 @@ final class DocenteController extends BaseController
         }
 
         $res = $this->supabase->select(
-            'Calificaciones',
-            'id_calificacion,id_estudiante,id_asignatura,calificacion,actividad,observacion,fecha_registro,id_usuario_registro',
+            'calificaciones',
+            'id_calificacion,id_estudiante,id_asignatura,calificacion,actividad,observacion,fecha_registro,id_usuario_registro,id_asignacion,id_lapso,id_periodo,id_seccion',
             [],
             ['order' => 'id_calificacion.desc']
         );
@@ -66,20 +66,20 @@ final class DocenteController extends BaseController
         $idEstudiante = $body['id_estudiante'] ?? null;
         $idAsignatura = $body['id_asignatura'] ?? null;
         $calificacion = $body['calificacion'] ?? null;
-        $actividad = trim((string) ($body['actividad'] ?? ''));
+        $actividad = trim((string) ($body['actividad'] ?? ''));\n        $idAsignacion = $body['id_asignacion'] ?? null;\n        $idLapso = $body['id_lapso'] ?? null;\n        $idPeriodo = $body['id_periodo'] ?? null;\n        $idSeccion = $body['id_seccion'] ?? null;\n        $calificacion = strtoupper(trim((string) $calificacion));
 
-        if (!$idEstudiante || !$idAsignatura || $calificacion === null || $calificacion === '' || $actividad === '') {
+        if (!$idEstudiante || !$idAsignatura || !$idAsignacion || !$idLapso || !$idPeriodo || !$idSeccion || !in_array($calificacion, ['A', 'B', 'C', 'D', 'E', 'F'], true) || $actividad === '') {
             return Http::json(['mensaje' => 'Estudiante, asignatura, actividad y calificación son obligatorios.'], 400);
         }
 
-        $res = $this->supabase->insert('Calificaciones', [
+        $res = $this->supabase->insert('calificaciones', [
             'id_estudiante' => $idEstudiante,
             'id_asignatura' => $idAsignatura,
             'calificacion' => $calificacion,
             'actividad' => $actividad,
             'observacion' => (string) ($body['observacion'] ?? ''),
             'fecha_registro' => gmdate('c'),
-            'id_usuario_registro' => $req['usuario']['id_usuario'] ?? null,
+            'id_usuario_registro' => $req['usuario']['id_usuario'] ?? null,\n            'id_asignacion' => $idAsignacion,\n            'id_lapso' => $idLapso,\n            'id_periodo' => $idPeriodo,\n            'id_seccion' => $idSeccion,
         ], true);
 
         if ($res['error'] !== null) {
@@ -100,18 +100,18 @@ final class DocenteController extends BaseController
         $notaNueva = $body['nota_nueva'] ?? null;
         $motivo = trim((string) ($body['motivo'] ?? ''));
 
-        if (!$idCalificacion || $notaNueva === null || $notaNueva === '' || $motivo === '') {
+        $notaNueva = strtoupper(trim((string) $notaNueva));\n        if (!$idCalificacion || !in_array($notaNueva, ['A', 'B', 'C', 'D', 'E', 'F'], true) || $motivo === '') {
             return Http::json(['mensaje' => 'Calificación, nota nueva y motivo son obligatorios.'], 400);
         }
 
-        $res = $this->supabase->insert('Solicitudes_modificacion', [
+        $res = $this->supabase->insert('solicitudes_modificacion_notas', [
             'id_calificacion' => $idCalificacion,
             'id_usuario_solicitante' => $req['usuario']['id_usuario'] ?? null,
             'id_usuario_autorizador' => null,
-            'nota_anterior' => $body['nota_anterior'] ?? null,
+            'nota_anterior' => $actual['data']['calificacion'],
             'nota_nueva' => $notaNueva,
             'motivo' => $motivo,
-            'estado' => 'pendiente',
+            'estado' => 'PENDIENTE',
         ], true);
 
         if ($res['error'] !== null) {
@@ -136,7 +136,7 @@ final class DocenteController extends BaseController
             return Http::json(['mensaje' => 'Estudiante, título y comentario son obligatorios.'], 400);
         }
 
-        $res = $this->supabase->insert('Reportes', [
+        $res = $this->supabase->insert('reportes', [
             'id_estudiante' => $idEstudiante,
             'id_representante' => $body['id_representante'] ?? null,
             'id_usuario_autor' => $req['usuario']['id_usuario'] ?? null,
