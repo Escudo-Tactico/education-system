@@ -103,7 +103,7 @@ final class SecretariaController extends BaseController
             'id_grado' => $idGrado,
             'nombre_seccion' => $nombreSeccion,
             'capacidad' => (int) $capacidad,
-            'estado' => $body['estado'] ?? 'activo',
+            'estado' => filter_var($body['estado'] ?? true, FILTER_VALIDATE_BOOLEAN),
         ], true);
 
         if ($res['error'] !== null) {
@@ -216,7 +216,9 @@ final class SecretariaController extends BaseController
             $filas = array_map(fn (array $item): array => [
                 'id_inscripcion' => $idInscripcion,
                 'id_documento' => $item['id_documento'] ?? null,
-                'entregado' => array_key_exists('entregado', $item)\n                    ? filter_var($item['entregado'], FILTER_VALIDATE_BOOLEAN)\n                    : strtolower((string) ($item['estado'] ?? '')) === 'entregado',
+                'entregado' => array_key_exists('entregado', $item)
+                    ? filter_var($item['entregado'], FILTER_VALIDATE_BOOLEAN)
+                    : strtolower((string) ($item['estado'] ?? '')) === 'entregado',
                 'fecha_entrega' => $item['fecha_entrega'] ?? null,
                 'observacion' => $item['observacion'] ?? ($body['observacion'] ?? ''),
             ], $recaudos);
