@@ -19,7 +19,7 @@ final class SecretariaController extends BaseController
 
         $res = $this->supabase->select(
             'estudiantes',
-            'id_estudiante,cedula_escolar,nombres,apellidos,fecha_nacimiento,sexo,direccion,estado',
+            'id_estudiante,cedula_escolar,nombres,apellidos,fecha_nacimiento,sexo,direccion,estado,foto_url',
             [],
             ['order' => 'id_estudiante.desc']
         );
@@ -45,6 +45,14 @@ final class SecretariaController extends BaseController
         $nombres = trim((string) ($body['nombres'] ?? ''));
         $apellidos = trim((string) ($body['apellidos'] ?? ''));
         $fechaNacimiento = (string) ($body['fecha_nacimiento'] ?? '');
+        $fotoUrl = trim((string) ($body['foto_url'] ?? ''));
+
+        if ($fotoUrl !== '' && (
+            filter_var($fotoUrl, FILTER_VALIDATE_URL) === false ||
+            strtolower((string) parse_url($fotoUrl, PHP_URL_SCHEME)) !== 'https'
+        )) {
+            return Http::json(['mensaje' => 'La fotografía debe tener una URL HTTPS válida.'], 400);
+        }
 
         if ($cedulaEscolar === '' || $nombres === '' || $apellidos === '' || $fechaNacimiento === '') {
             return Http::json(['mensaje' => 'Cédula escolar, nombres, apellidos y fecha de nacimiento son obligatorios.'], 400);
@@ -58,6 +66,7 @@ final class SecretariaController extends BaseController
             'sexo' => $body['sexo'] ?? null,
             'direccion' => $body['direccion'] ?? null,
             'estado' => in_array(strtolower((string) ($body['estado'] ?? 'activo')), ['1', 'true', 'activo', 'si', 'yes'], true),
+            'foto_url' => $fotoUrl !== '' ? $fotoUrl : null,
         ], true);
 
         if ($res['error'] !== null) {
