@@ -18,9 +18,9 @@ final class PortalController extends BaseController
         }
 
         $res = $this->supabase->select(
-            'Galeria',
+            'galeria',
             'id_foto,titulo,descripcion,ruta_imagen,fecha_publicacion,estado',
-            ['estado' => 'eq.activo'],
+            ['estado' => 'eq.true'],
             ['order' => 'id_foto.asc', 'limit' => 5]
         );
 
@@ -38,7 +38,7 @@ final class PortalController extends BaseController
         }
 
         $res = $this->supabase->select(
-            'Inftomacion institucional',
+            'informacion_institucional',
             'id_informacion,mision,vision,objetivos,descripcion,fecha_actualizacion',
             [],
             ['order' => 'id_informacion.desc', 'limit' => 1, 'maybeSingle' => true]
@@ -61,9 +61,9 @@ final class PortalController extends BaseController
         }
 
         $res = $this->supabase->select(
-            'Docentes',
+            'docentes',
             'id_docente,nombres,apellidos,estado',
-            ['estado' => 'eq.activo'],
+            ['estado' => 'eq.true'],
             ['order' => 'apellidos.asc']
         );
 
