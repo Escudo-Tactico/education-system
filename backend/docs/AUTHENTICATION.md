@@ -2,7 +2,7 @@
 
 ## Modelo adoptado
 
-- Supabase Auth verifica correo y contraseña y emite el access token JWT.
+- El backend transforma la contraseña recibida mediante MD5 doble (`md5(md5(password))`) y entrega ese resultado a Supabase Auth, que verifica la credencial y emite el access token JWT. Supabase Auth conserva su propio hash con sal; el backend no guarda la contraseña ni el resultado MD5 en `public.usuarios`.
 - `public.usuarios` conserva el perfil institucional y se relaciona con `auth.users` mediante `auth_user_id`.
 - El backend valida cada Bearer token contra `GET /auth/v1/user` antes de resolver el perfil institucional.
 - Las consultas REST se envían con la publishable key en `apikey` y el JWT del usuario en `Authorization: Bearer ...`. PostgreSQL aplica así las políticas RLS como el usuario autenticado.
@@ -16,7 +16,7 @@ No configurar una clave `service_role` o `sb_secret` para las operaciones ordina
 
 ## Endpoints
 
-- `POST /api/auth/login`: recibe `correo` y `password`; devuelve el JWT de Supabase y el perfil institucional.
+- `POST /api/auth/login`: recibe `correo` y `password` en texto por HTTPS; el backend aplica MD5 doble antes de llamar a Supabase Auth y devuelve el JWT de Supabase y el perfil institucional.
 - `POST /api/auth/logout`: recibe el JWT en `Authorization: Bearer ...` y solicita a Supabase Auth cerrar la sesión local.
 - `POST /api/auth/recuperar-password`: solicita recuperación mediante Supabase Auth y responde de forma genérica para no revelar si una cuenta existe.
 - `POST /api/auth/registro`: permanece bloqueado. Las cuentas deben crearse mediante un flujo administrativo protegido.
@@ -44,7 +44,7 @@ Ejecutar desde la raíz del repositorio: `php backend/tests/auth_tests.php`. Est
 
 El alta ordinaria de cuentas está protegida por las rutas `/api/superadmin/usuarios` y requiere token válido más rol `SUPERADMINISTRADOR`. El backend crea primero la identidad en Supabase Auth Admin API y después el perfil en `public.usuarios`, enlazándolo mediante `auth_user_id`. Si falla el perfil, intenta eliminar la identidad creada para compensar la operación.
 
-El alta solicita nombres, apellidos, nombre de usuario, correo, contraseña inicial (mínimo 12 caracteres) y rol existente. La cuenta se crea con correo confirmado porque el Superadministrador valida el alta institucional antes de entregarla. El perfil no almacena contraseñas. El alta ordinaria no permite asignar ni crear otro rol `SUPERADMINISTRADOR`.
+El alta solicita nombres, apellidos, nombre de usuario, correo, contraseña inicial (mínimo 12 caracteres) y rol existente. Antes de crear la identidad, el backend transforma la contraseña con MD5 doble, igual que en el inicio de sesión. La cuenta se crea con correo confirmado porque el Superadministrador valida el alta institucional antes de entregarla. El perfil no almacena contraseñas. El alta ordinaria no permite asignar ni crear otro rol `SUPERADMINISTRADOR`.
 
 Las consultas administrativas de usuarios/roles y las actualizaciones de perfiles utilizan métodos privilegiados separados. Solo deben invocarse desde controladores detrás del middleware `verificarToken` + `permitirRoles('superadmin')`. La clave secreta se usa en el encabezado `apikey`; no se trata como JWT de usuario. Las consultas ordinarias siguen usando el JWT del usuario y RLS.
 
@@ -59,3 +59,4 @@ Como no existe actualmente un perfil Superadministrador, la primera cuenta se cr
 5. Inmediatamente vuelve `SUPABASE_BOOTSTRAP_SUPERADMIN_ENABLED=false` y elimina las variables `BOOTSTRAP_SUPERADMIN_*`. Mantén la clave secreta solo en el entorno privado del backend.
 
 El script se niega a ejecutarse fuera de CLI y si ya existe un perfil con rol `SUPERADMINISTRADOR`. No lo ejecutes hasta que el despliegue tenga un `.env` privado configurado. No se han creado usuarios reales ni se ha cambiado el esquema de Supabase durante este bloque.
+\n\n### Convención académica de contraseña\n\nPara cumplir el requisito del proyecto, todas las contraseñas enviadas a Supabase Auth deben transformarse exactamente como `md5(md5(password))`. El cliente web envía la contraseña original únicamente al backend mediante HTTPS; la transformación se realiza en PHP. No se debe aplicar MD5 a `SUPABASE_PUBLISHABLE_KEY` ni a `SUPABASE_SECRET_KEY`. Todo flujo futuro de cambio o restablecimiento de contraseña debe reutilizar `App\\Security\\PasswordHasher::toAuthPassword()` antes de actualizar la credencial en Auth. El flujo de restablecimiento de contraseña todavía requiere una pantalla/endpoint de confirmación y debe completarse antes de habilitarlo para usuarios reales.\n
