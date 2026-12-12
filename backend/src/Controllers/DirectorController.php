@@ -70,7 +70,7 @@ final class DirectorController extends BaseController
             ['maybeSingle' => true]
         );
         if ($rolUsuario['error'] !== null || !is_array($rolUsuario['data']) ||
-            \\App\\Middlewares\\AuthMiddleware::normalizarRol((string) $rolUsuario['data']['nombre_rol']) !== 'docente') {
+            \App\Middlewares\AuthMiddleware::normalizarRol((string) $rolUsuario['data']['nombre_rol']) !== 'docente') {
             return Http::json(['mensaje' => 'El usuario seleccionado debe tener asignado el rol DOCENTE.'], 400);
         }
 
