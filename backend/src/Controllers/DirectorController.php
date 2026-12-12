@@ -186,7 +186,7 @@ final class DirectorController extends BaseController
             return $err;
         }
 
-        $res = $this->supabase->select(
+        $res = $this->supabase->selectPrivileged(
             'bitacora',
             'id_bitacora,id_usuario,accion,descripcion,motivo,fecha_hora',
             [],
