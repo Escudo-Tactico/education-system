@@ -23,7 +23,7 @@ final class RepresentanteController extends BaseController
         }
 
         $repRes = $this->supabase->select(
-            'Representantes',
+            'representantes',
             'id_representante,cedula,Nombres,Apellidos,telefono,correo',
             ['id_usuario' => "eq.{$idUsuario}"],
             ['maybeSingle' => true]
@@ -45,7 +45,7 @@ final class RepresentanteController extends BaseController
         }
 
         $vinculosRes = $this->supabase->select(
-            'Estudiante-representante',
+            'estudiante_representante',
             'id_representante_estudiante,id_estudiante,parentesco,es_principal,Estudiantes(*)',
             ['id_representante' => 'eq.' . $representante['id_representante']]
         );
@@ -67,9 +67,9 @@ final class RepresentanteController extends BaseController
             ], 200);
         }
 
-        $inscripciones = $this->supabase->select('Inscripciones', '*', ['id_estudiante' => ['in' => $idsEstudiantes]]);
-        $calificaciones = $this->supabase->select('Calificaciones', '*', ['id_estudiante' => ['in' => $idsEstudiantes]]);
-        $reportes = $this->supabase->select('Reportes', '*', ['id_estudiante' => ['in' => $idsEstudiantes]], ['order' => 'fecha_creacion.desc']);
+        $inscripciones = $this->supabase->select('inscripciones', '*', ['id_estudiante' => ['in' => $idsEstudiantes]]);
+        $calificaciones = $this->supabase->select('calificaciones', '*', ['id_estudiante' => ['in' => $idsEstudiantes]]);
+        $reportes = $this->supabase->select('reportes', '*', ['id_estudiante' => ['in' => $idsEstudiantes]], ['order' => 'fecha_creacion.desc']);
 
         foreach ([$inscripciones, $calificaciones, $reportes] as $consulta) {
             if ($consulta['error'] !== null) {
