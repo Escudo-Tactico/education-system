@@ -50,6 +50,11 @@
       <article class="bg-white border border-[#d0d7de] rounded-2xl p-6 shadow-sm">
         <h3 class="text-lg font-bold text-[#0d47a1] mb-4">Registrar Docente</h3>
         <form id="form-docente-dir" class="space-y-3">
+          <p class="text-xs text-[#4a5568]">Primero crea la cuenta con rol DOCENTE desde Superadministración. Luego indica aquí su ID de usuario para completar su perfil docente.</p>
+          <div>
+            <label for="dir_id_usuario" class="block text-sm font-semibold text-[#0d47a1] mb-1">ID de usuario institucional</label>
+            <input type="number" id="dir_id_usuario" min="1" class="w-full px-3 py-2 border border-[#d0d7de] rounded-lg" required />
+          </div>
           <div>
             <label for="dir_cedula" class="block text-sm font-semibold text-[#0d47a1] mb-1">cedula</label>
             <input type="text" id="dir_cedula" class="w-full px-3 py-2 border border-[#d0d7de] rounded-lg" required />
