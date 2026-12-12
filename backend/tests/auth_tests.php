@@ -8,6 +8,7 @@ use App\Config\SupabaseClient;
 use App\Controllers\AuthController;
 use App\Core\Http;
 use App\Middlewares\AuthMiddleware;
+use App\Security\PasswordHasher;
 
 $assertions = 0;
 $failures = 0;
@@ -63,6 +64,14 @@ $loginResponse = $authController->login(['body' => ['correo' => 'usuario@escuela
 check(($loginResponse['status'] ?? 0) === 200, 'El controlador permite iniciar sesión con un perfil institucional activo.');
 check(($loginResponse['body']['usuario']['Nombre_rol'] ?? '') === 'SUPERADMINISTRADOR', 'El login devuelve el rol consultado en la base de datos.');
 check(($loginResponse['body']['token'] ?? '') === 'signed-user-access-token', 'El login devuelve el JWT emitido por Supabase Auth.');
+$loginAuthRequest = null;
+foreach ($requests as $request) {
+    if (str_contains($request['url'], '/auth/v1/token?grant_type=password')) {
+        $loginAuthRequest = json_decode((string) $request['body'], true);
+    }
+}
+check(($loginAuthRequest['password'] ?? '') === PasswordHasher::toAuthPassword('ClaveDePrueba'), 'El login envía MD5 doble a Supabase Auth.');
+check(PasswordHasher::toAuthPassword('ClaveDePrueba') === md5(md5('ClaveDePrueba')), 'El helper calcula MD5 dos veces.');
 
 $middleware = AuthMiddleware::verificarToken($client);
 $next = static fn (array $request): array => ['status' => 200, 'body' => ['usuario' => $request['usuario'] ?? null]];
