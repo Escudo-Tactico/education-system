@@ -154,9 +154,19 @@ final class SupabaseClient
         return $this->request('GET', $this->baseUrl . '/auth/v1/user', null, [], $accessToken);
     }
 
-    public function authSignOut(string $accessToken): array
+    public function authSignOut(string $accessToken, string $scope = 'local'): array
     {
-        return $this->request('POST', $this->baseUrl . '/auth/v1/logout?scope=local', null, [], $accessToken);
+        if (!in_array($scope, ['local', 'global', 'others'], true)) {
+            return ['data' => null, 'error' => 'Alcance de cierre de sesión no válido.', 'status' => 400];
+        }
+
+        return $this->request(
+            'POST',
+            $this->baseUrl . '/auth/v1/logout?scope=' . $scope,
+            null,
+            [],
+            $accessToken
+        );
     }
 
     public function authRecover(string $email, ?string $redirectTo = null): array
@@ -269,7 +279,14 @@ final class SupabaseClient
             $headers[] = 'Authorization: Bearer ' . $token;
         }
         $headers = array_merge($headers, $extraHeaders);
-        $jsonBody = $body !== null ? json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null;
+        $jsonBody = null;
+        if ($body !== null) {
+            try {
+                $jsonBody = json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+            } catch (\\JsonException $e) {
+                return ['data' => null, 'error' => 'El cuerpo de la solicitud contiene datos que no se pueden codificar como JSON.', 'status' => 400];
+            }
+        }
 
         if ($this->transport !== null) {
             return ($this->transport)($method, $url, $jsonBody, $headers);
@@ -279,13 +296,25 @@ final class SupabaseClient
         }
 
         $ch = curl_init($url);
-        curl_setopt_array($ch, [
+        if ($ch === false) {
+            return ['data' => null, 'error' => 'No se pudo inicializar la conexión segura con Supabase.', 'status' => 502];
+        }
+
+        $options = [
             CURLOPT_CUSTOMREQUEST => $method,
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_HTTPHEADER => $headers,
             CURLOPT_TIMEOUT => 15,
             CURLOPT_CONNECTTIMEOUT => 5,
-        ]);
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2,
+            CURLOPT_FOLLOWLOCATION => false,
+        ];
+        if (!curl_setopt_array($ch, $options)) {
+            $curlError = curl_error($ch);
+            curl_close($ch);
+            return ['data' => null, 'error' => $curlError ?: 'No se pudieron configurar las opciones de conexión segura.', 'status' => 502];
+        }
         if ($jsonBody !== null) {
             curl_setopt($ch, CURLOPT_POSTFIELDS, $jsonBody);
         }
