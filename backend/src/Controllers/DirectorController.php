@@ -16,8 +16,11 @@ final class DirectorController extends BaseController
         if ($err = $this->asegurarDb()) {
             return $err;
         }
+        if ($err = $this->asegurarClaveAdministrativa()) {
+            return $err;
+        }
 
-        $res = $this->supabase->select(
+        $res = $this->supabase->selectPrivileged(
             'docentes',
             'id_docente,id_usuario,cedula,nombres,apellidos,telefono,correo,direccion,estado',
             [],
@@ -36,6 +39,9 @@ final class DirectorController extends BaseController
         if ($err = $this->asegurarDb()) {
             return $err;
         }
+        if ($err = $this->asegurarClaveAdministrativa()) {
+            return $err;
+        }
 
         $body = $req['body'] ?? [];
         $cedula = trim((string) ($body['cedula'] ?? ''));
@@ -47,7 +53,7 @@ final class DirectorController extends BaseController
             return Http::json(['mensaje' => 'Cédula, nombres y apellidos son obligatorios.'], 400);
         }
 
-        $res = $this->supabase->insert('docentes', [
+        $res = $this->supabase->insertPrivileged('docentes', [
             'id_usuario' => $idUsuario,
             'cedula' => $cedula,
             'nombres' => $nombres,
@@ -183,6 +189,9 @@ final class DirectorController extends BaseController
     public function consultarBitacora(array $req): array
     {
         if ($err = $this->asegurarDb()) {
+            return $err;
+        }
+        if ($err = $this->asegurarClaveAdministrativa()) {
             return $err;
         }
 
