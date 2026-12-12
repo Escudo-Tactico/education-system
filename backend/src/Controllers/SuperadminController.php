@@ -8,20 +8,46 @@ use App\Core\Http;
 use App\Middlewares\AuthMiddleware;
 
 /**
- * Controlador de Superadministrador: usuarios, roles, períodos, portal y bitácora.
+ * Controlador de Superadministrador: usuarios, roles, períodos, horarios, portal y bitácora.
  */
 final class SuperadminController extends BaseController
 {
+    private function obtenerNombreRolPorId(int|string $idRol): ?string
+    {
+        if (!is_numeric($idRol)) {
+            return (string) $idRol;
+        }
+
+        $rolRes = $this->supabase->select(
+            'Roles',
+            'Id_Rol,Nombre_rol',
+            ['Id_Rol' => "eq.{$idRol}"],
+            ['maybeSingle' => true]
+        );
+
+        if (is_array($rolRes['data'] ?? null) && isset($rolRes['data']['Nombre_rol'])) {
+            return (string) $rolRes['data']['Nombre_rol'];
+        }
+
+        return null;
+    }
+
     private function esRolSuperadmin(int|string $idRol): bool
     {
-        if ((int) $idRol === 1) {
-            return true;
+        $nombre = $this->obtenerNombreRolPorId($idRol);
+        if ($nombre !== null) {
+            return AuthMiddleware::esRolSuperadmin($nombre);
         }
-        $rolRes = $this->supabase->select('Roles', 'Id_Rol,Nombre_rol', ['Id_Rol' => "eq.{$idRol}"], ['maybeSingle' => true]);
-        if (is_array($rolRes['data'] ?? null)) {
-            return AuthMiddleware::normalizarRol((string) ($rolRes['data']['Nombre_rol'] ?? '')) === 'superadmin';
+        return (int) $idRol === 1;
+    }
+
+    private function esRolRepresentante(int|string $idRol): bool
+    {
+        $nombre = $this->obtenerNombreRolPorId($idRol);
+        if ($nombre !== null) {
+            return AuthMiddleware::esRolRepresentante($nombre);
         }
-        return false;
+        return (int) $idRol === 5;
     }
 
     public function listarUsuarios(array $req): array
@@ -63,6 +89,10 @@ final class SuperadminController extends BaseController
 
         if ($this->esRolSuperadmin($idRol)) {
             return Http::json(['mensaje' => 'No se permite crear ni asignar cuentas con el rol de Superadmin.'], 403);
+        }
+
+        if ($this->esRolRepresentante($idRol)) {
+            return Http::json(['mensaje' => 'El Superadministrador no tiene permiso para crear usuarios con el rol de Representante.'], 403);
         }
 
         $hash = password_hash($clave, PASSWORD_BCRYPT, ['cost' => 10]);
@@ -109,6 +139,19 @@ final class SuperadminController extends BaseController
 
         if (isset($campos['id_rol']) && $this->esRolSuperadmin($campos['id_rol'])) {
             return Http::json(['mensaje' => 'No se permite asignar el rol de Superadmin.'], 403);
+        }
+
+        if (isset($campos['id_rol']) && $this->esRolRepresentante($campos['id_rol'])) {
+            $actual = $this->supabase->select(
+                'Usuarios',
+                'id_usuario,id_rol',
+                ['id_usuario' => "eq.{$id}"],
+                ['maybeSingle' => true]
+            );
+            $rolActual = is_array($actual['data'] ?? null) ? ($actual['data']['id_rol'] ?? null) : null;
+            if ((string) $rolActual !== (string) $campos['id_rol']) {
+                return Http::json(['mensaje' => 'El Superadministrador no tiene permiso para asignar el rol de Representante.'], 403);
+            }
         }
 
         $res = $this->supabase->update('Usuarios', $campos, ['id_usuario' => "eq.{$id}"], true);
@@ -280,6 +323,110 @@ final class SuperadminController extends BaseController
         }
 
         return Http::json(['mensaje' => 'Información institucional actualizada.', 'informacion' => $res['data']], 200);
+    }
+
+    private function normalizarHora(string $hora): ?string
+    {
+        $limpia = trim($hora);
+        if (preg_match('/^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/', $limpia, $m) !== 1) {
+            return null;
+        }
+        $segundos = $m[3] ?? '00';
+        return "{$m[1]}:{$m[2]}:{$segundos}";
+    }
+
+    public function listarHorarios(array $req): array
+    {
+        if ($err = $this->asegurarDb()) {
+            return $err;
+        }
+
+        $res = $this->supabase->select(
+            'Turnos',
+            'id_turno,nombre_turno,hora_inicio,hora_fin,estado',
+            [],
+            ['order' => 'id_turno.asc']
+        );
+
+        if ($res['error'] !== null) {
+            return $this->logAndRespondError('SuperadminController::listarHorarios', $res['error'], 'No se pudieron consultar los horarios.', 500);
+        }
+
+        return Http::json(['horarios' => $res['data'] ?? []], 200);
+    }
+
+    public function actualizarHorario(array $req): array
+    {
+        if ($err = $this->asegurarDb()) {
+            return $err;
+        }
+
+        $id = trim((string) ($req['params']['id'] ?? ''));
+        if ($id === '') {
+            return Http::json(['mensaje' => 'El identificador del horario es obligatorio.'], 400);
+        }
+
+        $body = $req['body'] ?? [];
+        $campos = [];
+
+        if (array_key_exists('nombre_turno', $body) && $body['nombre_turno'] !== null) {
+            $nombreTurno = trim((string) $body['nombre_turno']);
+            if ($nombreTurno === '') {
+                return Http::json(['mensaje' => 'El nombre del turno no puede estar vacío.'], 400);
+            }
+            $campos['nombre_turno'] = $nombreTurno;
+        }
+
+        foreach (['hora_inicio', 'hora_fin'] as $campoHora) {
+            if (array_key_exists($campoHora, $body) && $body[$campoHora] !== null) {
+                $hora = trim((string) $body[$campoHora]);
+                if ($this->normalizarHora($hora) === null) {
+                    return Http::json(['mensaje' => "Formato de {$campoHora} inválido. Usa HH:MM."], 400);
+                }
+                $campos[$campoHora] = $hora;
+            }
+        }
+
+        if (array_key_exists('estado', $body) && $body['estado'] !== null) {
+            $estado = trim((string) $body['estado']);
+            if (!in_array(strtolower($estado), ['activo', 'inactivo', '1', '0'], true)) {
+                return Http::json(['mensaje' => 'El estado debe ser activo o inactivo.'], 400);
+            }
+            $campos['estado'] = $estado;
+        }
+
+        if ($campos === []) {
+            return Http::json(['mensaje' => 'No se enviaron campos válidos para actualizar el horario.'], 400);
+        }
+
+        $existenteRes = $this->supabase->select(
+            'Turnos',
+            'id_turno,nombre_turno,hora_inicio,hora_fin,estado',
+            ['id_turno' => "eq.{$id}"],
+            ['maybeSingle' => true]
+        );
+
+        if ($existenteRes['error'] !== null) {
+            return $this->logAndRespondError('SuperadminController::actualizarHorario', $existenteRes['error'], 'No se pudo consultar el horario solicitado.', 500);
+        }
+
+        $existente = $existenteRes['data'] ?? null;
+        if (!is_array($existente)) {
+            return Http::json(['mensaje' => 'No se encontró el horario especificado.'], 404);
+        }
+
+        $inicioNorm = $this->normalizarHora((string) ($campos['hora_inicio'] ?? $existente['hora_inicio'] ?? ''));
+        $finNorm = $this->normalizarHora((string) ($campos['hora_fin'] ?? $existente['hora_fin'] ?? ''));
+        if ($inicioNorm !== null && $finNorm !== null && $inicioNorm >= $finNorm) {
+            return Http::json(['mensaje' => 'La hora de inicio debe ser anterior a la hora de fin.'], 400);
+        }
+
+        $res = $this->supabase->update('Turnos', $campos, ['id_turno' => "eq.{$id}"], true);
+        if ($res['error'] !== null) {
+            return $this->logAndRespondError('SuperadminController::actualizarHorario', $res['error'], 'No se pudo actualizar el horario.', 400);
+        }
+
+        return Http::json(['mensaje' => 'Horario actualizado correctamente.', 'horario' => $res['data']], 200);
     }
 
     public function consultarBitacora(array $req): array

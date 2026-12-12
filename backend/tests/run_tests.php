@@ -76,14 +76,24 @@ $mockTransport = function (string $method, string $url, ?string $jsonBody, array
             }
             return ['data' => [], 'error' => null, 'status' => 200];
         }
-        return ['data' => [['id_usuario' => 10, 'nombre_usuario' => 'secre1']], 'error' => null, 'status' => 200];
+        return ['data' => [['id_usuario' => 10, 'id_rol' => 3, 'nombre_usuario' => 'secre1']], 'error' => null, 'status' => 200];
     }
 
     if (str_contains($url, '/rest/v1/Roles') && $method === 'GET') {
         if (str_contains($url, 'Id_Rol=eq.1')) {
             return ['data' => [['Id_Rol' => 1, 'Nombre_rol' => 'Superadmin']], 'error' => null, 'status' => 200];
         }
+        if (str_contains($url, 'Id_Rol=eq.5')) {
+            return ['data' => [['Id_Rol' => 5, 'Nombre_rol' => 'Representante']], 'error' => null, 'status' => 200];
+        }
         return ['data' => [['Id_Rol' => 3, 'Nombre_rol' => 'Secretaría']], 'error' => null, 'status' => 200];
+    }
+
+    if (str_contains($url, '/rest/v1/Turnos') && $method === 'GET') {
+        if (str_contains($url, 'id_turno=eq.999')) {
+            return ['data' => [], 'error' => null, 'status' => 200];
+        }
+        return ['data' => [['id_turno' => 1, 'nombre_turno' => 'Mañana', 'hora_inicio' => '07:30:00', 'hora_fin' => '12:35:00', 'estado' => 'activo']], 'error' => null, 'status' => 200];
     }
 
     if (str_contains($url, '/rest/v1/Docentes') && $method === 'GET') {
@@ -194,6 +204,63 @@ $resCrearUsuarioValido = $router->dispatch([
 ]);
 assertSame(201, $resCrearUsuarioValido['status'], 'Superadmin puede crear usuario Secretaría');
 assertTrue(!isset($resCrearUsuarioValido['body']['usuario']['contraseña']), 'Respuesta de creación oculta hash de contraseña');
+
+$resCrearRepresentanteBloqueado = $router->dispatch([
+    'method' => 'POST',
+    'path' => '/api/superadmin/usuarios',
+    'headers' => ['Authorization' => "Bearer {$tokenSuperadmin}"],
+    'body' => ['id_rol' => 5, 'nombre_usuario' => 'nuevo_rep', 'correo' => 'rep@escuela.edu', 'contraseña' => 'Clave1234'],
+]);
+assertSame(403, $resCrearRepresentanteBloqueado['status'], 'Superadmin no puede crear usuarios Representante');
+
+$resAsignarRepresentanteBloqueado = $router->dispatch([
+    'method' => 'PUT',
+    'path' => '/api/superadmin/usuarios/10',
+    'headers' => ['Authorization' => "Bearer {$tokenSuperadmin}"],
+    'body' => ['id_rol' => 5],
+]);
+assertSame(403, $resAsignarRepresentanteBloqueado['status'], 'Superadmin no puede asignar el rol Representante a otro usuario');
+
+$resListarHorariosSA = $router->dispatch([
+    'method' => 'GET',
+    'path' => '/api/superadmin/horarios',
+    'headers' => ['Authorization' => "Bearer {$tokenSuperadmin}"],
+    'body' => [],
+]);
+assertSame(200, $resListarHorariosSA['status'], 'Superadmin puede consultar horarios');
+assertSame('Mañana', $resListarHorariosSA['body']['horarios'][0]['nombre_turno'] ?? null, 'La consulta de horarios devuelve turnos existentes');
+
+$resActualizarHorarioSA = $router->dispatch([
+    'method' => 'PUT',
+    'path' => '/api/superadmin/horarios/1',
+    'headers' => ['Authorization' => "Bearer {$tokenSuperadmin}"],
+    'body' => ['nombre_turno' => 'Mañana actualizada', 'hora_inicio' => '08:00', 'hora_fin' => '13:00', 'estado' => 'activo'],
+]);
+assertSame(200, $resActualizarHorarioSA['status'], 'Superadmin puede actualizar horario existente');
+
+$resHorarioRangoInvalido = $router->dispatch([
+    'method' => 'PUT',
+    'path' => '/api/superadmin/horarios/1',
+    'headers' => ['Authorization' => "Bearer {$tokenSuperadmin}"],
+    'body' => ['hora_inicio' => '14:00', 'hora_fin' => '12:00'],
+]);
+assertSame(400, $resHorarioRangoInvalido['status'], 'Actualizar horario rechaza hora_inicio >= hora_fin');
+
+$resHorarioInexistente = $router->dispatch([
+    'method' => 'PUT',
+    'path' => '/api/superadmin/horarios/999',
+    'headers' => ['Authorization' => "Bearer {$tokenSuperadmin}"],
+    'body' => ['nombre_turno' => 'Fantasma'],
+]);
+assertSame(404, $resHorarioInexistente['status'], 'Actualizar horario inexistente devuelve 404');
+
+$resHorarioSecreProhibido = $router->dispatch([
+    'method' => 'PUT',
+    'path' => '/api/superadmin/horarios/1',
+    'headers' => ['Authorization' => "Bearer {$tokenSecre}"],
+    'body' => ['nombre_turno' => 'Intento'],
+]);
+assertSame(403, $resHorarioSecreProhibido['status'], 'Secretaría no puede modificar horarios vía endpoint de Superadmin');
 
 // 8. Director: bitácora y aprobación de solicitud de nota
 $tokenDirector = Session::iniciar(['id_usuario' => 2, 'id_rol' => 2, 'Nombre_rol' => 'Dirección']);

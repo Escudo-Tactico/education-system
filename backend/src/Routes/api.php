@@ -61,6 +61,9 @@ function registrarRutasApi(Router $router, ?SupabaseClient $supabase): void
     $router->post('/api/superadmin/roles', [$superadmin, 'crearRol'], array_merge($mwSuperadmin, $auditar('CREAR_ROL', fn (array $r) => 'Creación de rol: ' . ($r['body']['Nombre_rol'] ?? ''))));
     $router->get('/api/superadmin/periodos', [$superadmin, 'listarPeriodos'], $mwSuperadmin);
     $router->post('/api/superadmin/periodos', [$superadmin, 'crearPeriodo'], array_merge($mwSuperadmin, $auditar('CREAR_PERIODO', fn (array $r) => 'Registro de período: ' . ($r['body']['nombre_periodo'] ?? ''))));
+    $router->get('/api/superadmin/horarios', [$superadmin, 'listarHorarios'], $mwSuperadmin);
+    $router->put('/api/superadmin/horarios/:id', [$superadmin, 'actualizarHorario'], array_merge($mwSuperadmin, $auditar('ACTUALIZAR_HORARIO', fn (array $r) => 'Actualización de horario #' . ($r['params']['id'] ?? ''))));
+    $router->put('/api/superadmin/turnos/:id', [$superadmin, 'actualizarHorario'], array_merge($mwSuperadmin, $auditar('ACTUALIZAR_HORARIO', fn (array $r) => 'Actualización de turno #' . ($r['params']['id'] ?? ''))));
     $router->post('/api/superadmin/galeria', [$superadmin, 'guardarFotoGaleria'], array_merge($mwSuperadmin, $auditar('GUARDAR_GALERIA', fn (array $r) => 'Actualización de galería: ' . ($r['body']['titulo'] ?? ''))));
     $router->post('/api/superadmin/informacion', [$superadmin, 'guardarInformacionInstitucional'], array_merge($mwSuperadmin, $auditar('GUARDAR_INFORMACION', 'Actualización de información institucional')));
     $router->get('/api/superadmin/bitacora', [$superadmin, 'consultarBitacora'], $mwSuperadmin);

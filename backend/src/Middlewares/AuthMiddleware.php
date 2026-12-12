@@ -23,6 +23,16 @@ final class AuthMiddleware
         return strtr($valor, $mapaAcentos);
     }
 
+    public static function esRolSuperadmin(?string $rol): bool
+    {
+        return in_array(self::normalizarRol($rol), ['superadmin', 'superadministrador'], true);
+    }
+
+    public static function esRolRepresentante(?string $rol): bool
+    {
+        return in_array(self::normalizarRol($rol), ['representante', 'representantes'], true);
+    }
+
     public static function verificarToken(): callable
     {
         return function (array $req, callable $next): array {
@@ -63,7 +73,7 @@ final class AuthMiddleware
             }
 
             $rolUsuario = self::normalizarRol((string) ($usuario['Nombre_rol'] ?? $usuario['rol'] ?? ''));
-            if ($rolUsuario === 'superadmin' || in_array($rolUsuario, $permitidos, true)) {
+            if (self::esRolSuperadmin($rolUsuario) || in_array($rolUsuario, $permitidos, true)) {
                 return $next($req);
             }
 

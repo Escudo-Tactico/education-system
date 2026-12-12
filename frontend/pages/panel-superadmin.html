@@ -36,10 +36,11 @@
     <div class="bg-white border border-[#d0d7de] rounded-2xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-3 no-print">
       <div>
         <h2 class="text-xl font-bold text-[#0d47a1]">Administración General</h2>
-        <p class="text-xs text-[#4a5568]">Usuarios, roles, períodos académicos, galería, información institucional y bitácora</p>
+        <p class="text-xs text-[#4a5568]">Usuarios, horarios, períodos académicos, galería, información institucional y bitácora</p>
       </div>
       <div class="flex flex-wrap gap-2" role="tablist">
         <button type="button" class="btn-menu-nav activo" data-vista="usuarios"><i class="fa-solid fa-users-gear"></i> Usuarios y Roles</button>
+        <button type="button" class="btn-menu-nav" data-vista="horarios"><i class="fa-solid fa-clock"></i> Horarios</button>
         <button type="button" class="btn-menu-nav" data-vista="periodos"><i class="fa-solid fa-calendar-days"></i> Períodos</button>
         <button type="button" class="btn-menu-nav" data-vista="portal"><i class="fa-solid fa-images"></i> Galería e Información</button>
         <button type="button" class="btn-menu-nav" data-vista="bitacora"><i class="fa-solid fa-clipboard-list"></i> Bitácora</button>
@@ -49,7 +50,7 @@
     <section id="vista-usuarios" class="vista-panel grid grid-cols-1 lg:grid-cols-3 gap-6">
       <article class="bg-white border border-[#d0d7de] rounded-2xl p-6 shadow-sm">
         <h3 class="text-lg font-bold text-[#0d47a1] mb-1">Registrar Usuario</h3>
-        <p class="text-xs text-[#4a5568] mb-4">Roles habilitados: Dirección, Secretaría, Docentes y Representantes.</p>
+        <p class="text-xs text-[#4a5568] mb-4">Roles habilitados: Dirección, Secretaría y Docentes.</p>
         <form id="form-usuario-sa" class="space-y-3">
           <div>
             <label for="sa_id_rol" class="block text-sm font-semibold text-[#0d47a1] mb-1">Rol (Id_Rol)</label>
@@ -85,6 +86,58 @@
               </tr>
             </thead>
             <tbody id="tabla-sa-usuarios" class="divide-y divide-[#d0d7de]"></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <section id="vista-horarios" class="vista-panel hidden grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <article class="bg-white border border-[#d0d7de] rounded-2xl p-6 shadow-sm">
+        <h3 class="text-lg font-bold text-[#0d47a1] mb-1">Actualizar Turno</h3>
+        <p class="text-xs text-[#4a5568] mb-4">Edita el nombre y las horas de un turno existente.</p>
+        <form id="form-horario-sa" class="space-y-3">
+          <div>
+            <label for="sa_id_turno" class="block text-sm font-semibold text-[#0d47a1] mb-1">Turno existente</label>
+            <select id="sa_id_turno" class="select-flecha w-full px-3 py-2 border border-[#d0d7de] rounded-lg" required></select>
+          </div>
+          <div>
+            <label for="sa_nombre_turno" class="block text-sm font-semibold text-[#0d47a1] mb-1">Nombre del turno</label>
+            <input type="text" id="sa_nombre_turno" class="w-full px-3 py-2 border border-[#d0d7de] rounded-lg" required />
+          </div>
+          <div>
+            <label for="sa_hora_inicio" class="block text-sm font-semibold text-[#0d47a1] mb-1">Hora de inicio</label>
+            <input type="time" id="sa_hora_inicio" class="w-full px-3 py-2 border border-[#d0d7de] rounded-lg" required />
+          </div>
+          <div>
+            <label for="sa_hora_fin" class="block text-sm font-semibold text-[#0d47a1] mb-1">Hora de fin</label>
+            <input type="time" id="sa_hora_fin" class="w-full px-3 py-2 border border-[#d0d7de] rounded-lg" required />
+          </div>
+          <div>
+            <label for="sa_estado_turno" class="block text-sm font-semibold text-[#0d47a1] mb-1">Estado</label>
+            <select id="sa_estado_turno" class="select-flecha w-full px-3 py-2 border border-[#d0d7de] rounded-lg">
+              <option value="activo">Activo</option>
+              <option value="inactivo">Inactivo</option>
+            </select>
+          </div>
+          <button type="submit" class="btn-aceptar w-full"><i class="fa-solid fa-floppy-disk"></i> Actualizar Horario</button>
+        </form>
+      </article>
+
+      <article class="lg:col-span-2 bg-white border border-[#d0d7de] rounded-2xl p-6 shadow-sm">
+        <h3 class="text-lg font-bold text-[#0d47a1] mb-4">Turnos Existentes</h3>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left border-collapse">
+            <thead class="bg-[#e3f2fd] text-[#0d47a1]">
+              <tr>
+                <th class="p-2.5 border-b">id_turno</th>
+                <th class="p-2.5 border-b">nombre_turno</th>
+                <th class="p-2.5 border-b">hora_inicio</th>
+                <th class="p-2.5 border-b">hora_fin</th>
+                <th class="p-2.5 border-b">estado</th>
+                <th class="p-2.5 border-b">Acción</th>
+              </tr>
+            </thead>
+            <tbody id="tabla-sa-horarios" class="divide-y divide-[#d0d7de]"></tbody>
           </table>
         </div>
       </article>
