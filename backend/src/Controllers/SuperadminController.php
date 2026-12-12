@@ -14,13 +14,13 @@ final class SuperadminController extends BaseController
 {
     private function obtenerRolId(string $nombre): ?int
     {
-        $res = $this->supabase->select('roles', 'id_rol,nombre_rol', ['nombre_rol' => 'eq.' . strtoupper($nombre)], ['maybeSingle' => true]);
+        $res = $this->supabase->selectPrivileged('roles', 'id_rol,nombre_rol', ['nombre_rol' => 'eq.' . strtoupper($nombre)], ['maybeSingle' => true]);
         return ($res['error'] === null && is_array($res['data'])) ? (int) $res['data']['id_rol'] : null;
     }
 
     private function esRolSuperadmin(int|string $idRol): bool
     {
-        $res = $this->supabase->select('roles', 'id_rol,nombre_rol', ['id_rol' => 'eq.' . (string) $idRol], ['maybeSingle' => true]);
+        $res = $this->supabase->selectPrivileged('roles', 'id_rol,nombre_rol', ['id_rol' => 'eq.' . (string) $idRol], ['maybeSingle' => true]);
         return $res['error'] === null
             && is_array($res['data'])
             && AuthMiddleware::normalizarRol((string) $res['data']['nombre_rol']) === 'superadmin';
@@ -34,9 +34,9 @@ final class SuperadminController extends BaseController
     public function listarUsuarios(array $req): array
     {
         if ($err = $this->asegurarDb()) return $err;
-        $usuarios = $this->supabase->select('usuarios', 'id_usuario,id_rol,nombre_usuario,correo,nombres,apellidos,foto_url,estado,fecha_creacion,auth_user_id', [], ['order' => 'id_usuario.desc']);
+        $usuarios = $this->supabase->selectPrivileged('usuarios', 'id_usuario,id_rol,nombre_usuario,correo,nombres,apellidos,foto_url,estado,fecha_creacion,auth_user_id', [], ['order' => 'id_usuario.desc']);
         if ($usuarios['error'] !== null) return $this->logAndRespondError('SuperadminController::listarUsuarios', $usuarios['error'], 'No se pudieron consultar los usuarios.', 500);
-        $roles = $this->supabase->select('roles', 'id_rol,nombre_rol,descripcion', [], ['order' => 'id_rol.asc']);
+        $roles = $this->supabase->selectPrivileged('roles', 'id_rol,nombre_rol,descripcion', [], ['order' => 'id_rol.asc']);
         if ($roles['error'] !== null) return $this->logAndRespondError('SuperadminController::listarUsuarios', $roles['error'], 'No se pudieron consultar los roles.', 500);
         $mapaRoles = [];
         foreach (($roles['data'] ?? []) as $rol) $mapaRoles[(string) $rol['id_rol']] = $rol['nombre_rol'];
@@ -69,13 +69,13 @@ final class SuperadminController extends BaseController
         if (strlen($password) < 12) return Http::json(['mensaje' => 'La contraseña inicial debe tener al menos 12 caracteres.'], 400);
         if ($idRol === false || $idRol < 1) return Http::json(['mensaje' => 'Selecciona un rol institucional válido.'], 400);
 
-        $rol = $this->supabase->select('roles', 'id_rol,nombre_rol', ['id_rol' => 'eq.' . $idRol], ['maybeSingle' => true]);
+        $rol = $this->supabase->selectPrivileged('roles', 'id_rol,nombre_rol', ['id_rol' => 'eq.' . $idRol], ['maybeSingle' => true]);
         if ($rol['error'] !== null || !is_array($rol['data'])) return Http::json(['mensaje' => 'El rol seleccionado no existe.'], 400);
         if (AuthMiddleware::normalizarRol((string) $rol['data']['nombre_rol']) === 'superadmin') {
             return Http::json(['mensaje' => 'No se puede crear ni asignar otro Superadministrador desde el alta ordinaria.'], 403);
         }
 
-        $duplicado = $this->supabase->select('usuarios', 'id_usuario', ['correo' => 'eq.' . $correo], ['limit' => 1]);
+        $duplicado = $this->supabase->selectPrivileged('usuarios', 'id_usuario', ['correo' => 'eq.' . $correo], ['limit' => 1]);
         if ($duplicado['error'] !== null) return $this->logAndRespondError('SuperadminController::crearUsuario', $duplicado['error'], 'No se pudo validar la disponibilidad del correo.', 500);
         if (!empty($duplicado['data'])) return Http::json(['mensaje' => 'Ya existe un perfil institucional con ese correo.'], 409);
 
@@ -121,7 +121,7 @@ final class SuperadminController extends BaseController
         $id = filter_var($req['params']['id'] ?? null, FILTER_VALIDATE_INT);
         if ($id === false || $id < 1) return Http::json(['mensaje' => 'Identificador de usuario inválido.'], 400);
         $body = $req['body'] ?? [];
-        $actual = $this->supabase->select('usuarios', 'id_usuario,id_rol,estado', ['id_usuario' => 'eq.' . $id], ['maybeSingle' => true]);
+        $actual = $this->supabase->selectPrivileged('usuarios', 'id_usuario,id_rol,estado', ['id_usuario' => 'eq.' . $id], ['maybeSingle' => true]);
         if ($actual['error'] !== null || !is_array($actual['data'])) return Http::json(['mensaje' => 'No se encontró el usuario solicitado.'], 404);
 
         $solicitanteId = (int) ($req['usuario']['id_usuario'] ?? 0);
@@ -146,7 +146,7 @@ final class SuperadminController extends BaseController
             if ($esPropiaCuenta || $esSuperadminActual) return Http::json(['mensaje' => 'No puedes cambiar el rol de tu propia cuenta ni modificar el rol de la cuenta Superadministrador.'], 403);
             $idRol = filter_var($body['id_rol'], FILTER_VALIDATE_INT);
             if ($idRol === false || $idRol < 1 || $this->esRolSuperadmin($idRol)) return Http::json(['mensaje' => 'El rol seleccionado no es válido o está reservado al proceso de configuración inicial.'], 403);
-            $rol = $this->supabase->select('roles', 'id_rol', ['id_rol' => 'eq.' . $idRol], ['maybeSingle' => true]);
+            $rol = $this->supabase->selectPrivileged('roles', 'id_rol', ['id_rol' => 'eq.' . $idRol], ['maybeSingle' => true]);
             if ($rol['error'] !== null || !is_array($rol['data'])) return Http::json(['mensaje' => 'El rol seleccionado no existe.'], 400);
             $campos['id_rol'] = $idRol;
         }
@@ -156,7 +156,7 @@ final class SuperadminController extends BaseController
             if ($estado === false || !in_array($estado, [0, 1, 2], true)) return Http::json(['mensaje' => 'El estado debe ser 0 (inactivo), 1 (activo) o 2 (suspendido).'], 400);
             if ($esSuperadminActual && $estado !== 1) {
                 $rolId = $this->obtenerRolId('SUPERADMINISTRADOR');
-                $activos = $rolId === null ? ['error' => 'No se encontró el rol', 'data' => []] : $this->supabase->select('usuarios', 'id_usuario', ['id_rol' => 'eq.' . $rolId, 'estado' => 'eq.1']);
+                $activos = $rolId === null ? ['error' => 'No se encontró el rol', 'data' => []] : $this->supabase->selectPrivileged('usuarios', 'id_usuario', ['id_rol' => 'eq.' . $rolId, 'estado' => 'eq.1']);
                 if ($activos['error'] !== null || count($activos['data'] ?? []) <= 1) return Http::json(['mensaje' => 'No se puede desactivar al último Superadministrador activo.'], 409);
                 return Http::json(['mensaje' => 'La cuenta Superadministrador se administra mediante un procedimiento de recuperación controlado.'], 403);
             }
@@ -164,7 +164,7 @@ final class SuperadminController extends BaseController
         }
         if ($campos === []) return Http::json(['mensaje' => 'No se enviaron campos válidos para actualizar.'], 400);
 
-        $res = $this->supabase->update('usuarios', $campos, ['id_usuario' => 'eq.' . $id], true);
+        $res = $this->supabase->updatePrivileged('usuarios', $campos, ['id_usuario' => 'eq.' . $id], true);
         if ($res['error'] !== null) return $this->logAndRespondError('SuperadminController::actualizarUsuario', $res['error'], 'No se pudo actualizar el usuario.', 400);
         return Http::json(['mensaje' => 'Usuario actualizado correctamente.', 'usuario' => $res['data']], 200);
     }
@@ -172,7 +172,7 @@ final class SuperadminController extends BaseController
     public function listarRoles(array $req): array
     {
         if ($err = $this->asegurarDb()) return $err;
-        $res = $this->supabase->select('roles', 'id_rol,nombre_rol,descripcion', [], ['order' => 'id_rol.asc']);
+        $res = $this->supabase->selectPrivileged('roles', 'id_rol,nombre_rol,descripcion', [], ['order' => 'id_rol.asc']);
         if ($res['error'] !== null) return $this->logAndRespondError('SuperadminController::listarRoles', $res['error'], 'No se pudieron consultar los roles.', 500);
         return Http::json(['roles' => $res['data'] ?? []], 200);
     }
@@ -188,7 +188,7 @@ final class SuperadminController extends BaseController
             return $err;
         }
 
-        $res = $this->supabase->select(
+        $res = $this->supabase->selectPrivileged(
             'Periodo academicos',
             'id_periodo,nombre_periodo,fecha_inicio,fecha_fin,estado',
             [],
@@ -257,7 +257,7 @@ final class SuperadminController extends BaseController
         ];
 
         $res = $idFoto
-            ? $this->supabase->update('Galeria', $registro, ['id_foto' => "eq.{$idFoto}"], true)
+            ? $this->supabase->updatePrivileged('Galeria', $registro, ['id_foto' => "eq.{$idFoto}"], true)
             : $this->supabase->insert('Galeria', $registro, true);
 
         if ($res['error'] !== null) {
@@ -292,7 +292,7 @@ final class SuperadminController extends BaseController
         ];
 
         $res = $idInfo
-            ? $this->supabase->update('Inftomacion institucional', $registro, ['id_informacion' => "eq.{$idInfo}"], true)
+            ? $this->supabase->updatePrivileged('Inftomacion institucional', $registro, ['id_informacion' => "eq.{$idInfo}"], true)
             : $this->supabase->insert('Inftomacion institucional', $registro, true);
 
         if ($res['error'] !== null) {
@@ -308,7 +308,7 @@ final class SuperadminController extends BaseController
             return $err;
         }
 
-        $res = $this->supabase->select(
+        $res = $this->supabase->selectPrivileged(
             'Bitacora',
             'id_bitacora,in_usuario,accion_grado,descripcion,motivo,fecha_hora',
             [],
