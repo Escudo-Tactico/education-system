@@ -36,6 +36,9 @@ final class SecretariaController extends BaseController
         if ($err = $this->asegurarDb()) {
             return $err;
         }
+        if ($err = $this->asegurarClaveAdministrativa()) {
+            return $err;
+        }
 
         $body = $req['body'] ?? [];
         $cedulaEscolar = trim((string) ($body['cedula_escolar'] ?? ''));
@@ -47,7 +50,7 @@ final class SecretariaController extends BaseController
             return Http::json(['mensaje' => 'Cédula escolar, nombres, apellidos y fecha de nacimiento son obligatorios.'], 400);
         }
 
-        $res = $this->supabase->insert('estudiantes', [
+        $res = $this->supabase->insertPrivileged('estudiantes', [
             'cedula_escolar' => $cedulaEscolar,
             'nombres' => $nombres,
             'apellidos' => $apellidos,
