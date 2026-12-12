@@ -17,6 +17,31 @@ final class DocenteController extends BaseController
             return $err;
         }
 
+        $docenteRes = $this->supabase->select('docentes', 'id_docente', ['id_usuario' => 'eq.' . ($req['usuario']['id_usuario'] ?? 0)], ['maybeSingle' => true]);
+        if ($docenteRes['error'] !== null) {
+            return $this->logAndRespondError('DocenteController::listarHorariosDocente', $docenteRes['error'], 'No se pudo verificar el perfil docente.', 500);
+        }
+        if (!is_array($docenteRes['data'])) {
+            return Http::json(['mensaje' => 'La cuenta no tiene un perfil docente asociado.'], 403);
+        }
+        $asignaciones = $this->supabase->select('asignaciones_docentes', 'id_asignacion', [
+            'id_docente' => 'eq.' . $docenteRes['data']['id_docente'],
+            'estado' => 'eq.true',
+        ]);
+        if ($asignaciones['error'] !== null) {
+            return $this->logAndRespondError('DocenteController::listarHorariosDocente', $asignaciones['error'], 'No se pudieron consultar las asignaciones docentes.', 500);
+        }
+        $idsAsignaciones = array_values(array_filter(array_map(static fn (array $row) => $row['id_asignacion'] ?? null, $asignaciones['data'] ?? [])));
+        $horarios = $idsAsignaciones === []
+            ? ['data' => [], 'error' => null]
+            : $this->supabase->select('horarios', 'id_horario,id_asignacion,id_aula,id_turno,dia_semana,hora_inicio,hora_fin,estado', [
+                'id_asignacion' => ['in' => $idsAsignaciones],
+                'estado' => 'eq.true',
+            ], ['order' => 'dia_semana.asc,hora_inicio.asc']);
+        if ($horarios['error'] !== null) {
+            return $this->logAndRespondError('DocenteController::listarHorariosDocente', $horarios['error'], 'No se pudieron consultar los horarios asignados.', 500);
+        }
+
         $secciones = $this->supabase->select('secciones', 'id_seccion,id_grado,nombre_seccion,capacidad,estado', [], ['order' => 'id_seccion.asc']);
         $grados = $this->supabase->select('grados', 'id_grado,nombre_grado,estado', [], ['order' => 'id_grado.asc']);
         $aulas = $this->supabase->select('aulas', 'id_aula,nombre_aula,estado', [], ['order' => 'id_aula.asc']);
@@ -33,6 +58,7 @@ final class DocenteController extends BaseController
             'grados' => $grados['data'] ?? [],
             'aulas' => $aulas['data'] ?? [],
             'turnos' => $turnos['data'] ?? [],
+            'horarios' => $horarios['data'] ?? [],
         ], 200);
     }
 
@@ -42,12 +68,29 @@ final class DocenteController extends BaseController
             return $err;
         }
 
-        $res = $this->supabase->select(
-            'calificaciones',
-            'id_calificacion,id_estudiante,id_asignatura,calificacion,actividad,observacion,fecha_registro,id_usuario_registro,id_asignacion,id_lapso,id_periodo,id_seccion',
-            [],
-            ['order' => 'id_calificacion.desc']
-        );
+        $docenteRes = $this->supabase->select('docentes', 'id_docente', ['id_usuario' => 'eq.' . ($req['usuario']['id_usuario'] ?? 0)], ['maybeSingle' => true]);
+        if ($docenteRes['error'] !== null) {
+            return $this->logAndRespondError('DocenteController::listarCalificaciones', $docenteRes['error'], 'No se pudo verificar el perfil docente.', 500);
+        }
+        if (!is_array($docenteRes['data'])) {
+            return Http::json(['mensaje' => 'La cuenta no tiene un perfil docente asociado.'], 403);
+        }
+        $asignaciones = $this->supabase->select('asignaciones_docentes', 'id_asignacion', [
+            'id_docente' => 'eq.' . $docenteRes['data']['id_docente'],
+            'estado' => 'eq.true',
+        ]);
+        if ($asignaciones['error'] !== null) {
+            return $this->logAndRespondError('DocenteController::listarCalificaciones', $asignaciones['error'], 'No se pudieron consultar las asignaciones docentes.', 500);
+        }
+        $idsAsignaciones = array_values(array_filter(array_map(static fn (array $row) => $row['id_asignacion'] ?? null, $asignaciones['data'] ?? [])));
+        $res = $idsAsignaciones === []
+            ? ['data' => [], 'error' => null]
+            : $this->supabase->select(
+                'calificaciones',
+                'id_calificacion,id_estudiante,id_asignatura,calificacion,actividad,observacion,fecha_registro,id_usuario_registro,id_asignacion,id_lapso,id_periodo,id_seccion',
+                ['id_asignacion' => ['in' => $idsAsignaciones]],
+                ['order' => 'id_calificacion.desc']
+            );
 
         if ($res['error'] !== null) {
             return $this->logAndRespondError('DocenteController::listarCalificaciones', $res['error'], 'No se pudieron consultar las calificaciones.', 500);
@@ -74,7 +117,40 @@ final class DocenteController extends BaseController
         $calificacion = strtoupper(trim((string) $calificacion));
 
         if (!$idEstudiante || !$idAsignatura || !$idAsignacion || !$idLapso || !$idPeriodo || !$idSeccion || !in_array($calificacion, ['A', 'B', 'C', 'D', 'E', 'F'], true) || $actividad === '') {
-            return Http::json(['mensaje' => 'Estudiante, asignatura, actividad y calificación son obligatorios.'], 400);
+            return Http::json(['mensaje' => 'Estudiante, asignatura, actividad, asignación, lapso, período, sección y calificación son obligatorios.'], 400);
+        }
+
+        $docenteRes = $this->supabase->select('docentes', 'id_docente', ['id_usuario' => 'eq.' . ($req['usuario']['id_usuario'] ?? 0)], ['maybeSingle' => true]);
+        if ($docenteRes['error'] !== null || !is_array($docenteRes['data'])) {
+            return Http::json(['mensaje' => 'No se pudo verificar el perfil docente.'], 403);
+        }
+        $asignacion = $this->supabase->select('asignaciones_docentes', 'id_asignacion', [
+            'id_asignacion' => 'eq.' . $idAsignacion,
+            'id_docente' => 'eq.' . $docenteRes['data']['id_docente'],
+            'id_asignatura' => 'eq.' . $idAsignatura,
+            'id_seccion' => 'eq.' . $idSeccion,
+            'id_periodo' => 'eq.' . $idPeriodo,
+            'estado' => 'eq.true',
+        ], ['maybeSingle' => true]);
+        if ($asignacion['error'] !== null || !is_array($asignacion['data'])) {
+            return Http::json(['mensaje' => 'La asignación no pertenece a tu perfil docente o no está activa.'], 403);
+        }
+        $inscripcion = $this->supabase->select('inscripciones', 'id_inscripcion', [
+            'id_estudiante' => 'eq.' . $idEstudiante,
+            'id_seccion' => 'eq.' . $idSeccion,
+            'id_periodo' => 'eq.' . $idPeriodo,
+            'estado' => 'eq.ACTIVA',
+        ], ['maybeSingle' => true]);
+        if ($inscripcion['error'] !== null || !is_array($inscripcion['data'])) {
+            return Http::json(['mensaje' => 'El estudiante no tiene una inscripción activa en esa sección y período.'], 400);
+        }
+        $lapso = $this->supabase->select('lapsos_academicos', 'id_lapso', [
+            'id_lapso' => 'eq.' . $idLapso,
+            'id_periodo' => 'eq.' . $idPeriodo,
+            'estado' => 'eq.true',
+        ], ['maybeSingle' => true]);
+        if ($lapso['error'] !== null || !is_array($lapso['data'])) {
+            return Http::json(['mensaje' => 'El lapso no corresponde al período académico seleccionado o está inactivo.'], 400);
         }
 
         $res = $this->supabase->insert('calificaciones', [
@@ -114,9 +190,21 @@ final class DocenteController extends BaseController
             return Http::json(['mensaje' => 'Calificación, nota nueva y motivo son obligatorios.'], 400);
         }
 
-        $actual = $this->supabase->select('calificaciones', 'id_calificacion,calificacion', ['id_calificacion' => 'eq.' . $idCalificacion], ['maybeSingle' => true]);
+        $docenteRes = $this->supabase->select('docentes', 'id_docente', ['id_usuario' => 'eq.' . ($req['usuario']['id_usuario'] ?? 0)], ['maybeSingle' => true]);
+        if ($docenteRes['error'] !== null || !is_array($docenteRes['data'])) {
+            return Http::json(['mensaje' => 'No se pudo verificar el perfil docente.'], 403);
+        }
+        $actual = $this->supabase->select('calificaciones', 'id_calificacion,calificacion,id_asignacion', ['id_calificacion' => 'eq.' . $idCalificacion], ['maybeSingle' => true]);
         if ($actual['error'] !== null || !is_array($actual['data'])) {
             return Http::json(['mensaje' => 'No se encontró la calificación que deseas modificar.'], 404);
+        }
+        $asignacion = $this->supabase->select('asignaciones_docentes', 'id_asignacion', [
+            'id_asignacion' => 'eq.' . $actual['data']['id_asignacion'],
+            'id_docente' => 'eq.' . $docenteRes['data']['id_docente'],
+            'estado' => 'eq.true',
+        ], ['maybeSingle' => true]);
+        if ($asignacion['error'] !== null || !is_array($asignacion['data'])) {
+            return Http::json(['mensaje' => 'No puedes solicitar cambios sobre una calificación que no pertenece a tus asignaciones.'], 403);
         }
 
         $res = $this->supabase->insert('solicitudes_modificacion_notas', [
