@@ -10,6 +10,22 @@ use App\Core\Http;
 /** Valida el JWT con Supabase Auth y resuelve el perfil/rol institucional desde PostgreSQL. */
 final class AuthMiddleware
 {
+    public static function esRolValido(?string $rol): bool
+    {
+        return in_array(self::normalizarRol($rol), [
+            'superadmin',
+            'direccion',
+            'secretaria',
+            'docente',
+            'representante',
+        ], true);
+    }
+
+    private static function esUuid(string $value): bool
+    {
+        return preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i', $value) === 1;
+    }
+
     public static function normalizarRol(?string $rol): string
     {
         $valor = strtolower(trim((string) $rol));
@@ -47,7 +63,8 @@ final class AuthMiddleware
 
             $authUser = $supabase->authGetUser($token);
             $authUserId = (string) ($authUser['data']['id'] ?? '');
-            if ($authUser['error'] !== null || $authUserId === '') {
+            if ($authUser['error'] !== null || !self::esUuid($authUserId)) {
+                $supabase->clearAccessToken();
                 return Http::json(['mensaje' => 'La sesión no es válida o ha expirado. Inicia sesión nuevamente.'], 401);
             }
 
@@ -64,7 +81,7 @@ final class AuthMiddleware
                 return Http::json(['mensaje' => 'No se pudo verificar el perfil institucional.'], 500);
             }
             $perfil = $perfilRes['data'];
-            if (!is_array($perfil) || (int) ($perfil['estado'] ?? 0) !== 1) {
+            if (!is_array($perfil) || (int) ($perfil['id_usuario'] ?? 0) < 1 || (int) ($perfil['estado'] ?? 0) !== 1) {
                 $supabase->clearAccessToken();
                 return Http::json(['mensaje' => 'La cuenta no tiene un perfil institucional activo.'], 403);
             }
@@ -76,6 +93,13 @@ final class AuthMiddleware
                 return Http::json(['mensaje' => 'El rol institucional no está configurado correctamente.'], 403);
             }
 
+            $rolNombre = (string) ($rolRes['data']['nombre_rol'] ?? '');
+            if (!self::esRolValido($rolNombre)) {
+                error_log('[AuthMiddleware] Rol institucional no reconocido: ' . $rolNombre);
+                $supabase->clearAccessToken();
+                return Http::json(['mensaje' => 'El rol institucional no está autorizado para acceder al sistema.'], 403);
+            }
+
             $req['usuario'] = [
                 'id_usuario' => $perfil['id_usuario'],
                 'id_rol' => $perfil['id_rol'],
@@ -85,8 +109,8 @@ final class AuthMiddleware
                 'apellidos' => $perfil['apellidos'],
                 'foto_url' => $perfil['foto_url'],
                 'auth_user_id' => $perfil['auth_user_id'],
-                'Nombre_rol' => $rolRes['data']['nombre_rol'],
-                'rol' => self::normalizarRol((string) $rolRes['data']['nombre_rol']),
+                'Nombre_rol' => $rolNombre,
+                'rol' => self::normalizarRol($rolNombre),
             ];
             return $next($req);
         };
@@ -101,6 +125,9 @@ final class AuthMiddleware
                 return Http::json(['mensaje' => 'Sesión no válida.'], 401);
             }
             $rolUsuario = self::normalizarRol((string) ($usuario['Nombre_rol'] ?? $usuario['rol'] ?? ''));
+            if (!self::esRolValido($rolUsuario)) {
+                return Http::json(['mensaje' => 'El rol de la sesión no es válido.'], 403);
+            }
             if ($rolUsuario === 'superadmin' || in_array($rolUsuario, $permitidos, true)) {
                 return $next($req);
             }
