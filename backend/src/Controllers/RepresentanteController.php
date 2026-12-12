@@ -56,6 +56,14 @@ final class RepresentanteController extends BaseController
 
         $vinculos = is_array($vinculosRes['data']) ? $vinculosRes['data'] : [];
         $idsEstudiantes = array_values(array_filter(array_map(fn (array $v) => $v['id_estudiante'] ?? null, $vinculos)));
+        $idRepresentante = (int) $representante['id_representante'];
+        $filtroReportes = $idsEstudiantes === []
+            ? '(id_representante.eq.' . $idRepresentante . ')'
+            : '(id_estudiante.in.(' . implode(',', array_map('intval', $idsEstudiantes)) . '),id_representante.eq.' . $idRepresentante . ')';
+        $reportes = $this->supabase->select('reportes', '*', ['or' => $filtroReportes], ['order' => 'fecha_creacion.desc']);
+        if ($reportes['error'] !== null) {
+            return $this->logAndRespondError('RepresentanteController::obtenerResumenRepresentante', $reportes['error'], 'No se pudieron consultar los reportes del representante.', 500);
+        }
 
         if ($idsEstudiantes === []) {
             return Http::json([
@@ -63,15 +71,14 @@ final class RepresentanteController extends BaseController
                 'estudiantes' => [],
                 'inscripciones' => [],
                 'calificaciones' => [],
-                'reportes' => [],
+                'reportes' => $reportes['data'] ?? [],
             ], 200);
         }
 
         $inscripciones = $this->supabase->select('inscripciones', '*', ['id_estudiante' => ['in' => $idsEstudiantes]]);
         $calificaciones = $this->supabase->select('calificaciones', '*', ['id_estudiante' => ['in' => $idsEstudiantes]]);
-        $reportes = $this->supabase->select('reportes', '*', ['id_estudiante' => ['in' => $idsEstudiantes]], ['order' => 'fecha_creacion.desc']);
 
-        foreach ([$inscripciones, $calificaciones, $reportes] as $consulta) {
+        foreach ([$inscripciones, $calificaciones] as $consulta) {
             if ($consulta['error'] !== null) {
                 return $this->logAndRespondError('RepresentanteController::obtenerResumenRepresentante', $consulta['error'], 'No se pudo consultar la información académica de tus representados.', 500);
             }
