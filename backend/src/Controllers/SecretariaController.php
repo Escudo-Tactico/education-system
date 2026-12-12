@@ -283,16 +283,17 @@ final class SecretariaController extends BaseController
 
         $body = $req['body'] ?? [];
         $idEstudiante = $body['id_estudiante'] ?? null;
+        $idRepresentante = $body['id_representante'] ?? null;
         $titulo = trim((string) ($body['titulo'] ?? ''));
         $comentario = trim((string) ($body['comentario'] ?? ''));
 
-        if (!$idEstudiante || $titulo === '' || $comentario === '') {
+        if ((!$idEstudiante && !$idRepresentante) || $titulo === '' || $comentario === '') {
             return Http::json(['mensaje' => 'Estudiante, título y comentario son obligatorios.'], 400);
         }
 
         $res = $this->supabase->insert('reportes', [
             'id_estudiante' => $idEstudiante,
-            'id_representante' => $body['id_representante'] ?? null,
+            'id_representante' => $idRepresentante,
             'id_usuario_autor' => $req['usuario']['id_usuario'] ?? null,
             'titulo' => $titulo,
             'tipo_reporte' => $body['tipo_reporte'] ?? 'administrativo',
