@@ -6,6 +6,7 @@ namespace App\Controllers;
 
 use App\Core\Http;
 use App\Middlewares\AuthMiddleware;
+use App\Security\PasswordHasher;
 
 /**
  * Controlador de Superadministrador: usuarios, roles, períodos, portal y bitácora.
@@ -89,7 +90,8 @@ final class SuperadminController extends BaseController
         if ($duplicado['error'] !== null) return $this->logAndRespondError('SuperadminController::crearUsuario', $duplicado['error'], 'No se pudo validar la disponibilidad del correo.', 500);
         if (!empty($duplicado['data'])) return Http::json(['mensaje' => 'Ya existe un perfil institucional con ese correo.'], 409);
 
-        $auth = $this->supabase->authAdminCreateUser($correo, $password, true);
+        $passwordAuth = PasswordHasher::toAuthPassword($password);
+        $auth = $this->supabase->authAdminCreateUser($correo, $passwordAuth, true);
         if ($auth['error'] !== null || !is_array($auth['data'])) {
             $status = in_array($auth['status'], [400, 409, 422], true) ? 409 : 502;
             return Http::json(['mensaje' => $status === 409 ? 'Supabase no pudo crear la identidad. Verifica si el correo ya está registrado o si la contraseña cumple la política.' : 'No fue posible crear la cuenta de autenticación.'], $status);
