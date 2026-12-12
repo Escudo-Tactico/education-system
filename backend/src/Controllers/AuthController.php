@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Config\Env;
 use App\Core\Http;
 use App\Security\PasswordHasher;
 
@@ -99,12 +100,43 @@ final class AuthController extends BaseController
         if (!filter_var($correo, FILTER_VALIDATE_EMAIL)) {
             return Http::json(['mensaje' => 'Ingresa un correo electrónico válido.'], 400);
         }
-        $res = $this->supabase->authRecover($correo);
+        $redirectTo = trim((string) Env::get('FRONTEND_RESET_PASSWORD_URL', ''));
+        $res = $this->supabase->authRecover($correo, $redirectTo !== '' ? $redirectTo : null);
         if ($res['error'] !== null) {
             error_log('[AuthController::recuperarPassword] ' . $res['error']);
             return Http::json(['mensaje' => 'No fue posible procesar la recuperación en este momento.'], 502);
         }
         return Http::json(['mensaje' => 'Si el correo está asociado a una cuenta, recibirás las instrucciones de recuperación.'], 202);
+    }
+
+    public function restablecerPassword(array $req): array
+    {
+        if ($err = $this->asegurarDb()) {
+            return $err;
+        }
+
+        $token = self::bearerToken($req['headers'] ?? []);
+        $password = (string) ($req['body']['password'] ?? '');
+        if ($token === '') {
+            return Http::json(['mensaje' => 'El enlace de recuperación no contiene una sesión válida. Solicita uno nuevo.'], 401);
+        }
+        if (strlen($password) < 12) {
+            return Http::json(['mensaje' => 'La nueva contraseña debe tener al menos 12 caracteres.'], 400);
+        }
+
+        $authUser = $this->supabase->authGetUser($token);
+        if ($authUser['error'] !== null || empty($authUser['data']['id'])) {
+            return Http::json(['mensaje' => 'El enlace de recuperación expiró o ya no es válido. Solicita uno nuevo.'], 401);
+        }
+
+        $updated = $this->supabase->authUpdateUserPassword($token, PasswordHasher::toAuthPassword($password));
+        if ($updated['error'] !== null) {
+            error_log('[AuthController::restablecerPassword] ' . $updated['error']);
+            return Http::json(['mensaje' => 'No fue posible actualizar la contraseña. Solicita un nuevo enlace e inténtalo otra vez.'], 502);
+        }
+
+        $this->supabase->authSignOut($token);
+        return Http::json(['mensaje' => 'La contraseña fue actualizada correctamente. Ya puedes iniciar sesión.'], 200);
     }
 
     public function logout(array $req): array
