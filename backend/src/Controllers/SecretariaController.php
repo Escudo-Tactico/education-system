@@ -91,18 +91,26 @@ final class SecretariaController extends BaseController
         }
 
         $body = $req['body'] ?? [];
-        $idGrado = $body['id_grado'] ?? null;
-        $nombreSeccion = trim((string) ($body['nombre_seccion'] ?? ''));
-        $capacidad = $body['capacidad'] ?? null;
 
-        if (!$idGrado || $nombreSeccion === '' || !$capacidad) {
-            return Http::json(['mensaje' => 'Grado, nombre de sección y capacidad son obligatorios.'], 400);
+        $gradoValidado = $this->validarRangoEntero($body['id_grado'] ?? null, 'id_grado', 1, 6);
+        if (!$gradoValidado['valido']) {
+            return Http::json(['mensaje' => $gradoValidado['mensaje']], 400);
+        }
+
+        $nombreSeccion = trim((string) ($body['nombre_seccion'] ?? ''));
+        if ($nombreSeccion === '') {
+            return Http::json(['mensaje' => 'El nombre de sección es obligatorio.'], 400);
+        }
+
+        $capacidadValidado = $this->validarEnteroPositivo($body['capacidad'] ?? null, 'capacidad');
+        if (!$capacidadValidado['valido']) {
+            return Http::json(['mensaje' => $capacidadValidado['mensaje']], 400);
         }
 
         $res = $this->supabase->insert('Secciones', [
-            'id_grado' => $idGrado,
+            'id_grado' => $gradoValidado['valor'],
             'nombre_seccion' => $nombreSeccion,
-            'capacidad' => (int) $capacidad,
+            'capacidad' => $capacidadValidado['valor'],
             'estado' => $body['estado'] ?? 'activo',
         ], true);
 
@@ -140,20 +148,32 @@ final class SecretariaController extends BaseController
         }
 
         $body = $req['body'] ?? [];
-        $idEstudiante = $body['id_estudiante'] ?? null;
-        $idPeriodo = $body['id_periodo'] ?? null;
-        $idGrado = $body['id_grado'] ?? null;
-        $idSeccion = $body['id_seccion'] ?? null;
 
-        if (!$idEstudiante || !$idPeriodo || !$idGrado || !$idSeccion) {
-            return Http::json(['mensaje' => 'Selecciona estudiante, período, grado y sección.'], 400);
+        $estudianteValidado = $this->validarEnteroPositivo($body['id_estudiante'] ?? null, 'id_estudiante');
+        if (!$estudianteValidado['valido']) {
+            return Http::json(['mensaje' => $estudianteValidado['mensaje']], 400);
+        }
+
+        $periodoValidado = $this->validarEnteroPositivo($body['id_periodo'] ?? null, 'id_periodo');
+        if (!$periodoValidado['valido']) {
+            return Http::json(['mensaje' => $periodoValidado['mensaje']], 400);
+        }
+
+        $gradoValidado = $this->validarRangoEntero($body['id_grado'] ?? null, 'id_grado', 1, 6);
+        if (!$gradoValidado['valido']) {
+            return Http::json(['mensaje' => $gradoValidado['mensaje']], 400);
+        }
+
+        $seccionValidado = $this->validarEnteroPositivo($body['id_seccion'] ?? null, 'id_seccion');
+        if (!$seccionValidado['valido']) {
+            return Http::json(['mensaje' => $seccionValidado['mensaje']], 400);
         }
 
         $res = $this->supabase->insert('Inscripciones', [
-            'id_estudiante' => $idEstudiante,
-            'id_periodo' => $idPeriodo,
-            'id_grado' => $idGrado,
-            'id_seccion' => $idSeccion,
+            'id_estudiante' => $estudianteValidado['valor'],
+            'id_periodo' => $periodoValidado['valor'],
+            'id_grado' => $gradoValidado['valor'],
+            'id_seccion' => $seccionValidado['valor'],
             'fecha_inscripcion' => $body['fecha_inscripcion'] ?? gmdate('Y-m-d'),
             'estado' => $body['estado'] ?? 'pendiente',
         ], true);

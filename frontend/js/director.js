@@ -118,13 +118,59 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
+  function mostrarErrorCampoDirector(idCampo, mensaje) {
+    const el = document.getElementById(idCampo);
+    const errEl = document.getElementById('error-' + idCampo);
+    if (el) el.classList.add('border-red-500');
+    if (errEl) { errEl.textContent = mensaje; errEl.classList.remove('hidden'); }
+  }
+
+  function limpiarErrorCampoDirector(idCampo) {
+    const el = document.getElementById(idCampo);
+    const errEl = document.getElementById('error-' + idCampo);
+    if (el) el.classList.remove('border-red-500');
+    if (errEl) { errEl.textContent = ''; errEl.classList.add('hidden'); }
+  }
+
+  function validarNumeroPositivoDirector(valor, nombreCampo) {
+    const n = Number(valor);
+    if (!Number.isFinite(n) || n <= 0 || !Number.isInteger(n)) {
+      return `${nombreCampo} debe ser un número entero positivo (no negativos).`;
+    }
+    return null;
+  }
+
+  function validarGradoRangoDirector(valor) {
+    const n = Number(valor);
+    if (!Number.isFinite(n) || n < 1 || n > 6 || !Number.isInteger(n)) {
+      return 'El grado debe ser un número entero entre 1 y 6.';
+    }
+    return null;
+  }
+
   const registrarCatalogo = (formId, endpoint, construirBody) => {
     document.getElementById(formId)?.addEventListener('submit', async (e) => {
       e.preventDefault();
+
+      // Limpiar errores previos
+      const form = document.getElementById(formId);
+      form.querySelectorAll('input').forEach((inp) => limpiarErrorCampoDirector(inp.id));
+
       try {
+        const datos = construirBody();
+
+        // Validaciones específicas para el formulario de grado
+        if (formId === 'form-grado-dir') {
+          const errNombre = datos.nombre_grado === '' ? 'El nombre del grado es obligatorio.' : null;
+          if (errNombre) { mostrarErrorCampoDirector('dir_nombre_grado', errNombre); return; }
+
+          const errGrado = validarGradoRangoDirector(datos.numero_grado);
+          if (errGrado) { mostrarErrorCampoDirector('dir_numero_grado', errGrado); return; }
+        }
+
         const res = await fetchSeguro(endpoint, {
           method: 'POST',
-          body: JSON.stringify(construirBody())
+          body: JSON.stringify(datos)
         });
         mostrarToast(res.mensaje, 'exito');
         e.target.reset();
@@ -135,7 +181,8 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   registrarCatalogo('form-grado-dir', API_CONFIG.endpoints.directorGrados, () => ({
-    nombre_grado: document.getElementById('dir_nombre_grado').value.trim()
+    nombre_grado: document.getElementById('dir_nombre_grado').value.trim(),
+    numero_grado: Number(document.getElementById('dir_numero_grado').value)
   }));
   registrarCatalogo('form-asignatura-dir', API_CONFIG.endpoints.directorAsignaturas, () => ({
     nombre_asignatura: document.getElementById('dir_nombre_asignatura').value.trim()

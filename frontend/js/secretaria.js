@@ -197,13 +197,69 @@ document.addEventListener('DOMContentLoaded', () => {
   iniciarFechaInstitucional();
   document.getElementById('btn-cerrar-sesion')?.addEventListener('click', cerrarSesion);
 
+  function mostrarErrorCampo(idCampo, mensaje) {
+    const el = document.getElementById(idCampo);
+    const errEl = document.getElementById('error-' + idCampo);
+    if (el) el.classList.add('border-red-500');
+    if (errEl) { errEl.textContent = mensaje; errEl.classList.remove('hidden'); }
+  }
+
+  function limpiarErrorCampo(idCampo) {
+    const el = document.getElementById(idCampo);
+    const errEl = document.getElementById('error-' + idCampo);
+    if (el) el.classList.remove('border-red-500');
+    if (errEl) { errEl.textContent = ''; errEl.classList.add('hidden'); }
+  }
+
+  function validarNumeroPositivo(valor, nombreCampo) {
+    const n = Number(valor);
+    if (!Number.isFinite(n) || n <= 0 || !Number.isInteger(n)) {
+      return `${nombreCampo} debe ser un número entero positivo (no negativos).`;
+    }
+    return null;
+  }
+
+  function validarGradoRango(valor) {
+    const n = Number(valor);
+    if (!Number.isFinite(n) || n < 1 || n > 6 || !Number.isInteger(n)) {
+      return 'El grado debe ser un número entero entre 1 y 6.';
+    }
+    return null;
+  }
+
   const vincularFormulario = (idForm, endpoint, obtenerDatos) => {
     document.getElementById(idForm)?.addEventListener('submit', async (e) => {
       e.preventDefault();
+
+      // Limpiar errores previos
+      const form = document.getElementById(idForm);
+      form.querySelectorAll('input').forEach((inp) => limpiarErrorCampo(inp.id));
+
       try {
+        const datos = obtenerDatos();
+
+        // Validaciones específicas por formulario
+        if (idForm === 'form-seccion') {
+          const errGrado = validarGradoRango(datos.id_grado);
+          if (errGrado) { mostrarErrorCampo('sec_id_grado', errGrado); return; }
+          const errCap = validarNumeroPositivo(datos.capacidad, 'Capacidad');
+          if (errCap) { mostrarErrorCampo('sec_capacidad', errCap); return; }
+        }
+
+        if (idForm === 'form-inscripcion') {
+          const errEst = validarNumeroPositivo(datos.id_estudiante, 'ID Estudiante');
+          if (errEst) { mostrarErrorCampo('insc_id_estudiante', errEst); return; }
+          const errPer = validarNumeroPositivo(datos.id_periodo, 'ID Período');
+          if (errPer) { mostrarErrorCampo('insc_id_periodo', errPer); return; }
+          const errGrado = validarGradoRango(datos.id_grado);
+          if (errGrado) { mostrarErrorCampo('insc_id_grado', errGrado); return; }
+          const errSec = validarNumeroPositivo(datos.id_seccion, 'ID Sección');
+          if (errSec) { mostrarErrorCampo('insc_id_seccion', errSec); return; }
+        }
+
         const res = await fetchSeguro(endpoint, {
           method: 'POST',
-          body: JSON.stringify(obtenerDatos())
+          body: JSON.stringify(datos)
         });
         mostrarToast(res.mensaje, 'exito');
         e.target.reset();

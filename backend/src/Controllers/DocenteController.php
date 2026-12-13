@@ -63,19 +63,36 @@ final class DocenteController extends BaseController
         }
 
         $body = $req['body'] ?? [];
-        $idEstudiante = $body['id_estudiante'] ?? null;
-        $idAsignatura = $body['id_asignatura'] ?? null;
-        $calificacion = $body['calificacion'] ?? null;
-        $actividad = trim((string) ($body['actividad'] ?? ''));
 
-        if (!$idEstudiante || !$idAsignatura || $calificacion === null || $calificacion === '' || $actividad === '') {
-            return Http::json(['mensaje' => 'Estudiante, asignatura, actividad y calificación son obligatorios.'], 400);
+        $estudianteValidado = $this->validarEnteroPositivo($body['id_estudiante'] ?? null, 'id_estudiante');
+        if (!$estudianteValidado['valido']) {
+            return Http::json(['mensaje' => $estudianteValidado['mensaje']], 400);
+        }
+
+        $asignaturaValidado = $this->validarEnteroPositivo($body['id_asignatura'] ?? null, 'id_asignatura');
+        if (!$asignaturaValidado['valido']) {
+            return Http::json(['mensaje' => $asignaturaValidado['mensaje']], 400);
+        }
+
+        $calificacionRaw = $body['calificacion'] ?? null;
+        if ($calificacionRaw === null || $calificacionRaw === '') {
+            return Http::json(['mensaje' => 'La calificación es obligatoria.'], 400);
+        }
+
+        $calificacionFloat = (float) $calificacionRaw;
+        if ($calificacionFloat < 0 || $calificacionFloat > 20) {
+            return Http::json(['mensaje' => 'La calificación debe estar entre 0 y 20.'], 400);
+        }
+
+        $actividad = trim((string) ($body['actividad'] ?? ''));
+        if ($actividad === '') {
+            return Http::json(['mensaje' => 'La actividad es obligatoria.'], 400);
         }
 
         $res = $this->supabase->insert('Calificaciones', [
-            'id_estudiante' => $idEstudiante,
-            'id_asignatura' => $idAsignatura,
-            'calificacion' => $calificacion,
+            'id_estudiante' => $estudianteValidado['valor'],
+            'id_asignatura' => $asignaturaValidado['valor'],
+            'calificacion' => $calificacionFloat,
             'actividad' => $actividad,
             'observacion' => (string) ($body['observacion'] ?? ''),
             'fecha_registro' => gmdate('c'),
@@ -96,20 +113,33 @@ final class DocenteController extends BaseController
         }
 
         $body = $req['body'] ?? [];
-        $idCalificacion = $body['id_calificacion'] ?? null;
-        $notaNueva = $body['nota_nueva'] ?? null;
-        $motivo = trim((string) ($body['motivo'] ?? ''));
 
-        if (!$idCalificacion || $notaNueva === null || $notaNueva === '' || $motivo === '') {
-            return Http::json(['mensaje' => 'Calificación, nota nueva y motivo son obligatorios.'], 400);
+        $calificacionValidado = $this->validarEnteroPositivo($body['id_calificacion'] ?? null, 'id_calificacion');
+        if (!$calificacionValidado['valido']) {
+            return Http::json(['mensaje' => $calificacionValidado['mensaje']], 400);
+        }
+
+        $notaNuevaRaw = $body['nota_nueva'] ?? null;
+        if ($notaNuevaRaw === null || $notaNuevaRaw === '') {
+            return Http::json(['mensaje' => 'La nota nueva es obligatoria.'], 400);
+        }
+
+        $notaNuevaFloat = (float) $notaNuevaRaw;
+        if ($notaNuevaFloat < 0 || $notaNuevaFloat > 20) {
+            return Http::json(['mensaje' => 'La nota nueva debe estar entre 0 y 20.'], 400);
+        }
+
+        $motivo = trim((string) ($body['motivo'] ?? ''));
+        if ($motivo === '') {
+            return Http::json(['mensaje' => 'El motivo es obligatorio.'], 400);
         }
 
         $res = $this->supabase->insert('Solicitudes_modificacion', [
-            'id_calificacion' => $idCalificacion,
+            'id_calificacion' => $calificacionValidado['valor'],
             'id_usuario_solicitante' => $req['usuario']['id_usuario'] ?? null,
             'id_usuario_autorizador' => null,
             'nota_anterior' => $body['nota_anterior'] ?? null,
-            'nota_nueva' => $notaNueva,
+            'nota_nueva' => $notaNuevaFloat,
             'motivo' => $motivo,
             'estado' => 'pendiente',
         ], true);
@@ -128,16 +158,21 @@ final class DocenteController extends BaseController
         }
 
         $body = $req['body'] ?? [];
-        $idEstudiante = $body['id_estudiante'] ?? null;
+
+        $estudianteValidado = $this->validarEnteroPositivo($body['id_estudiante'] ?? null, 'id_estudiante');
+        if (!$estudianteValidado['valido']) {
+            return Http::json(['mensaje' => $estudianteValidado['mensaje']], 400);
+        }
+
         $titulo = trim((string) ($body['titulo'] ?? ''));
         $comentario = trim((string) ($body['comentario'] ?? ''));
 
-        if (!$idEstudiante || $titulo === '' || $comentario === '') {
-            return Http::json(['mensaje' => 'Estudiante, título y comentario son obligatorios.'], 400);
+        if ($titulo === '' || $comentario === '') {
+            return Http::json(['mensaje' => 'Título y comentario son obligatorios.'], 400);
         }
 
         $res = $this->supabase->insert('Reportes', [
-            'id_estudiante' => $idEstudiante,
+            'id_estudiante' => $estudianteValidado['valor'],
             'id_representante' => $body['id_representante'] ?? null,
             'id_usuario_autor' => $req['usuario']['id_usuario'] ?? null,
             'titulo' => $titulo,

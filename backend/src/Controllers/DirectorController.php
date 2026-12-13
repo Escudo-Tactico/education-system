@@ -93,7 +93,40 @@ final class DirectorController extends BaseController
 
     public function crearGrado(array $req): array
     {
-        return $this->crearItemCatalogo($req, 'Grados', ['nombre_grado'], 'Grado creado correctamente.');
+        if ($err = $this->asegurarDb()) {
+            return $err;
+        }
+
+        $body = $req['body'] ?? [];
+
+        $nombreGrado = trim((string) ($body['nombre_grado'] ?? ''));
+        if ($nombreGrado === '') {
+            return Http::json(['mensaje' => 'El nombre del grado es obligatorio.'], 400);
+        }
+
+        $numeroGradoRaw = $body['numero_grado'] ?? null;
+        if ($numeroGradoRaw === null || $numeroGradoRaw === '') {
+            return Http::json(['mensaje' => 'El número de grado es obligatorio.'], 400);
+        }
+
+        $numeroValidado = $this->validarRangoEntero($numeroGradoRaw, 'numero_grado', 1, 6);
+        if (!$numeroValidado['valido']) {
+            return Http::json(['mensaje' => $numeroValidado['mensaje']], 400);
+        }
+
+        // Solo se insertan los campos que existen en la tabla Grados
+        $insertBody = [
+            'nombre_grado' => $nombreGrado,
+            'descripcion' => $body['descripcion'] ?? null,
+            'estado' => $body['estado'] ?? 'activo',
+        ];
+
+        $res = $this->supabase->insert('Grados', $insertBody, true);
+        if ($res['error'] !== null) {
+            return $this->logAndRespondError('DirectorController::Grados', $res['error'], 'No se pudo guardar el grado.', 400);
+        }
+
+        return Http::json(['mensaje' => 'Grado creado correctamente.', 'registro' => $res['data']], 201);
     }
 
     public function crearAsignatura(array $req): array
