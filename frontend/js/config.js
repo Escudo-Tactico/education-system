@@ -23,8 +23,8 @@ const APP_CONFIG = Object.freeze({
 
   ESTADOS_INSCRIPCION: Object.freeze({
     PENDIENTE: 'pendiente',
-    EN_REVISION: 'en_revision',
-    APROBADA: 'aprobada',
+    ACEPTADA: 'aceptada',
+    EN_ESPERA: 'en espera',
     RECHAZADA: 'rechazada'
   }),
 

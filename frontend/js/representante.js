@@ -13,15 +13,19 @@ async function cargarResumenRepresentante() {
     const tbodyEst = document.getElementById('tabla-rep-estudiantes');
     if (tbodyEst) {
       tbodyEst.innerHTML = '';
+      const gradosMap = res.grados || {};
+      const seccionesMap = res.secciones || {};
       const lista = res.estudiantes || [];
       if (!lista.length) {
-        tbodyEst.innerHTML = '<tr><td colspan="6" class="p-4 text-center text-[#4a5568]">No hay estudiantes vinculados.</td></tr>';
+        tbodyEst.innerHTML = '<tr><td colspan="8" class="p-4 text-center text-[#4a5568]">No hay estudiantes vinculados.</td></tr>';
       } else {
         lista.forEach((v) => {
           const est = v.Estudiantes || {};
           const insc = inscripciones.find((i) => i.id_estudiante === v.id_estudiante);
+          const gradoNombre = insc && gradosMap[insc.id_grado] ? gradosMap[insc.id_grado] : '—';
+          const seccionNombre = insc && seccionesMap[insc.id_seccion] ? seccionesMap[insc.id_seccion] : '—';
           const tr = document.createElement('tr');
-          tr.innerHTML = `<td class="p-2.5">${v.id_estudiante}</td><td class="p-2.5">${est.cedula_escolar || '—'}</td><td class="p-2.5">${est.nombres || '—'}</td><td class="p-2.5">${est.apellidos || '—'}</td><td class="p-2.5">${v.parentesco || '—'}</td><td class="p-2.5">${insc ? insc.estado : 'Sin inscripción'}</td>`;
+          tr.innerHTML = `<td class="p-2.5">${v.id_estudiante}</td><td class="p-2.5">${est.cedula_escolar || '—'}</td><td class="p-2.5">${est.nombres || '—'}</td><td class="p-2.5">${est.apellidos || '—'}</td><td class="p-2.5">${gradoNombre}</td><td class="p-2.5">${seccionNombre}</td><td class="p-2.5">${v.parentesco || '—'}</td><td class="p-2.5">${insc ? insc.estado : 'Sin inscripción'}</td>`;
           tbodyEst.appendChild(tr);
         });
       }

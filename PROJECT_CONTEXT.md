@@ -22,7 +22,7 @@ Respetar exactamente los nombres y mayúsculas/minúsculas de las tablas y colum
 Mantener preparados los módulos y nombres de campos acordados para su integración en base de datos y backend:
 
 - **Secciones:** `id_seccion`, `grado`, `letra_seccion`, `periodo_escolar`, `id_docente`
-- **Inscripciones:** `id_inscripcion`, `fecha_inscripcion`, `estado`, `id_estudiante`, `id_seccion`
+- **Inscripciones:** `id_inscripcion`, `fecha_inscripcion`, `estado`, `id_estudiante`, `id_seccion` — valores válidos de `estado`: `aceptada`, `en espera`, `rechazada` (por defecto `en espera`)
 - **Checklist_documento:** `id_checklist`, `partida_nacimiento`, `cedula_representante`, `cedula_estudiante`, `fotos`, `planillas`, `id_inscripcion`
 - **Calificaciones:** `id_nota`, `lapso`, `asignatura`, `nota`, `id_estudiante`
 - **Horarios y aulas:** considerar `id_seccion`, `id_docente`, `grado`, `letra_seccion`, `bloque_horario` y `aula` sin generar choques entre docentes o salones.

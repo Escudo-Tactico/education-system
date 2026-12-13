@@ -366,3 +366,21 @@ body {
     background-color: var(--blanco) !important;
   }
 }
+
+/* Estados de inscripción en la tabla de Secretaría */
+.estado-aceptada {
+  color: var(--verde-accion);
+  font-weight: 600;
+}
+.estado-en-espera {
+  color: var(--azul-medio);
+  font-weight: 600;
+}
+.estado-rechazada {
+  color: var(--rojo-accion);
+  font-weight: 600;
+}
+.estado-pendiente {
+  color: var(--gris-texto);
+  font-weight: 600;
+}

@@ -13,6 +13,16 @@ function formatearValorCeldaSecretaria(campo, valor) {
     return valor === true || valor === 1 || valor === '1' ? 'Obligatorio' : 'Opcional';
   }
   if (campo === 'estado') {
+    const estadosInscripcion = {
+      'aceptada': 'Aceptada',
+      'en espera': 'En Espera',
+      'rechazada': 'Rechazada',
+      'pendiente': 'Pendiente',
+      'aprobada': 'Aceptada',
+      'en_revision': 'En Espera'
+    };
+    const clave = String(valor).toLowerCase();
+    if (clave in estadosInscripcion) return estadosInscripcion[clave];
     if (valor === 1 || valor === true || valor === '1' || valor === 'activo') return 'Activo';
     if (valor === 0 || valor === false || valor === '0' || valor === 'inactivo') return 'Inactivo';
     if (valor === 'entregado') return 'Entregado';
@@ -35,6 +45,7 @@ function normalizarFilaInscripcion(fila) {
 
   return {
     ...fila,
+    estado: fila.estado ?? 'en espera',
     representante_nombre: nombreCompleto || '—',
     representante_cedula: rep.cedula ?? fila.rep_cedula ?? fila.cedula_representante ?? '—',
     representante_telefono: rep.telefono ?? fila.rep_telefono ?? fila.telefono_representante ?? '—',
@@ -73,7 +84,14 @@ function pintarTablaSecretaria(idTbody, filas, campos) {
     campos.forEach((campo) => {
       const td = document.createElement('td');
       td.className = 'p-2.5';
-      td.textContent = formatearValorCeldaSecretaria(campo, fila[campo]);
+      if (campo === 'estado') {
+        const valor = fila[campo];
+        td.textContent = formatearValorCeldaSecretaria(campo, valor);
+        const clave = String(valor ?? '').toLowerCase().replace(/\s+/g, '-');
+        td.classList.add(`estado-${clave}`);
+      } else {
+        td.textContent = formatearValorCeldaSecretaria(campo, fila[campo]);
+      }
       tr.appendChild(td);
     });
     tbody.appendChild(tr);
@@ -166,6 +184,7 @@ async function cargarPanelSecretaria() {
       'id_grado',
       'id_seccion',
       'fecha_inscripcion',
+      'estado',
       'representante_nombre',
       'representante_cedula',
       'representante_telefono',
@@ -306,6 +325,7 @@ document.addEventListener('DOMContentLoaded', () => {
       id_grado: Number(document.getElementById('insc_id_grado').value),
       id_seccion: Number(document.getElementById('insc_id_seccion').value),
       fecha_inscripcion: fechaInput || fechaHoy,
+      estado: document.getElementById('insc_estado').value,
       parentesco,
       representante
     };

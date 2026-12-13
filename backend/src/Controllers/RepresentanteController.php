@@ -77,12 +77,32 @@ final class RepresentanteController extends BaseController
             }
         }
 
+        // Obtener grados y secciones para mostrar nombres amigables
+        $gradosRes = $this->supabase->select('Grados', 'id_grado,nombre_grado', [], ['order' => 'id_grado.asc']);
+        $seccionesRes = $this->supabase->select('Secciones', 'id_seccion,nombre_seccion,id_grado', [], ['order' => 'id_seccion.asc']);
+
+        $grados = [];
+        if ($gradosRes['error'] === null && is_array($gradosRes['data'])) {
+            foreach ($gradosRes['data'] as $g) {
+                $grados[$g['id_grado']] = $g['nombre_grado'];
+            }
+        }
+
+        $secciones = [];
+        if ($seccionesRes['error'] === null && is_array($seccionesRes['data'])) {
+            foreach ($seccionesRes['data'] as $s) {
+                $secciones[$s['id_seccion']] = $s['nombre_seccion'];
+            }
+        }
+
         return Http::json([
             'representante' => $representante,
             'estudiantes' => $vinculos,
             'inscripciones' => $inscripciones['data'] ?? [],
             'calificaciones' => $calificaciones['data'] ?? [],
             'reportes' => $reportes['data'] ?? [],
+            'grados' => $grados,
+            'secciones' => $secciones,
         ], 200);
     }
 }

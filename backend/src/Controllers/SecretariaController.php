@@ -169,13 +169,24 @@ final class SecretariaController extends BaseController
             return Http::json(['mensaje' => $seccionValidado['mensaje']], 400);
         }
 
+        $estadosValidos = ['aceptada', 'en espera', 'rechazada'];
+        $estadoRecibido = $body['estado'] ?? null;
+        if ($estadoRecibido !== null) {
+            $estado = strtolower(trim((string) $estadoRecibido));
+            if (!in_array($estado, $estadosValidos, true)) {
+                return Http::json(['mensaje' => 'El estado de inscripción debe ser aceptada, en espera o rechazada.'], 400);
+            }
+        } else {
+            $estado = 'en espera';
+        }
+
         $res = $this->supabase->insert('Inscripciones', [
             'id_estudiante' => $estudianteValidado['valor'],
             'id_periodo' => $periodoValidado['valor'],
             'id_grado' => $gradoValidado['valor'],
             'id_seccion' => $seccionValidado['valor'],
             'fecha_inscripcion' => $body['fecha_inscripcion'] ?? gmdate('Y-m-d'),
-            'estado' => $body['estado'] ?? 'pendiente',
+            'estado' => $estado,
         ], true);
 
         if ($res['error'] !== null) {
