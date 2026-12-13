@@ -278,7 +278,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const res = await fetchSeguro(endpoint, {
           method: 'POST',
-          body: JSON.stringify(datos)
+          body: JSON.stringify(datos) 
         });
         mostrarToast(res.mensaje, 'exito');
         e.target.reset();
