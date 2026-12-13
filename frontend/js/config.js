@@ -38,7 +38,7 @@ const APP_CONFIG = Object.freeze({
     'Estudiante-representante': Object.freeze(['id_representante_estudiante', 'id_estudiante', 'id_representante', 'parentesco', 'es_principal']),
     'Periodo academicos': Object.freeze(['id_periodo', 'nombre_periodo', 'fecha_inicio', 'fecha_fin', 'estado']),
     Grados: Object.freeze(['id_grado', 'nombre_grado', 'descripcion', 'estado']),
-    Secciones: Object.freeze(['id_seccion', 'id_grado', 'nombre_seccion', 'capacidad', 'estado']),
+    Secciones: Object.freeze(['id_seccion', 'id_grado', 'nombre_seccion', 'capacidad', 'id_aula', 'estado']),
     Asignaturas: Object.freeze(['id_asignatura', 'nombre_asignatura', 'descripcion', 'estado']),
     Aula: Object.freeze(['id_aula', 'nombre_aula', 'descripcion', 'estado']),
     Turnos: Object.freeze(['id_turno', 'nombre_turno', 'hora_inicio', 'hora_fin', 'estado']),

@@ -283,6 +283,23 @@ $resChecklist = $router->dispatch([
 ]);
 assertSame(201, $resChecklist['status'], 'POST /api/secretaria/documentos soporta checklist recaudos');
 
+$resCrearSeccionAula = $router->dispatch([
+    'method' => 'POST',
+    'path' => '/api/secretaria/secciones',
+    'headers' => ['Authorization' => "Bearer {$tokenSecre}"],
+    'body' => ['id_grado' => 1, 'nombre_seccion' => 'A', 'capacidad' => 30, 'id_aula' => 2],
+]);
+assertSame(201, $resCrearSeccionAula['status'], 'Secretaría puede crear sección con aula asignada');
+assertSame(2, $resCrearSeccionAula['body']['seccion']['id_aula'] ?? null, 'La sección conserva el aula asignada');
+
+$resCrearSeccionSinAula = $router->dispatch([
+    'method' => 'POST',
+    'path' => '/api/secretaria/secciones',
+    'headers' => ['Authorization' => "Bearer {$tokenSecre}"],
+    'body' => ['id_grado' => 1, 'nombre_seccion' => 'B', 'capacidad' => 30],
+]);
+assertSame(400, $resCrearSeccionSinAula['status'], 'No se crea sección sin aula asignada');
+
 // 10. Representante: resumen
 $tokenRep = Session::iniciar(['id_usuario' => 50, 'id_rol' => 5, 'Nombre_rol' => 'Representante']);
 $resRep = $router->dispatch([
