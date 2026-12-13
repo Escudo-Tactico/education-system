@@ -89,6 +89,16 @@ function pintarTablaSecretaria(idTbody, filas, campos) {
         td.textContent = formatearValorCeldaSecretaria(campo, valor);
         const clave = String(valor ?? '').toLowerCase().replace(/\s+/g, '-');
         td.classList.add(`estado-${clave}`);
+      } else if (campo === 'acciones') {
+        const estadoActual = String(fila.estado ?? 'en espera').toLowerCase();
+        td.innerHTML = `
+          <select class="estado-select p-1.5 border border-[#d0d7de] rounded text-xs text-[#0d47a1] bg-[#e3f2fd] focus:outline-none focus:ring-1 focus:ring-[#0d47a1]" data-id="${fila.id_inscripcion}" data-estado-actual="${estadoActual}">
+            <option value="en espera" ${estadoActual === 'en espera' ? 'selected' : ''}>En Espera</option>
+            <option value="aceptada" ${estadoActual === 'aceptada' ? 'selected' : ''}>Aceptada</option>
+            <option value="rechazada" ${estadoActual === 'rechazada' ? 'selected' : ''}>Rechazada</option>
+          </select>
+          <button type="button" class="btn-cambiar-estado ml-2 px-2 py-1.5 text-xs bg-[#0d47a1] text-white rounded hover:bg-[#1976d2] transition" data-id="${fila.id_inscripcion}">Actualizar</button>
+        `;
       } else {
         td.textContent = formatearValorCeldaSecretaria(campo, fila[campo]);
       }
@@ -190,7 +200,8 @@ async function cargarPanelSecretaria() {
       'representante_telefono',
       'representante_parentesco',
       'representante_ocupacion',
-      'representante_direccion'
+      'representante_direccion',
+      'acciones'
     ]);
 
     const docsLista = Array.isArray(docRes.documentos) && docRes.documentos.length
@@ -252,7 +263,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       // Limpiar errores previos
       const form = document.getElementById(idForm);
-      form.querySelectorAll('input').forEach((inp) => limpiarErrorCampo(inp.id));
+      form.querySelectorAll('input, select').forEach((inp) => limpiarErrorCampo(inp.id));
 
       try {
         const datos = obtenerDatos();
@@ -274,6 +285,11 @@ document.addEventListener('DOMContentLoaded', () => {
           if (errGrado) { mostrarErrorCampo('insc_id_grado', errGrado); return; }
           const errSec = validarNumeroPositivo(datos.id_seccion, 'ID Sección');
           if (errSec) { mostrarErrorCampo('insc_id_seccion', errSec); return; }
+          const estadosValidos = ['aceptada', 'en espera', 'rechazada'];
+          if (!estadosValidos.includes(String(datos.estado ?? '').toLowerCase())) {
+            mostrarErrorCampo('insc_estado', 'Seleccione un estado válido: Aceptada, En Espera o Rechazada.');
+            return;
+          }
         }
 
         const res = await fetchSeguro(endpoint, {
@@ -367,6 +383,29 @@ document.addEventListener('DOMContentLoaded', () => {
       payload.id_representante = Number(repValor);
     }
     return payload;
+  });
+
+  // Cambiar estado de inscripción desde la tabla (delegación de eventos)
+  document.getElementById('tabla-sec-inscripciones')?.addEventListener('click', async (e) => {
+    const btn = e.target.closest('.btn-cambiar-estado');
+    if (!btn) return;
+    const idInscripcion = btn.dataset.id;
+    const select = btn.parentElement?.querySelector('.estado-select');
+    const nuevoEstado = select?.value;
+    if (!idInscripcion || !nuevoEstado) return;
+
+    try {
+      const res = await fetchSeguro(`${construirUrlApi(API_CONFIG.endpoints.inscripciones)}/${idInscripcion}`, {
+        method: 'PUT',
+        body: JSON.stringify({ estado: nuevoEstado })
+      });
+      if (res.mensaje) {
+        mostrarToast(res.mensaje, 'exito');
+        cargarPanelSecretaria();
+      }
+    } catch (error) {
+      mostrarToast(traducirErrorConexion(error), 'error');
+    }
   });
 
   cargarPanelSecretaria();

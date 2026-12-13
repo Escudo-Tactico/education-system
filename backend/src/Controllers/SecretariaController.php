@@ -196,6 +196,32 @@ final class SecretariaController extends BaseController
         return Http::json(['mensaje' => 'Inscripción registrada correctamente.', 'inscripcion' => $res['data']], 201);
     }
 
+    public function actualizarEstadoInscripcion(array $req): array
+    {
+        if ($err = $this->asegurarDb()) {
+            return $err;
+        }
+
+        $idInscripcion = $req['params']['id'] ?? $req['body']['id_inscripcion'] ?? null;
+        if (!$idInscripcion) {
+            return Http::json(['mensaje' => 'ID de inscripción requerido.'], 400);
+        }
+
+        $body = $req['body'] ?? [];
+        $estado = strtolower(trim((string) ($body['estado'] ?? '')));
+        $estadosValidos = ['aceptada', 'en espera', 'rechazada'];
+        if (!in_array($estado, $estadosValidos, true)) {
+            return Http::json(['mensaje' => 'Estado inválido. Use aceptada, en espera o rechazada.'], 400);
+        }
+
+        $res = $this->supabase->update('Inscripciones', ['estado' => $estado], ['id_inscripcion' => "eq.{$idInscripcion}"], true);
+        if ($res['error'] !== null) {
+            return $this->logAndRespondError('SecretariaController::actualizarEstadoInscripcion', $res['error'], 'No se pudo actualizar el estado de la inscripción.', 500);
+        }
+
+        return Http::json(['mensaje' => 'Estado de inscripción actualizado correctamente.'], 200);
+    }
+
     public function listarDocumentos(array $req): array
     {
         if ($err = $this->asegurarDb()) {

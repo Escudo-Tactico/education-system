@@ -89,6 +89,7 @@ function registrarRutasApi(Router $router, ?SupabaseClient $supabase): void
     $router->post('/api/secretaria/secciones', [$secretaria, 'crearSeccion'], array_merge($mwSecretaria, $auditar('CREAR_SECCION', fn (array $r) => 'Creación de sección: ' . ($r['body']['nombre_seccion'] ?? ''))));
     $router->get('/api/secretaria/inscripciones', [$secretaria, 'listarInscripciones'], $mwSecretaria);
     $router->post('/api/secretaria/inscripciones', [$secretaria, 'registrarInscripcion'], array_merge($mwSecretaria, $auditar('REGISTRAR_INSCRIPCION', fn (array $r) => 'Inscripción estudiante #' . ($r['body']['id_estudiante'] ?? ''))));
+    $router->put('/api/secretaria/inscripciones/:id', [$secretaria, 'actualizarEstadoInscripcion'], array_merge($mwSecretaria, $auditar('ACTUALIZAR_ESTADO_INSCRIPCION', fn (array $r) => 'Cambio de estado inscripción #' . ($r['params']['id'] ?? ''))));
     $router->get('/api/secretaria/documentos', [$secretaria, 'listarDocumentos'], $mwSecretaria);
     $router->post('/api/secretaria/documentos', [$secretaria, 'guardarDocumento'], array_merge($mwSecretaria, $auditar('GUARDAR_DOCUMENTO', 'Registro documental en Secretaría')));
     $router->get('/api/secretaria/horarios', [$secretaria, 'listarHorarios'], $mwSecretaria);
