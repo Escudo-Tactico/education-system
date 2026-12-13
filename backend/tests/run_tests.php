@@ -83,7 +83,14 @@ $mockTransport = function (string $method, string $url, ?string $jsonBody, array
         if (str_contains($url, 'Id_Rol=eq.1')) {
             return ['data' => [['Id_Rol' => 1, 'Nombre_rol' => 'Superadmin']], 'error' => null, 'status' => 200];
         }
+        if (str_contains($url, 'Id_Rol=eq.5')) {
+            return ['data' => [['Id_Rol' => 5, 'Nombre_rol' => 'Representante']], 'error' => null, 'status' => 200];
+        }
         return ['data' => [['Id_Rol' => 3, 'Nombre_rol' => 'Secretaría']], 'error' => null, 'status' => 200];
+    }
+
+    if (str_contains($url, '/rest/v1/Turnos') && $method === 'GET') {
+        return ['data' => [['id_turno' => 1, 'nombre_turno' => 'Mañana', 'hora_inicio' => '07:30:00', 'hora_fin' => '12:35:00', 'estado' => 'activo']], 'error' => null, 'status' => 200];
     }
 
     if (str_contains($url, '/rest/v1/Docentes') && $method === 'GET') {
@@ -194,6 +201,54 @@ $resCrearUsuarioValido = $router->dispatch([
 ]);
 assertSame(201, $resCrearUsuarioValido['status'], 'Superadmin puede crear usuario Secretaría');
 assertTrue(!isset($resCrearUsuarioValido['body']['usuario']['contraseña']), 'Respuesta de creación oculta hash de contraseña');
+
+$resCrearRepresentanteBloqueado = $router->dispatch([
+    'method' => 'POST',
+    'path' => '/api/superadmin/usuarios',
+    'headers' => ['Authorization' => "Bearer {$tokenSuperadmin}"],
+    'body' => ['id_rol' => 5, 'nombre_usuario' => 'nuevo_rep', 'correo' => 'rep@escuela.edu', 'contraseña' => 'Clave1234'],
+]);
+assertSame(403, $resCrearRepresentanteBloqueado['status'], 'Superadmin no puede registrar usuarios Representante');
+
+$resListarHorariosSA = $router->dispatch([
+    'method' => 'GET',
+    'path' => '/api/superadmin/horarios',
+    'headers' => ['Authorization' => "Bearer {$tokenSuperadmin}"],
+    'body' => [],
+]);
+assertSame(200, $resListarHorariosSA['status'], 'Superadmin puede consultar horarios');
+
+$resActualizarHorarioSA = $router->dispatch([
+    'method' => 'PUT',
+    'path' => '/api/superadmin/horarios/1',
+    'headers' => ['Authorization' => "Bearer {$tokenSuperadmin}"],
+    'body' => ['nombre_turno' => 'Mañana', 'hora_inicio' => '08:00', 'hora_fin' => '13:00'],
+]);
+assertSame(200, $resActualizarHorarioSA['status'], 'Superadmin puede modificar horarios');
+
+$resEstadoPersonalSA = $router->dispatch([
+    'method' => 'PUT',
+    'path' => '/api/superadmin/usuarios/10',
+    'headers' => ['Authorization' => "Bearer {$tokenSuperadmin}"],
+    'body' => ['estado' => 'inactivo'],
+]);
+assertSame(200, $resEstadoPersonalSA['status'], 'Superadmin puede desactivar un usuario del personal');
+
+$resEstadoInvalidoSA = $router->dispatch([
+    'method' => 'PUT',
+    'path' => '/api/superadmin/usuarios/10',
+    'headers' => ['Authorization' => "Bearer {$tokenSuperadmin}"],
+    'body' => ['estado' => 'suspendido'],
+]);
+assertSame(400, $resEstadoInvalidoSA['status'], 'El estado del personal solo admite activo o inactivo');
+
+$resHoraInvalidaSA = $router->dispatch([
+    'method' => 'PUT',
+    'path' => '/api/superadmin/horarios/1',
+    'headers' => ['Authorization' => "Bearer {$tokenSuperadmin}"],
+    'body' => ['nombre_turno' => 'Mañana', 'hora_inicio' => '25:30', 'hora_fin' => '13:00'],
+]);
+assertSame(400, $resHoraInvalidaSA['status'], 'El horario rechaza horas fuera de rango');
 
 // 8. Director: bitácora y aprobación de solicitud de nota
 $tokenDirector = Session::iniciar(['id_usuario' => 2, 'id_rol' => 2, 'Nombre_rol' => 'Dirección']);

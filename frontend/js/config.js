@@ -64,6 +64,7 @@ const API_CONFIG = Object.freeze({
     portalDocentes: '/portal/docentes',
     superadminUsuarios: '/superadmin/usuarios',
     superadminRoles: '/superadmin/roles',
+    superadminHorarios: '/superadmin/horarios',
     superadminPeriodos: '/superadmin/periodos',
     superadminGaleria: '/superadmin/galeria',
     superadminInformacion: '/superadmin/informacion',
