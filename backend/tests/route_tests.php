@@ -100,7 +100,7 @@ $forbidden = $router->dispatch([
     'headers' => ['Authorization' => 'Bearer token-secretaria'],
     'body' => [],
 ]);
-verifyRoutes(($forbidden['status'] ?? 0) === 403, 'Secretaría no puede acceder a rutas exclusivas de Superadmin.');
+verifyRoutes(($forbidden['status'] ?? 0) === 403, 'Secretaría no puede acceder a rutas exclusivas de Superadmin. Respuesta: ' . json_encode($forbidden));
 
 $allowed = $router->dispatch([
     'method' => 'GET',
@@ -108,7 +108,7 @@ $allowed = $router->dispatch([
     'headers' => ['Authorization' => 'Bearer token-superadmin'],
     'body' => [],
 ]);
-verifyRoutes(($allowed['status'] ?? 0) === 200, 'Superadmin puede acceder a su módulo con token y rol válidos.');
+verifyRoutes(($allowed['status'] ?? 0) === 200, 'Superadmin puede acceder a su módulo con token y rol válidos. Respuesta: ' . json_encode($allowed));
 
 $logout = $router->dispatch([
     'method' => 'POST',
