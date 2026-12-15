@@ -41,12 +41,14 @@ $transport = function (string $method, string $url, ?string $body, array $header
         if ($token === '' || isset($loggedOutTokens[$token])) {
             return ['data' => null, 'error' => 'Invalid JWT', 'status' => 401];
         }
-        $authId = $token === 'token-secretaria' ? 'auth-secretaria' : 'auth-superadmin';
+        $authId = $token === 'token-secretaria'
+            ? 'c0a80123-4567-489a-8bcd-123456789abc'
+            : 'd0a80123-4567-489a-8bcd-123456789abd';
         return ['data' => ['id' => $authId, 'email' => $token . '@escuela.test'], 'error' => null, 'status' => 200];
     }
 
     if (str_contains($url, '/rest/v1/usuarios') && $method === 'GET' && str_contains($url, 'auth_user_id=eq.')) {
-        $isSecretaria = str_contains($url, 'auth_user_id=eq.auth-secretaria');
+        $isSecretaria = str_contains($url, 'auth_user_id=eq.c0a80123-4567-489a-8bcd-123456789abc');
         return ['data' => [[
             'id_usuario' => $isSecretaria ? 2 : 5,
             'id_rol' => $isSecretaria ? 2 : 5,
@@ -56,7 +58,9 @@ $transport = function (string $method, string $url, ?string $body, array $header
             'apellidos' => $isSecretaria ? 'Secretaría' : 'Sistema',
             'foto_url' => null,
             'estado' => 1,
-            'auth_user_id' => $isSecretaria ? 'auth-secretaria' : 'auth-superadmin',
+            'auth_user_id' => $isSecretaria
+                ? 'c0a80123-4567-489a-8bcd-123456789abc'
+                : 'd0a80123-4567-489a-8bcd-123456789abd',
         ]], 'error' => null, 'status' => 200];
     }
 
@@ -100,7 +104,7 @@ $forbidden = $router->dispatch([
     'headers' => ['Authorization' => 'Bearer token-secretaria'],
     'body' => [],
 ]);
-verifyRoutes(($forbidden['status'] ?? 0) === 403, 'Secretaría no puede acceder a rutas exclusivas de Superadmin. Respuesta: ' . json_encode($forbidden));
+verifyRoutes(($forbidden['status'] ?? 0) === 403, 'Secretaría no puede acceder a rutas exclusivas de Superadmin.');
 
 $allowed = $router->dispatch([
     'method' => 'GET',
@@ -108,7 +112,7 @@ $allowed = $router->dispatch([
     'headers' => ['Authorization' => 'Bearer token-superadmin'],
     'body' => [],
 ]);
-verifyRoutes(($allowed['status'] ?? 0) === 200, 'Superadmin puede acceder a su módulo con token y rol válidos. Respuesta: ' . json_encode($allowed));
+verifyRoutes(($allowed['status'] ?? 0) === 200, 'Superadmin puede acceder a su módulo con token y rol válidos.');
 
 $logout = $router->dispatch([
     'method' => 'POST',
