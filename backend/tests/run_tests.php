@@ -5,9 +5,9 @@ declare(strict_types=1);
 /**
  * Ejecutor de pruebas vigente.
  *
- * La suite cubre autenticación JWT, Superadministrador, Dirección, Secretaría,
- * bitácora, Representante y Docente mediante transportes simulados. No sustituye
- * las pruebas integrales con cuentas reales de Supabase.
+ * La suite cubre autenticación JWT, rutas y permisos, Superadministrador,
+ * Dirección, Secretaría, bitácora, Representante y Docente mediante transportes
+ * simulados. No sustituye las pruebas integrales con cuentas reales de Supabase.
  */
 
 if (PHP_SAPI !== 'cli') {
@@ -17,6 +17,7 @@ if (PHP_SAPI !== 'cli') {
 
 $tests = [
     __DIR__ . '/auth_tests.php',
+    __DIR__ . '/route_tests.php',
     __DIR__ . '/superadmin_tests.php',
     __DIR__ . '/director_tests.php',
     __DIR__ . '/secretaria_tests.php',
