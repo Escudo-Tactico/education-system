@@ -188,7 +188,11 @@ document.addEventListener('DOMContentLoaded', () => {
         body: JSON.stringify({
           id_estudiante: Number(document.getElementById('doc_id_estudiante').value),
           id_asignatura: Number(document.getElementById('doc_id_asignatura').value),
-          calificacion: Number(document.getElementById('doc_calificacion').value),
+          id_asignacion: Number(document.getElementById('doc_id_asignacion').value),
+          id_lapso: Number(document.getElementById('doc_id_lapso').value),
+          id_periodo: Number(document.getElementById('doc_id_periodo').value),
+          id_seccion: Number(document.getElementById('doc_id_seccion').value),
+          calificacion: document.getElementById('doc_calificacion').value,
           actividad: document.getElementById('doc_actividad').value.trim(),
           observacion: document.getElementById('doc_observacion').value.trim()
         })
@@ -208,8 +212,7 @@ document.addEventListener('DOMContentLoaded', () => {
         method: 'POST',
         body: JSON.stringify({
           id_calificacion: Number(document.getElementById('sol_id_calificacion').value),
-          nota_anterior: document.getElementById('sol_nota_anterior').value || null,
-          nota_nueva: Number(document.getElementById('sol_nota_nueva').value),
+          nota_nueva: document.getElementById('sol_nota_nueva').value,
           motivo: document.getElementById('sol_motivo').value.trim()
         })
       });

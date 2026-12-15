@@ -95,11 +95,31 @@
           </div>
           <div>
             <label for="doc_id_asignatura" class="block text-sm font-semibold text-[#0d47a1] mb-1">id_asignatura</label>
-            <input type="number" id="doc_id_asignatura" class="w-full px-3 py-2 border border-[#d0d7de] rounded-lg" required />
+            <input type="number" id="doc_id_asignatura" min="1" class="w-full px-3 py-2 border border-[#d0d7de] rounded-lg" required />
           </div>
           <div>
-            <label for="doc_calificacion" class="block text-sm font-semibold text-[#0d47a1] mb-1">calificacion</label>
-            <input type="number" id="doc_calificacion" step="0.01" min="0" max="20" class="w-full px-3 py-2 border border-[#d0d7de] rounded-lg" required />
+            <label for="doc_id_asignacion" class="block text-sm font-semibold text-[#0d47a1] mb-1">id_asignacion</label>
+            <input type="number" id="doc_id_asignacion" min="1" class="w-full px-3 py-2 border border-[#d0d7de] rounded-lg" required />
+          </div>
+          <div>
+            <label for="doc_id_lapso" class="block text-sm font-semibold text-[#0d47a1] mb-1">id_lapso (1, 2 o 3 según el período)</label>
+            <input type="number" id="doc_id_lapso" min="1" class="w-full px-3 py-2 border border-[#d0d7de] rounded-lg" required />
+          </div>
+          <div>
+            <label for="doc_id_periodo" class="block text-sm font-semibold text-[#0d47a1] mb-1">id_periodo</label>
+            <input type="number" id="doc_id_periodo" min="1" class="w-full px-3 py-2 border border-[#d0d7de] rounded-lg" required />
+          </div>
+          <div>
+            <label for="doc_id_seccion" class="block text-sm font-semibold text-[#0d47a1] mb-1">id_seccion</label>
+            <input type="number" id="doc_id_seccion" min="1" class="w-full px-3 py-2 border border-[#d0d7de] rounded-lg" required />
+          </div>
+          <div>
+            <label for="doc_calificacion" class="block text-sm font-semibold text-[#0d47a1] mb-1">Calificación (A–F)</label>
+            <select id="doc_calificacion" class="select-flecha w-full px-3 py-2 border border-[#d0d7de] rounded-lg" required>
+              <option value="">Selecciona una calificación</option>
+              <option value="A">A</option><option value="B">B</option><option value="C">C</option>
+              <option value="D">D</option><option value="E">E</option><option value="F">F</option>
+            </select>
           </div>
           <div>
             <label for="doc_actividad" class="block text-sm font-semibold text-[#0d47a1] mb-1">actividad</label>
@@ -145,12 +165,12 @@
             <input type="number" id="sol_id_calificacion" class="w-full px-3 py-2 border border-[#d0d7de] rounded-lg" required />
           </div>
           <div>
-            <label for="sol_nota_anterior" class="block text-sm font-semibold text-[#0d47a1] mb-1">nota_anterior</label>
-            <input type="number" id="sol_nota_anterior" step="0.01" class="w-full px-3 py-2 border border-[#d0d7de] rounded-lg" />
-          </div>
-          <div>
-            <label for="sol_nota_nueva" class="block text-sm font-semibold text-[#0d47a1] mb-1">nota_nueva</label>
-            <input type="number" id="sol_nota_nueva" step="0.01" min="0" max="20" class="w-full px-3 py-2 border border-[#d0d7de] rounded-lg" required />
+            <label for="sol_nota_nueva" class="block text-sm font-semibold text-[#0d47a1] mb-1">Nueva calificación (A–F)</label>
+            <select id="sol_nota_nueva" class="select-flecha w-full px-3 py-2 border border-[#d0d7de] rounded-lg" required>
+              <option value="">Selecciona una calificación</option>
+              <option value="A">A</option><option value="B">B</option><option value="C">C</option>
+              <option value="D">D</option><option value="E">E</option><option value="F">F</option>
+            </select>
           </div>
           <div>
             <label for="sol_motivo" class="block text-sm font-semibold text-[#0d47a1] mb-1">motivo</label>

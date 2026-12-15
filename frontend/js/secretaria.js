@@ -146,7 +146,8 @@ async function cargarPanelSecretaria() {
       'cedula_escolar',
       'nombres',
       'apellidos',
-      'estado'
+      'estado',
+      'foto_url'
     ]);
 
     pintarTablaSecretaria('tabla-sec-secciones', secRes.secciones || [], [
@@ -220,7 +221,8 @@ document.addEventListener('DOMContentLoaded', () => {
     apellidos: document.getElementById('est_apellidos').value.trim(),
     fecha_nacimiento: document.getElementById('est_fecha_nacimiento').value,
     sexo: document.getElementById('est_sexo').value,
-    direccion: document.getElementById('est_direccion').value.trim()
+    direccion: document.getElementById('est_direccion').value.trim(),
+    foto_url: document.getElementById('est_foto_url').value.trim()
   }));
 
   vincularFormulario('form-seccion', API_CONFIG.endpoints.secciones, () => ({
