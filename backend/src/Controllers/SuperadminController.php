@@ -195,6 +195,9 @@ final class SuperadminController extends BaseController
         if ($err = $this->asegurarDb()) {
             return $err;
         }
+        if ($err = $this->asegurarClaveAdministrativa()) {
+            return $err;
+        }
 
         $res = $this->supabase->selectPrivileged(
             'periodos_academicos',
@@ -213,6 +216,9 @@ final class SuperadminController extends BaseController
     public function crearPeriodo(array $req): array
     {
         if ($err = $this->asegurarDb()) {
+            return $err;
+        }
+        if ($err = $this->asegurarClaveAdministrativa()) {
             return $err;
         }
 
@@ -250,6 +256,9 @@ final class SuperadminController extends BaseController
         if ($err = $this->asegurarDb()) {
             return $err;
         }
+        if ($err = $this->asegurarClaveAdministrativa()) {
+            return $err;
+        }
 
         $body = $req['body'] ?? [];
         $idFoto = $body['id_foto'] ?? null;
@@ -285,6 +294,9 @@ final class SuperadminController extends BaseController
         if ($err = $this->asegurarDb()) {
             return $err;
         }
+        if ($err = $this->asegurarClaveAdministrativa()) {
+            return $err;
+        }
 
         $body = $req['body'] ?? [];
         $idInfo = $body['id_informacion'] ?? null;
@@ -318,6 +330,9 @@ final class SuperadminController extends BaseController
     public function consultarBitacora(array $req): array
     {
         if ($err = $this->asegurarDb()) {
+            return $err;
+        }
+        if ($err = $this->asegurarClaveAdministrativa()) {
             return $err;
         }
 
