@@ -90,6 +90,11 @@ $denied = $controller->crearUsuario(['body' => [
 ]]);
 verify(($denied['status'] ?? 0) === 403, 'Bloquea la creación de Superadministradores desde el alta ordinaria.');
 
+$clientSinClaveAdmin = new SupabaseClient('https://project.supabase.co', 'sb_publishable_test_key', $transport);
+$controllerSinClaveAdmin = new SuperadminController($clientSinClaveAdmin);
+$sinClave = $controllerSinClaveAdmin->listarPeriodos([]);
+verify(($sinClave['status'] ?? 0) === 503, 'Bloquea las consultas privilegiadas si falta la clave administrativa.');
+
 Http::disableTestMode();
 if ($failures > 0) {
     fwrite(STDERR, "\nResultado: {$failures} fallos de {$checks} comprobaciones.\n");
