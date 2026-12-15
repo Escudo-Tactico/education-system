@@ -28,6 +28,15 @@ Las consultas ordinarias usan la publishable key y el JWT de usuario. Las operac
 
 **Importante sobre revocación:** Supabase documenta que los access tokens JWT ya emitidos pueden seguir siendo válidos hasta su expiración aunque se revoquen las sesiones/refresh tokens. El middleware consulta Supabase Auth y el perfil activo en cada petición protegida; la desactivación del perfil también impide que las funciones RLS resuelvan un usuario institucional activo.
 
+## Portal público y RLS
+
+Las políticas RLS actuales de `galeria`, `informacion_institucional` y `docentes` permiten SELECT a usuarios autenticados, no al rol `anon`. Para mantener públicos los endpoints del portal, `PortalController` realiza las lecturas desde el backend mediante la clave administrativa y proyecta solo campos públicos:
+- Galería: título, descripción, ruta de imagen, fecha y estado.
+- Información institucional: misión, visión, objetivos, descripción y fecha.
+- Docentes: nombres, apellidos y estado.
+
+La clave administrativa nunca se entrega al navegador. Si falta en el servidor, estos endpoints responden con error de configuración en lugar de intentar una consulta anónima bloqueada por RLS.
+
 ## Middleware y autorización
 
 - `AuthMiddleware::verificarToken()` valida el token con Supabase Auth, comprueba el UUID de identidad, busca el perfil institucional activo y resuelve el rol desde PostgreSQL.
@@ -43,7 +52,7 @@ El alta solicita nombres, apellidos, nombre de usuario, correo, contraseña inic
 
 El primer Superadministrador se configura únicamente mediante `backend/scripts/bootstrap_superadmin.php`, ejecutado desde CLI y habilitado temporalmente con `SUPABASE_BOOTSTRAP_SUPERADMIN_ENABLED=true`. Después del alta se debe volver a `false` y retirar las variables `BOOTSTRAP_SUPERADMIN_*` del entorno.
 
-## Estado verificado de Supabase (12-12-2026)
+## Estado verificado de Supabase (15-12-2026)
 
 Proyecto `Education System` (`lxidgdufxryanddsdvoj`), PostgreSQL 17:
 
@@ -62,7 +71,9 @@ Ejecutar desde la raíz del repositorio:
 
 - `php backend/tests/auth_tests.php`
 - `php backend/tests/superadmin_tests.php`
-- `php backend/tests/run_tests.php` (incluye autenticación, Superadmin, Dirección, Secretaría, bitácora, Representante y Docente)
+- `php backend/tests/route_tests.php`
+- `php backend/tests/portal_tests.php`
+- `php backend/tests/run_tests.php` (incluye autenticación, rutas/permisos, Portal, Superadmin, Dirección, Secretaría, bitácora, Representante y Docente)
 
 Las pruebas usan un transporte simulado. Verifican el flujo del código, pero no sustituyen una prueba de integración contra cuentas reales de Supabase. La prueba integral de autenticación queda pendiente hasta crear una cuenta de prueba institucional y su perfil asociado.
 
