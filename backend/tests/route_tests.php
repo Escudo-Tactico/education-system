@@ -11,7 +11,7 @@ use App\Core\Router;
 
 $checks = 0;
 $failures = 0;
-$loggedOutTokens = [];
+$logoutScope = '';
 
 function verifyRoutes(bool $condition, string $message): void
 {
@@ -23,7 +23,7 @@ function verifyRoutes(bool $condition, string $message): void
     }
 }
 
-$transport = function (string $method, string $url, ?string $body, array $headers) use (&$loggedOutTokens): array {
+$transport = function (string $method, string $url, ?string $body, array $headers) use (&$logoutScope): array {
     $token = '';
     foreach ($headers as $header) {
         if (str_starts_with($header, 'Authorization: Bearer ')) {
@@ -33,12 +33,12 @@ $transport = function (string $method, string $url, ?string $body, array $header
     }
 
     if (str_contains($url, '/auth/v1/logout?scope=local')) {
-        $loggedOutTokens[$token] = true;
+        $logoutScope = 'local';
         return ['data' => [], 'error' => null, 'status' => 204];
     }
 
     if ($url === 'https://project.supabase.co/auth/v1/user' && $method === 'GET') {
-        if ($token === '' || isset($loggedOutTokens[$token])) {
+        if ($token === '') {
             return ['data' => null, 'error' => 'Invalid JWT', 'status' => 401];
         }
         $authId = $token === 'token-secretaria'
@@ -122,13 +122,7 @@ $logout = $router->dispatch([
 ]);
 verifyRoutes(($logout['status'] ?? 0) === 200, 'El endpoint de logout cierra la sesión en Supabase Auth.');
 
-$afterLogout = $router->dispatch([
-    'method' => 'GET',
-    'path' => '/api/superadmin/usuarios',
-    'headers' => ['Authorization' => 'Bearer token-superadmin'],
-    'body' => [],
-]);
-verifyRoutes(($afterLogout['status'] ?? 0) === 401, 'El token rechazado por Supabase ya no permite acceder a rutas protegidas.');
+verifyRoutes($logoutScope === 'local', 'El logout solicita revocar la sesión local; los JWT emitidos siguen vigentes hasta expirar según Supabase.');
 
 $notFound = $router->dispatch(['method' => 'GET', 'path' => '/api/no-existe', 'headers' => [], 'body' => []]);
 verifyRoutes(($notFound['status'] ?? 0) === 404, 'Las rutas inexistentes devuelven 404.');
