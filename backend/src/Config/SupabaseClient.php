@@ -105,13 +105,13 @@ final class SupabaseClient
     }
 
     /** Inserta exclusivamente el perfil institucional durante el alta administrativa. */
-    public function insertPrivileged(string $table, array $row): array
+    public function insertPrivileged(string $table, array $row, bool $single = false): array
     {
         if (!$this->hasAdminKey()) {
             return ['data' => null, 'error' => 'Falta configurar SUPABASE_SECRET_KEY en el servidor.', 'status' => 503];
         }
         $legacyBearer = str_starts_with($this->adminKey, 'sb_secret_') ? null : $this->adminKey;
-        return $this->request(
+        $response = $this->request(
             'POST',
             $this->tableUrl($table),
             [$row],
@@ -120,6 +120,12 @@ final class SupabaseClient
             $this->adminKey,
             $legacyBearer === null
         );
+
+        if ($response['error'] === null && $single && is_array($response['data'])) {
+            $response['data'] = $response['data'][0] ?? null;
+        }
+
+        return $response;
     } 
 
     /** Consulta privilegiada: reservar para controladores protegidos por autorización administrativa. */
