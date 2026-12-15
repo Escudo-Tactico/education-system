@@ -14,7 +14,7 @@ function esRolSuperadmin(rol) {
   if (!rol) return false;
   const id = Number(rol.Id_Rol ?? rol.id_rol);
   const nombre = String(rol.Nombre_rol ?? rol.nombre_rol ?? '')
-    .trim().toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '');
+    .trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   return id === ID_ROL_SUPERADMIN || nombre === 'superadmin' || nombre === 'superadministrador';
 }
 
