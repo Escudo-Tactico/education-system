@@ -6,7 +6,7 @@ async function cargarResumenRepresentante() {
   try {
     const res = await fetchSeguro(API_CONFIG.endpoints.representanteResumen);
     if (res.representante && perfilEl) {
-      perfilEl.textContent = `${res.representante.Nombres} ${res.representante.Apellidos} — C.I. ${res.representante.cedula}`;
+      perfilEl.textContent = `${res.representante.nombres} ${res.representante.apellidos} — C.I. ${res.representante.cedula}`;
     }
 
     const inscripciones = res.inscripciones || [];
@@ -18,7 +18,7 @@ async function cargarResumenRepresentante() {
         tbodyEst.innerHTML = '<tr><td colspan="6" class="p-4 text-center text-[#4a5568]">No hay estudiantes vinculados.</td></tr>';
       } else {
         lista.forEach((v) => {
-          const est = v.Estudiantes || {};
+          const est = v.estudiantes || {};
           const insc = inscripciones.find((i) => i.id_estudiante === v.id_estudiante);
           const tr = document.createElement('tr');
           tr.innerHTML = `<td class="p-2.5">${v.id_estudiante}</td><td class="p-2.5">${est.cedula_escolar || '—'}</td><td class="p-2.5">${est.nombres || '—'}</td><td class="p-2.5">${est.apellidos || '—'}</td><td class="p-2.5">${v.parentesco || '—'}</td><td class="p-2.5">${insc ? insc.estado : 'Sin inscripción'}</td>`;

@@ -17,10 +17,14 @@ final class PortalController extends BaseController
             return Http::json(['fotos' => []], 200);
         }
 
-        $res = $this->supabase->select(
-            'Galeria',
+        if ($err = $this->asegurarClaveAdministrativa()) {
+            return $err;
+        }
+
+        $res = $this->supabase->selectPrivileged(
+            'galeria',
             'id_foto,titulo,descripcion,ruta_imagen,fecha_publicacion,estado',
-            ['estado' => 'eq.activo'],
+            ['estado' => 'eq.true'],
             ['order' => 'id_foto.asc', 'limit' => 5]
         );
 
@@ -37,8 +41,12 @@ final class PortalController extends BaseController
             return Http::json(['informacion' => null], 200);
         }
 
-        $res = $this->supabase->select(
-            'Inftomacion institucional',
+        if ($err = $this->asegurarClaveAdministrativa()) {
+            return $err;
+        }
+
+        $res = $this->supabase->selectPrivileged(
+            'informacion_institucional',
             'id_informacion,mision,vision,objetivos,descripcion,fecha_actualizacion',
             [],
             ['order' => 'id_informacion.desc', 'limit' => 1, 'maybeSingle' => true]
@@ -60,10 +68,14 @@ final class PortalController extends BaseController
             return Http::json(['docentes' => []], 200);
         }
 
-        $res = $this->supabase->select(
-            'Docentes',
+        if ($err = $this->asegurarClaveAdministrativa()) {
+            return $err;
+        }
+
+        $res = $this->supabase->selectPrivileged(
+            'docentes',
             'id_docente,nombres,apellidos,estado',
-            ['estado' => 'eq.activo'],
+            ['estado' => 'eq.true'],
             ['order' => 'apellidos.asc']
         );
 

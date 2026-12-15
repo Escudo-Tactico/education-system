@@ -32,7 +32,7 @@ if (!isset($headers['Authorization']) && isset($_SERVER['HTTP_AUTHORIZATION'])) 
 
 $supabase = SupabaseClient::fromEnv();
 if ($supabase === null) {
-    error_log('Advertencia: faltan SUPABASE_URL o SUPABASE_SERVICE_ROLE_KEY en el entorno.');
+    error_log('Advertencia: faltan SUPABASE_URL o una clave pública Supabase (SUPABASE_PUBLISHABLE_KEY, SUPABASE_ANON_KEY o SUPABASE_KEY).');
 }
 
 $router = new Router();

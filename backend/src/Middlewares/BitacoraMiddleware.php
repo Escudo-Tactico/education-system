@@ -24,10 +24,10 @@ final class BitacoraMiddleware
         }
 
         try {
-            // La columna en Supabase se llama in_usuario según el esquema acordado
-            $res = $supabase->insert('Bitacora', [
-                'in_usuario' => $idUsuario,
-                'accion_grado' => $accionGrado,
+            // La tabla utiliza las columnas id_usuario y accion
+            $res = $supabase->insertPrivileged('bitacora', [
+                'id_usuario' => $idUsuario,
+                'accion' => $accionGrado,
                 'descripcion' => $descripcion,
                 'motivo' => $motivo,
                 'fecha_hora' => gmdate('c'),

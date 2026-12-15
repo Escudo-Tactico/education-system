@@ -30,12 +30,12 @@
     <section class="bg-white border border-[#d0d7de] rounded-2xl shadow-sm p-6">
       <h2 class="text-xl font-bold text-[#0d47a1] mb-1">Iniciar Sesión</h2>
       <p class="text-sm text-[#4a5568] mb-5">
-        Ingresa con tu correo o usuario registrado para acceder a tu módulo asignado.
+        Ingresa con el correo electrónico registrado para acceder a tu módulo asignado.
       </p>
 
       <form id="form-login" class="space-y-4" novalidate>
         <div>
-          <label for="correo" class="block text-sm font-semibold text-[#0d47a1] mb-1">Correo electrónico o usuario</label>
+          <label for="correo" class="block text-sm font-semibold text-[#0d47a1] mb-1">Correo electrónico</label>
           <input type="text" id="correo" name="correo" placeholder="usuario@institucion.edu" autocomplete="username"
             class="w-full px-3 py-2 border border-[#d0d7de] rounded-lg focus:outline-none focus:border-[#1976d2]" required />
         </div>
@@ -50,9 +50,7 @@
           <button type="button" id="btn-abrir-recuperacion" class="text-[#1976d2] font-semibold hover:underline cursor-pointer">
             ¿Olvidaste tu contraseña?
           </button>
-          <a href="registro.html" class="text-[#1976d2] font-semibold hover:underline">
-            ¿No tienes cuenta? Regístrate
-          </a>
+          <span class="text-xs text-[#4a5568]">Las cuentas son creadas por personal autorizado.</span>
         </div>
 
         <p id="mensaje-login" class="mensaje-estado" role="alert" aria-live="polite"></p>

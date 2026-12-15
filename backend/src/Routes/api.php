@@ -28,7 +28,7 @@ function registrarRutasApi(Router $router, ?SupabaseClient $supabase): void
     $docente = new DocenteController($supabase);
     $representante = new RepresentanteController($supabase);
 
-    $tokenMw = AuthMiddleware::verificarToken();
+    $tokenMw = AuthMiddleware::verificarToken($supabase);
     $auditar = fn (string $accion, callable|string $desc): array =>
         $supabase !== null ? [BitacoraMiddleware::auditarAccion($supabase, $accion, $desc)] : [];
 
@@ -44,6 +44,7 @@ function registrarRutasApi(Router $router, ?SupabaseClient $supabase): void
     $router->post('/api/auth/logout', [$auth, 'logout']);
     $router->post('/api/auth/registro', [$auth, 'registrarRepresentantePublico']);
     $router->post('/api/auth/recuperar-password', [$auth, 'recuperarPassword']);
+    $router->post('/api/auth/restablecer-password', [$auth, 'restablecerPassword']);
 
     // Portal público
     $router->get('/api/portal/galeria', [$portal, 'obtenerGaleriaPublica']);

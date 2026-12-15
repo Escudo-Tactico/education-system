@@ -1,0 +1,271 @@
+<?php
+
+declare(strict_types=1);
+
+require_once dirname(__DIR__) . '/src/bootstrap.php';
+
+use App\Config\SupabaseClient;
+use App\Controllers\AuthController;
+use App\Core\Http;
+use App\Middlewares\AuthMiddleware;
+use App\Security\PasswordHasher;
+
+$assertions = 0;
+$failures = 0;
+$requests = [];
+$scenario = 'success';
+$userId = 'c0a80123-4567-489a-8bcd-123456789abc';
+
+$originalEnv = [];
+$testEnv = [
+    'SUPABASE_URL' => 'https://legacy-project.supabase.co',
+    'SUPABASE_PUBLISHABLE_KEY' => '',
+    'SUPABASE_ANON_KEY' => '',
+    'SUPABASE_KEY' => 'legacy-public-anon-key',
+    'SUPABASE_SECRET_KEY' => '',
+    'SUPABASE_SERVICE_ROLE_KEY' => '',
+];
+foreach ($testEnv as $name => $value) {
+    $originalEnv[$name] = array_key_exists($name, $_ENV) ? $_ENV[$name] : null;
+    $_ENV[$name] = $value;
+}
+$legacyConfiguredClient = SupabaseClient::fromEnv();
+check($legacyConfiguredClient instanceof SupabaseClient && $legacyConfiguredClient->isConfigured(), 'Acepta SUPABASE_KEY como alias público legacy.');
+check($legacyConfiguredClient instanceof SupabaseClient && !$legacyConfiguredClient->hasAdminKey(), 'La clave pública legacy nunca se usa como clave administrativa.');
+foreach ($originalEnv as $name => $value) {
+    if ($value === null) {
+        unset($_ENV[$name]);
+    } else {
+        $_ENV[$name] = $value;
+    }
+}
+
+function check(bool $condition, string $message): void
+{
+    global $assertions, $failures;
+    $assertions++;
+    if (!$condition) {
+        $failures++;
+        fwrite(STDERR, "[FAIL] {$message}\n");
+    }
+}
+
+$transport = function (string $method, string $url, ?string $body, array $headers) use (&$requests, &$scenario, $userId): array {
+    $requests[] = compact('method', 'url', 'body', 'headers');
+
+    if (str_contains($url, '/auth/v1/token?grant_type=password')) {
+        if ($scenario === 'bad_credentials') {
+            return ['data' => ['message' => 'Invalid login credentials'], 'error' => 'Invalid login credentials', 'status' => 400];
+        }
+        return ['data' => [
+            'access_token' => 'signed-user-access-token',
+            'refresh_token' => 'refresh-token-test',
+            'expires_in' => 3600,
+            'token_type' => 'bearer',
+            'user' => ['id' => $userId],
+        ], 'error' => null, 'status' => 200];
+    }
+
+    if ($url === 'https://project.supabase.co/auth/v1/user' && $method === 'GET') {
+        if ($scenario === 'invalid_token') {
+            return ['data' => null, 'error' => 'Invalid JWT', 'status' => 401];
+        }
+        return ['data' => ['id' => $userId, 'email' => 'usuario@escuela.test'], 'error' => null, 'status' => 200];
+    }
+
+    if (str_contains($url, '/auth/v1/user') && $method === 'PUT') {
+        if ($scenario === 'password_update_error') {
+            return ['data' => null, 'error' => 'Password update failed', 'status' => 422];
+        }
+        return ['data' => ['id' => $userId], 'error' => null, 'status' => 200];
+    }
+
+    if (str_contains($url, '/auth/v1/logout')) {
+        if ($scenario === 'logout_error') {
+            return ['data' => null, 'error' => 'Logout failed', 'status' => 500];
+        }
+        return ['data' => [], 'error' => null, 'status' => 204];
+    }
+
+    if (str_contains($url, '/rest/v1/usuarios')) {
+        if ($scenario === 'profile_error') {
+            return ['data' => null, 'error' => 'Database unavailable', 'status' => 500];
+        }
+        if (in_array($scenario, ['profile_missing', 'reset_profile_missing'], true)) {
+            return ['data' => [], 'error' => null, 'status' => 200];
+        }
+        $estado = $scenario === 'inactive' ? 0 : 1;
+        return ['data' => [[
+            'id_usuario' => 8,
+            'id_rol' => 5,
+            'nombre_usuario' => 'admin',
+            'correo' => 'usuario@escuela.test',
+            'nombres' => 'Usuario',
+            'apellidos' => 'Prueba',
+            'foto_url' => null,
+            'estado' => $estado,
+            'auth_user_id' => $userId,
+        ]], 'error' => null, 'status' => 200];
+    }
+
+    if (str_contains($url, '/rest/v1/roles')) {
+        $nombre = $scenario === 'unknown_role' ? 'ROL_DESCONOCIDO' : 'SUPERADMINISTRADOR';
+        if ($scenario === 'role_missing') {
+            return ['data' => [], 'error' => null, 'status' => 200];
+        }
+        return ['data' => [['id_rol' => 5, 'nombre_rol' => $nombre]], 'error' => null, 'status' => 200];
+    }
+
+    return ['data' => [], 'error' => null, 'status' => 200];
+};
+
+$client = new SupabaseClient('https://project.supabase.co', 'sb_publishable_test_key', $transport);
+check($client->isConfigured(), 'Cliente configurado con URL y publishable key.');
+$login = $client->authSignInWithPassword('usuario@escuela.test', 'ClaveDePrueba');
+check($login['error'] === null, 'Login delegado a Supabase Auth.');
+check(($requests[0]['url'] ?? '') === 'https://project.supabase.co/auth/v1/token?grant_type=password', 'Login usa el endpoint oficial de Auth.');
+check(in_array('apikey: sb_publishable_test_key', $requests[0]['headers'] ?? [], true), 'La petición usa publishable key como apikey.');
+
+$client->setAccessToken('signed-user-access-token');
+$profile = $client->select('usuarios', 'id_usuario,auth_user_id', ['auth_user_id' => 'eq.' . $userId], ['maybeSingle' => true]);
+$lastRequest = $requests[array_key_last($requests)];
+check($profile['error'] === null && ($profile['data']['id_usuario'] ?? null) === 8, 'La consulta de perfil institucional se procesa.');
+check(in_array('Authorization: Bearer signed-user-access-token', $lastRequest['headers'], true), 'PostgREST recibe el JWT del usuario para aplicar RLS.');
+
+Http::enableTestMode();
+$controller = new AuthController($client);
+
+$loginResponse = $controller->login(['body' => ['correo' => 'usuario@escuela.test', 'password' => 'ClaveDePrueba']]);
+check(($loginResponse['status'] ?? 0) === 200, 'Permite iniciar sesión con perfil institucional activo.');
+check(($loginResponse['body']['usuario']['Nombre_rol'] ?? '') === 'SUPERADMINISTRADOR', 'Devuelve el rol consultado en la base de datos.');
+check(($loginResponse['body']['token'] ?? '') === 'signed-user-access-token', 'Devuelve el JWT emitido por Supabase Auth.');
+check(!isset($loginResponse['body']['usuario']['auth_user_id']), 'No expone el UUID interno de Supabase Auth en el perfil público.');
+check(!isset($loginResponse['body']['refresh_token']), 'No expone el refresh token en la respuesta del login.');
+$loginAuthRequest = null;
+foreach ($requests as $request) {
+    if (str_contains($request['url'], '/auth/v1/token?grant_type=password')) {
+        $loginAuthRequest = json_decode((string) $request['body'], true);
+    }
+}
+check(($loginAuthRequest['password'] ?? '') === PasswordHasher::toAuthPassword('ClaveDePrueba'), 'El login envía MD5 doble a Supabase Auth.');
+check(PasswordHasher::toAuthPassword('ClaveDePrueba') === md5(md5('ClaveDePrueba')), 'El helper calcula MD5 dos veces.');
+
+$scenario = 'profile_missing';
+$before = count($requests);
+$missingProfile = $controller->login(['body' => ['correo' => 'usuario@escuela.test', 'password' => 'ClaveDePrueba']]);
+check(($missingProfile['status'] ?? 0) === 403, 'Rechaza una identidad Auth sin perfil institucional.');
+$cleanupRequests = array_slice($requests, $before);
+check((bool) array_filter($cleanupRequests, static fn (array $r): bool => str_contains($r['url'], '/auth/v1/logout?scope=local')), 'Revoca la sesión creada cuando no existe perfil institucional.');
+
+$scenario = 'inactive';
+$before = count($requests);
+$inactive = $controller->login(['body' => ['correo' => 'usuario@escuela.test', 'password' => 'ClaveDePrueba']]);
+check(($inactive['status'] ?? 0) === 403, 'Rechaza cuentas institucionales inactivas.');
+check((bool) array_filter(array_slice($requests, $before), static fn (array $r): bool => str_contains($r['url'], '/auth/v1/logout?scope=local')), 'Revoca la sesión creada para una cuenta inactiva.');
+
+$scenario = 'role_missing';
+$before = count($requests);
+$missingRole = $controller->login(['body' => ['correo' => 'usuario@escuela.test', 'password' => 'ClaveDePrueba']]);
+check(($missingRole['status'] ?? 0) === 403, 'Rechaza cuentas sin rol configurado.');
+check((bool) array_filter(array_slice($requests, $before), static fn (array $r): bool => str_contains($r['url'], '/auth/v1/logout?scope=local')), 'Revoca la sesión si el rol no está configurado.');
+
+$scenario = 'unknown_role';
+$unknownRole = $controller->login(['body' => ['correo' => 'usuario@escuela.test', 'password' => 'ClaveDePrueba']]);
+check(($unknownRole['status'] ?? 0) === 403, 'Rechaza roles que no pertenecen al catálogo institucional.');
+
+$scenario = 'profile_error';
+$before = count($requests);
+$profileError = $controller->login(['body' => ['correo' => 'usuario@escuela.test', 'password' => 'ClaveDePrueba']]);
+check(($profileError['status'] ?? 0) === 500, 'No autoriza el acceso si falla la consulta del perfil.');
+check((bool) array_filter(array_slice($requests, $before), static fn (array $r): bool => str_contains($r['url'], '/auth/v1/logout?scope=local')), 'Revoca la sesión si no se puede verificar el perfil.');
+
+$scenario = 'bad_credentials';
+$badLogin = $controller->login(['body' => ['correo' => 'usuario@escuela.test', 'password' => 'incorrecta']]);
+check(($badLogin['status'] ?? 0) === 401, 'Devuelve 401 para credenciales incorrectas.');
+
+$scenario = 'success';
+$resetResponse = $controller->restablecerPassword([
+    'headers' => ['Authorization' => 'Bearer recovery-access-token'],
+    'body' => ['password' => 'NuevaClaveSegura2026!'],
+]);
+check(($resetResponse['status'] ?? 0) === 200, 'Restablece la contraseña con token válido y perfil activo.');
+check(($resetResponse['body']['sesiones_revocadas'] ?? false) === true, 'Revoca los refresh tokens de las sesiones anteriores tras cambiar la contraseña.');
+$resetRequest = null;
+$globalLogoutFound = false;
+foreach ($requests as $request) {
+    if (($request['method'] ?? '') === 'PUT' && str_contains($request['url'], '/auth/v1/user')) {
+        $resetRequest = json_decode((string) $request['body'], true);
+    }
+    if (str_contains($request['url'], '/auth/v1/logout?scope=global')) {
+        $globalLogoutFound = true;
+    }
+}
+check(($resetRequest['password'] ?? '') === PasswordHasher::toAuthPassword('NuevaClaveSegura2026!'), 'El restablecimiento envía MD5 doble a Supabase Auth.');
+check($globalLogoutFound, 'El restablecimiento solicita cierre global de sesiones.');
+
+$scenario = 'reset_profile_missing';
+$before = count($requests);
+$resetWithoutProfile = $controller->restablecerPassword([
+    'headers' => ['Authorization' => 'Bearer recovery-access-token'],
+    'body' => ['password' => 'OtraClaveSegura2026!'],
+]);
+check(($resetWithoutProfile['status'] ?? 0) === 403, 'Impide restablecer contraseñas de identidades sin perfil institucional.');
+check(!array_filter(array_slice($requests, $before), static fn (array $r): bool => ($r['method'] ?? '') === 'PUT' && str_contains($r['url'], '/auth/v1/user')), 'No actualiza la contraseña cuando falta el perfil.');
+
+$scenario = 'inactive';
+$resetInactive = $controller->restablecerPassword([
+    'headers' => ['Authorization' => 'Bearer recovery-access-token'],
+    'body' => ['password' => 'OtraClaveSegura2026!'],
+]);
+check(($resetInactive['status'] ?? 0) === 403, 'Impide restablecer contraseñas de usuarios inactivos.');
+
+$scenario = 'invalid_token';
+$resetInvalid = $controller->restablecerPassword([
+    'headers' => ['Authorization' => 'Bearer token-invalido'],
+    'body' => ['password' => 'OtraClaveSegura2026!'],
+]);
+check(($resetInvalid['status'] ?? 0) === 401, 'Rechaza tokens de recuperación inválidos.');
+
+$shortPassword = $controller->restablecerPassword([
+    'headers' => ['Authorization' => 'Bearer recovery-access-token'],
+    'body' => ['password' => 'corta'],
+]);
+check(($shortPassword['status'] ?? 0) === 400, 'Exige al menos 12 caracteres al restablecer contraseña.');
+
+$middleware = AuthMiddleware::verificarToken($client);
+$next = static fn (array $request): array => ['status' => 200, 'body' => ['usuario' => $request['usuario'] ?? null]];
+$scenario = 'success';
+$response = $middleware(['headers' => ['Authorization' => 'Bearer signed-user-access-token']], $next);
+check(($response['status'] ?? 0) === 200, 'Middleware acepta token validado por Supabase Auth.');
+check(($response['body']['usuario']['rol'] ?? '') === 'superadmin', 'Middleware resuelve el rol real SUPERADMINISTRADOR.');
+check(AuthMiddleware::normalizarRol('SUPERADMINISTRADOR') === 'superadmin', 'Normaliza SUPERADMINISTRADOR.');
+check(AuthMiddleware::normalizarRol('Dirección') === 'direccion', 'Normaliza el rol Dirección.');
+check(AuthMiddleware::esRolValido('REPRESENTANTE'), 'Reconoce roles institucionales permitidos.');
+check(!AuthMiddleware::esRolValido('ADMIN_DESCONOCIDO'), 'No reconoce roles ajenos al catálogo.');
+
+$scenario = 'unknown_role';
+$invalidRoleResponse = $middleware(['headers' => ['Authorization' => 'Bearer signed-user-access-token']], $next);
+check(($invalidRoleResponse['status'] ?? 0) === 403, 'Middleware bloquea roles no reconocidos.');
+
+$scenario = 'invalid_token';
+$invalidTokenResponse = $middleware(['headers' => ['Authorization' => 'Bearer invalid-token']], $next);
+check(($invalidTokenResponse['status'] ?? 0) === 401, 'Middleware rechaza tokens inválidos.');
+$denied = $middleware(['headers' => []], $next);
+check(($denied['status'] ?? 0) === 401, 'Rechaza solicitudes sin Bearer token.');
+
+$scenario = 'success';
+$noLogoutToken = $controller->logout(['headers' => []]);
+check(($noLogoutToken['status'] ?? 0) === 401, 'Logout exige un token Bearer.');
+$logout = $controller->logout(['headers' => ['Authorization' => 'Bearer signed-user-access-token']]);
+check(($logout['status'] ?? 0) === 200, 'Logout cierra la sesión local en Supabase Auth.');
+check((bool) array_filter($requests, static fn (array $r): bool => str_contains($r['url'], '/auth/v1/logout?scope=local')), 'Logout utiliza el alcance local.');
+
+$invalidScope = $client->authSignOut('signed-user-access-token', 'invalid');
+check(($invalidScope['status'] ?? 0) === 400, 'El cliente rechaza alcances de cierre de sesión no permitidos.');
+
+Http::disableTestMode();
+if ($failures > 0) {
+    fwrite(STDERR, "\nResultado: {$failures} fallos de {$assertions} comprobaciones.\n");
+    exit(1);
+}
+echo "OK: {$assertions} comprobaciones completadas.\n";

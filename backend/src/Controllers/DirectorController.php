@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Core\Http;
+use App\Middlewares\AuthMiddleware;
 
 /**
  * Controlador de Dirección: docentes, catálogo académico, solicitudes y bitácora.
@@ -16,9 +17,12 @@ final class DirectorController extends BaseController
         if ($err = $this->asegurarDb()) {
             return $err;
         }
+        if ($err = $this->asegurarClaveAdministrativa()) {
+            return $err;
+        }
 
-        $res = $this->supabase->select(
-            'Docentes',
+        $res = $this->supabase->selectPrivileged(
+            'docentes',
             'id_docente,id_usuario,cedula,nombres,apellidos,telefono,correo,direccion,estado',
             [],
             ['order' => 'apellidos.asc']
@@ -36,25 +40,63 @@ final class DirectorController extends BaseController
         if ($err = $this->asegurarDb()) {
             return $err;
         }
+        if ($err = $this->asegurarClaveAdministrativa()) {
+            return $err;
+        }
 
         $body = $req['body'] ?? [];
         $cedula = trim((string) ($body['cedula'] ?? ''));
+        $idUsuario = filter_var($body['id_usuario'] ?? null, FILTER_VALIDATE_INT);
         $nombres = trim((string) ($body['nombres'] ?? ''));
         $apellidos = trim((string) ($body['apellidos'] ?? ''));
 
-        if ($cedula === '' || $nombres === '' || $apellidos === '') {
+        if ($cedula === '' || $nombres === '' || $apellidos === '' || $idUsuario === false || $idUsuario < 1) {
             return Http::json(['mensaje' => 'Cédula, nombres y apellidos son obligatorios.'], 400);
         }
 
-        $res = $this->supabase->insert('Docentes', [
-            'id_usuario' => $body['id_usuario'] ?? null,
+        $usuario = $this->supabase->selectPrivileged(
+            'usuarios',
+            'id_usuario,id_rol',
+            ['id_usuario' => 'eq.' . $idUsuario],
+            ['maybeSingle' => true]
+        );
+        if ($usuario['error'] !== null || !is_array($usuario['data'])) {
+            return Http::json(['mensaje' => 'El usuario institucional indicado no existe.'], 400);
+        }
+
+        $rolUsuario = $this->supabase->selectPrivileged(
+            'roles',
+            'nombre_rol',
+            ['id_rol' => 'eq.' . $usuario['data']['id_rol']],
+            ['maybeSingle' => true]
+        );
+        if ($rolUsuario['error'] !== null || !is_array($rolUsuario['data']) ||
+            AuthMiddleware::normalizarRol((string) $rolUsuario['data']['nombre_rol']) !== 'docente') {
+            return Http::json(['mensaje' => 'El usuario seleccionado debe tener asignado el rol DOCENTE.'], 400);
+        }
+
+        $existente = $this->supabase->selectPrivileged(
+            'docentes',
+            'id_docente',
+            ['id_usuario' => 'eq.' . $idUsuario],
+            ['limit' => 1]
+        );
+        if ($existente['error'] !== null) {
+            return $this->logAndRespondError('DirectorController::crearDocente', $existente['error'], 'No se pudo validar el perfil docente.', 500);
+        }
+        if (!empty($existente['data'])) {
+            return Http::json(['mensaje' => 'Ese usuario ya tiene un perfil docente registrado.'], 409);
+        }
+
+        $res = $this->supabase->insertPrivileged('docentes', [
+            'id_usuario' => $idUsuario,
             'cedula' => $cedula,
             'nombres' => $nombres,
             'apellidos' => $apellidos,
             'telefono' => $body['telefono'] ?? null,
             'correo' => $body['correo'] ?? null,
             'direccion' => $body['direccion'] ?? null,
-            'estado' => $body['estado'] ?? 'activo',
+            'estado' => filter_var($body['estado'] ?? true, FILTER_VALIDATE_BOOLEAN),
         ], true);
 
         if ($res['error'] !== null) {
@@ -70,11 +112,11 @@ final class DirectorController extends BaseController
             return $err;
         }
 
-        $grados = $this->supabase->select('Grados', '*', [], ['order' => 'id_grado.asc']);
-        $secciones = $this->supabase->select('Secciones', '*', [], ['order' => 'id_seccion.asc']);
-        $asignaturas = $this->supabase->select('Asignaturas', '*', [], ['order' => 'id_asignatura.asc']);
-        $aulas = $this->supabase->select('Aula', '*', [], ['order' => 'id_aula.asc']);
-        $turnos = $this->supabase->select('Turnos', '*', [], ['order' => 'id_turno.asc']);
+        $grados = $this->supabase->select('grados', '*', [], ['order' => 'id_grado.asc']);
+        $secciones = $this->supabase->select('secciones', '*', [], ['order' => 'id_seccion.asc']);
+        $asignaturas = $this->supabase->select('asignaturas', '*', [], ['order' => 'id_asignatura.asc']);
+        $aulas = $this->supabase->select('aulas', '*', [], ['order' => 'id_aula.asc']);
+        $turnos = $this->supabase->select('turnos', '*', [], ['order' => 'id_turno.asc']);
 
         foreach ([$grados, $secciones, $asignaturas, $aulas, $turnos] as $consulta) {
             if ($consulta['error'] !== null) {
@@ -93,22 +135,22 @@ final class DirectorController extends BaseController
 
     public function crearGrado(array $req): array
     {
-        return $this->crearItemCatalogo($req, 'Grados', ['nombre_grado'], 'Grado creado correctamente.');
+        return $this->crearItemCatalogo($req, 'grados', ['nombre_grado'], 'Grado creado correctamente.');
     }
 
     public function crearAsignatura(array $req): array
     {
-        return $this->crearItemCatalogo($req, 'Asignaturas', ['nombre_asignatura'], 'Asignatura creada correctamente.');
+        return $this->crearItemCatalogo($req, 'asignaturas', ['nombre_asignatura'], 'Asignatura creada correctamente.');
     }
 
     public function crearAula(array $req): array
     {
-        return $this->crearItemCatalogo($req, 'Aula', ['nombre_aula'], 'Aula registrada correctamente.');
+        return $this->crearItemCatalogo($req, 'aulas', ['nombre_aula'], 'Aula registrada correctamente.');
     }
 
     public function crearTurno(array $req): array
     {
-        return $this->crearItemCatalogo($req, 'Turnos', ['nombre_turno', 'hora_inicio', 'hora_fin'], 'Turno registrado correctamente.');
+        return $this->crearItemCatalogo($req, 'turnos', ['nombre_turno', 'hora_inicio', 'hora_fin'], 'Turno registrado correctamente.');
     }
 
     public function listarSolicitudesModificacion(array $req): array
@@ -118,7 +160,7 @@ final class DirectorController extends BaseController
         }
 
         $res = $this->supabase->select(
-            'Solicitudes_modificacion',
+            'solicitudes_modificacion_notas',
             'id_solicitud,id_calificacion,id_usuario_solicitante,id_usuario_autorizador,nota_anterior,nota_nueva,motivo,estado',
             [],
             ['order' => 'id_solicitud.desc']
@@ -138,19 +180,25 @@ final class DirectorController extends BaseController
         }
 
         $id = $req['params']['id'] ?? '';
-        $estado = strtolower(trim((string) ($req['body']['estado'] ?? '')));
+        $estado = strtoupper(trim((string) ($req['body']['estado'] ?? '')));
 
-        if (!in_array($estado, ['aprobada', 'rechazada'], true)) {
+        if (!in_array($estado, ['APROBADA', 'RECHAZADA'], true)) {
             return Http::json(['mensaje' => 'El estado debe ser aprobada o rechazada.'], 400);
         }
 
+        $solicitudActual = $this->supabase->select('solicitudes_modificacion_notas', 'id_solicitud,id_calificacion,nota_nueva,estado', ['id_solicitud' => 'eq.' . $id, 'estado' => 'eq.PENDIENTE'], ['maybeSingle' => true]);
+        if ($solicitudActual['error'] !== null || !is_array($solicitudActual['data'])) {
+            return Http::json(['mensaje' => 'La solicitud no existe o ya fue procesada.'], 404);
+        }
+
         $res = $this->supabase->update(
-            'Solicitudes_modificacion',
+            'solicitudes_modificacion_notas',
             [
                 'estado' => $estado,
                 'id_usuario_autorizador' => $req['usuario']['id_usuario'] ?? null,
+                'fecha_respuesta' => gmdate('c'),
             ],
-            ['id_solicitud' => "eq.{$id}"],
+            ['id_solicitud' => "eq.{$id}", 'estado' => 'eq.PENDIENTE'],
             true
         );
 
@@ -159,9 +207,9 @@ final class DirectorController extends BaseController
         }
 
         $solicitud = $res['data'];
-        if ($estado === 'aprobada' && is_array($solicitud) && !empty($solicitud['id_calificacion'])) {
+        if ($estado === 'APROBADA' && is_array($solicitud) && !empty($solicitud['id_calificacion'])) {
             $updNota = $this->supabase->update(
-                'Calificaciones',
+                'calificaciones',
                 ['calificacion' => $solicitud['nota_nueva']],
                 ['id_calificacion' => 'eq.' . $solicitud['id_calificacion']]
             );
@@ -178,10 +226,13 @@ final class DirectorController extends BaseController
         if ($err = $this->asegurarDb()) {
             return $err;
         }
+        if ($err = $this->asegurarClaveAdministrativa()) {
+            return $err;
+        }
 
-        $res = $this->supabase->select(
-            'Bitacora',
-            'id_bitacora,in_usuario,accion_grado,descripcion,motivo,fecha_hora',
+        $res = $this->supabase->selectPrivileged(
+            'bitacora',
+            'id_bitacora,id_usuario,accion,descripcion,motivo,fecha_hora',
             [],
             ['order' => 'fecha_hora.desc', 'limit' => 200]
         );
@@ -206,7 +257,12 @@ final class DirectorController extends BaseController
             }
         }
 
-        $res = $this->supabase->insert($tabla, $body, true);
+        $payload = $body;
+        if (array_key_exists('estado', $payload)) {
+            $payload['estado'] = in_array(strtolower((string) $payload['estado']), ['1', 'true', 'activo', 'si', 'yes'], true);
+        }
+
+        $res = $this->supabase->insert($tabla, $payload, true);
         if ($res['error'] !== null) {
             return $this->logAndRespondError("DirectorController::{$tabla}", $res['error'], "No se pudo guardar el registro en {$tabla}.", 400);
         }

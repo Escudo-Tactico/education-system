@@ -1,0 +1,30 @@
+name: PHP checks
+
+on:
+  push:
+    branches:
+      - reyber-premerge-ready-20261215
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: curl, mbstring
+          coverage: none
+      - name: Check PHP syntax
+        run: |
+          find backend -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Check frontend JavaScript syntax
+        run: |
+          find frontend/js -type f -name '*.js' -print0 | xargs -0 -n1 node --check
+      - name: Run backend test suites
+        run: php backend/tests/run_tests.php

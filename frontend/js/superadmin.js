@@ -1,20 +1,21 @@
 // superadmin.js — Gestión integral para Superadmin
 
 const ROLES_RESPALDO = [
-  { Id_Rol: 2, Nombre_rol: 'Dirección' },
-  { Id_Rol: 3, Nombre_rol: 'Secretaría' },
-  { Id_Rol: 4, Nombre_rol: 'Docente' },
-  { Id_Rol: 5, Nombre_rol: 'Representante' }
+  { id_rol: 1, nombre_rol: 'DIRECTOR' },
+  { id_rol: 2, nombre_rol: 'SECRETARIA' },
+  { id_rol: 3, nombre_rol: 'DOCENTE' },
+  { id_rol: 4, nombre_rol: 'REPRESENTANTE' }
 ];
 
-const ID_ROL_SUPERADMIN = 1;
+const ID_ROL_SUPERADMIN = 5;
 let rolesPermitidos = [...ROLES_RESPALDO];
 
 function esRolSuperadmin(rol) {
   if (!rol) return false;
   const id = Number(rol.Id_Rol ?? rol.id_rol);
-  const nombre = String(rol.Nombre_rol ?? rol.nombre_rol ?? '').trim().toLowerCase();
-  return id === ID_ROL_SUPERADMIN || nombre === 'superadmin';
+  const nombre = String(rol.Nombre_rol ?? rol.nombre_rol ?? '')
+    .trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return id === ID_ROL_SUPERADMIN || nombre === 'superadmin' || nombre === 'superadministrador';
 }
 
 function obtenerRolesPermitidos(roles) {
@@ -70,13 +71,13 @@ async function cargarDatosSuperadmin() {
 
     renderizarSelectRoles(rolesRes.roles || []);
     renderizarTablaSimple('tabla-sa-usuarios', usuariosRes.usuarios || [], [
-      'id_usuario', 'nombre_usuario', 'correo', (u) => u.Roles?.Nombre_rol || u.id_rol, 'estado'
+      'id_usuario', 'nombres', 'apellidos', 'nombre_usuario', 'correo', (u) => u.nombre_rol || u.id_rol, 'estado'
     ]);
     renderizarTablaSimple('tabla-sa-periodos', periodosRes.periodos || [], [
       'id_periodo', 'nombre_periodo', 'fecha_inicio', 'fecha_fin', 'estado'
     ]);
     renderizarTablaSimple('tabla-sa-bitacora', bitacoraRes.bitacora || [], [
-      'id_bitacora', 'in_usuario', 'accion_grado', 'descripcion', 'motivo', 'fecha_hora'
+      'id_bitacora', 'id_usuario', 'accion', 'descripcion', 'motivo', 'fecha_hora'
     ]);
   } catch (error) {
     renderizarSelectRoles(ROLES_RESPALDO);
@@ -113,9 +114,11 @@ document.addEventListener('DOMContentLoaded', () => {
     API_CONFIG.endpoints.superadminUsuarios,
     () => ({
       id_rol: document.getElementById('sa_id_rol').value,
+      nombres: document.getElementById('sa_nombres').value.trim(),
+      apellidos: document.getElementById('sa_apellidos').value.trim(),
       nombre_usuario: document.getElementById('sa_nombre_usuario').value.trim(),
       correo: document.getElementById('sa_correo').value.trim(),
-      contraseña: document.getElementById('sa_contraseña').value
+      password: document.getElementById('sa_contraseña').value
     }),
     true,
     (datos) => {

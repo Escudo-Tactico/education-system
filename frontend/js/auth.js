@@ -19,10 +19,23 @@ function obtenerUsuarioActual() {
   }
 }
 
-function cerrarSesion() {
-  localStorage.removeItem(AUTH_STORAGE_KEYS.token);
-  localStorage.removeItem(AUTH_STORAGE_KEYS.usuario);
-  window.location.href = '../index.html';
+async function cerrarSesion() {
+  const token = localStorage.getItem(AUTH_STORAGE_KEYS.token);
+  try {
+    if (token) {
+      await fetch(`${API_CONFIG.baseUrl}/auth/logout`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+    }
+  } catch (error) {
+    // Aunque el servidor no responda, se limpia la sesión local para cerrar el acceso en este navegador.
+    console.warn('No se pudo confirmar el cierre de sesión en el servidor.', error);
+  } finally {
+    localStorage.removeItem(AUTH_STORAGE_KEYS.token);
+    localStorage.removeItem(AUTH_STORAGE_KEYS.usuario);
+    window.location.href = '../index.html';
+  }
 }
 
 function normalizarNombreRol(rol) {
@@ -103,11 +116,6 @@ async function solicitarRecuperacionPassword(correo) {
       body: JSON.stringify({ correo: correoLimpio })
     });
   } catch (error) {
-    if (esErrorDeRed(error)) {
-      return {
-        mensaje: 'El servidor backend aún no está encendido; solicitud simulada en modo local. Al activarse el servicio, se enviará el enlace de recuperación a tu correo afiliado.'
-      };
-    }
     throw new Error(traducirErrorConexion(error));
   }
 
@@ -137,7 +145,7 @@ function inicializarLogin() {
     const correo = inputCorreo ? inputCorreo.value.trim() : '';
     const password = inputPassword ? inputPassword.value : '';
     if (!correo || !password) {
-      mostrarMensajeAuth(mensajeLogin, 'Por favor, ingresa tu correo o usuario y tu contraseña.', 'error');
+      mostrarMensajeAuth(mensajeLogin, 'Por favor, ingresa tu correo electrónico y tu contraseña.', 'error');
       return;
     }
 
@@ -231,61 +239,13 @@ function inicializarRegistroRepresentante() {
   if (!formulario) return;
 
   const mensaje = document.getElementById('mensaje-registro');
-  const boton = document.getElementById('btn-registro');
-
-  formulario.addEventListener('submit', async (evento) => {
+  formulario.addEventListener('submit', (evento) => {
     evento.preventDefault();
-    mostrarMensajeAuth(mensaje, '');
-
-    const datos = {
-      nombre_usuario: document.getElementById('nombre_usuario')?.value.trim() || '',
-      correo: document.getElementById('correo')?.value.trim() || '',
-      password: document.getElementById('password')?.value || '',
-      cedula: document.getElementById('cedula')?.value.trim() || '',
-      Nombres: document.getElementById('Nombres')?.value.trim() || '',
-      Apellidos: document.getElementById('Apellidos')?.value.trim() || '',
-      telefono: document.getElementById('telefono')?.value.trim() || '',
-      direccion: document.getElementById('direccion')?.value.trim() || ''
-    };
-
-    if (!datos.nombre_usuario || !datos.correo || !datos.password || !datos.cedula || !datos.Nombres || !datos.Apellidos) {
-      mostrarMensajeAuth(mensaje, 'Completa todos los campos obligatorios para crear tu cuenta.', 'error');
-      return;
-    }
-
-    if (boton) {
-      boton.disabled = true;
-      boton.textContent = 'Registrando...';
-    }
-
-    try {
-      const respuesta = await fetch(`${API_CONFIG.baseUrl}${API_CONFIG.endpoints.registro}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(datos)
-      });
-      const cuerpo = await respuesta.json().catch(() => ({}));
-      if (!respuesta.ok) {
-        throw new Error(cuerpo.mensaje || 'No se pudo completar el registro.');
-      }
-      mostrarMensajeAuth(mensaje, cuerpo.mensaje || 'Cuenta creada correctamente. Ya puedes iniciar sesión.', 'exito');
-      formulario.reset();
-    } catch (error) {
-      if (esErrorDeRed(error)) {
-        mostrarMensajeAuth(
-          mensaje,
-          'El servidor backend aún no está encendido; registro simulado en modo local. Podrás iniciar sesión cuando el servicio esté activo.',
-          'exito'
-        );
-      } else {
-        mostrarMensajeAuth(mensaje, traducirErrorConexion(error), 'error');
-      }
-    } finally {
-      if (boton) {
-        boton.disabled = false;
-        boton.textContent = 'Crear cuenta';
-      }
-    }
+    mostrarMensajeAuth(
+      mensaje,
+      'El registro público está deshabilitado. Solicita la creación de tu cuenta a Secretaría o al Superadministrador.',
+      'error'
+    );
   });
 }
 
