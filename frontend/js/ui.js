@@ -64,6 +64,80 @@ function iniciarFechaInstitucional(idElemento = 'fecha-actual-institucional') {
   });
 }
 
+function actualizarValidezEntradaNumerica(input) {
+  input.setCustomValidity('');
+
+  if (input.dataset.noNegativos !== undefined) {
+    const texto = input.value.trim();
+    if (/^-\s*\d/.test(texto)) {
+      input.setCustomValidity(`El campo ${input.dataset.nombreCampo || 'indicado'} no puede ser negativo.`);
+      return;
+    }
+  }
+
+  if (!input.value.trim()) return;
+
+  const valor = input.valueAsNumber;
+  const esGrado = input.dataset.gradoEscolar !== undefined;
+  const minimo = esGrado ? 1 : (input.min === '' ? 0 : Number(input.min));
+  const maximo = esGrado ? 6 : (input.max === '' ? null : Number(input.max));
+  const etiqueta = input.dataset.nombreCampo || 'El valor';
+
+  if (!Number.isFinite(valor)) {
+    input.setCustomValidity(`${etiqueta} debe ser un número válido.`);
+  } else if (valor < minimo || (maximo !== null && valor > maximo)) {
+    input.setCustomValidity(esGrado
+      ? 'El grado debe ser un número entero entre 1 y 6.'
+      : `${etiqueta} debe ser mayor o igual a ${minimo}${maximo !== null ? ` y menor o igual a ${maximo}` : ''}.`);
+  } else if (input.validity.stepMismatch) {
+    input.setCustomValidity(esGrado
+      ? 'El grado debe ser un número entero entre 1 y 6.'
+      : `${etiqueta} no tiene un formato numérico válido.`);
+  }
+}
+
+function inicializarValidacionesNumericas() {
+  const entradas = document.querySelectorAll('input[type="number"], [data-no-negativos]');
+  entradas.forEach((input) => {
+    input.addEventListener('keydown', (evento) => {
+      const posicion = input.type === 'number' ? 0 : (input.selectionStart ?? input.value.length);
+      if ((evento.key === '-' || evento.key === 'Subtract') && (input.type === 'number' || posicion === 0)) {
+        evento.preventDefault();
+        input.setCustomValidity(`El campo ${input.dataset.nombreCampo || 'indicado'} no puede ser negativo.`);
+        input.reportValidity();
+      }
+    });
+
+    input.addEventListener('paste', (evento) => {
+      const texto = evento.clipboardData?.getData('text') || '';
+      const seleccionInicio = input.type === 'number' ? 0 : (input.selectionStart ?? input.value.length);
+      const pegaNegativo = input.type === 'number' ? texto.includes('-') : /^-\s*\d/.test(texto);
+      if (pegaNegativo && (input.type === 'number' || seleccionInicio === 0)) {
+        evento.preventDefault();
+        input.setCustomValidity(`El campo ${input.dataset.nombreCampo || 'indicado'} no puede ser negativo.`);
+        input.reportValidity();
+      }
+    });
+
+    input.addEventListener('input', () => actualizarValidezEntradaNumerica(input));
+    input.addEventListener('change', () => actualizarValidezEntradaNumerica(input));
+  });
+
+  document.addEventListener('submit', (evento) => {
+    const formulario = evento.target;
+    const campos = formulario.querySelectorAll('input[type="number"], [data-no-negativos]');
+    campos.forEach(actualizarValidezEntradaNumerica);
+
+    const invalido = Array.from(campos).find((campo) => !campo.validity.valid);
+    if (invalido) {
+      evento.preventDefault();
+      evento.stopImmediatePropagation();
+      invalido.focus();
+      invalido.reportValidity();
+    }
+  }, true);
+}
+
 function esErrorDeRed(error) {
   if (!error) return false;
   if (error instanceof TypeError) return true;
@@ -120,7 +194,10 @@ if (typeof window !== 'undefined') {
   window.cambiarVista = cambiarVista;
   window.inicializarNavegacionVistas = inicializarNavegacionVistas;
   window.iniciarFechaInstitucional = iniciarFechaInstitucional;
+  window.inicializarValidacionesNumericas = inicializarValidacionesNumericas;
   window.esErrorDeRed = esErrorDeRed;
   window.traducirErrorConexion = traducirErrorConexion;
   window.fetchSeguro = fetchSeguro;
 }
+
+document.addEventListener('DOMContentLoaded', inicializarValidacionesNumericas);

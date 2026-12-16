@@ -134,9 +134,11 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   };
 
-  registrarCatalogo('form-grado-dir', API_CONFIG.endpoints.directorGrados, () => ({
-    nombre_grado: document.getElementById('dir_nombre_grado').value.trim()
-  }));
+  registrarCatalogo('form-grado-dir', API_CONFIG.endpoints.directorGrados, () => {
+    const grado = Number(document.getElementById('dir_nombre_grado').value);
+    const ordinales = ['1er Grado', '2do Grado', '3er Grado', '4to Grado', '5to Grado', '6to Grado'];
+    return { nombre_grado: ordinales[grado - 1] };
+  });
   registrarCatalogo('form-asignatura-dir', API_CONFIG.endpoints.directorAsignaturas, () => ({
     nombre_asignatura: document.getElementById('dir_nombre_asignatura').value.trim()
   }));

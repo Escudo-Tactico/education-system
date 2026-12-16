@@ -72,7 +72,7 @@ final class SecretariaController extends BaseController
 
         $res = $this->supabase->select(
             'Secciones',
-            'id_seccion,id_grado,nombre_seccion,capacidad,estado',
+            'id_seccion,id_grado,nombre_seccion,capacidad,id_aula,estado',
             [],
             ['order' => 'id_seccion.asc']
         );
@@ -94,15 +94,20 @@ final class SecretariaController extends BaseController
         $idGrado = $body['id_grado'] ?? null;
         $nombreSeccion = trim((string) ($body['nombre_seccion'] ?? ''));
         $capacidad = $body['capacidad'] ?? null;
+        $idAula = $body['id_aula'] ?? null;
+        $idAulaValido = (is_int($idAula) || is_string($idAula))
+            && filter_var($idAula, FILTER_VALIDATE_INT) !== false
+            && (int) $idAula > 0;
 
-        if (!$idGrado || $nombreSeccion === '' || !$capacidad) {
-            return Http::json(['mensaje' => 'Grado, nombre de sección y capacidad son obligatorios.'], 400);
+        if (!$idGrado || $nombreSeccion === '' || !$capacidad || !$idAulaValido) {
+            return Http::json(['mensaje' => 'Grado, nombre de sección, capacidad y aula asignada son obligatorios.'], 400);
         }
 
         $res = $this->supabase->insert('Secciones', [
             'id_grado' => $idGrado,
             'nombre_seccion' => $nombreSeccion,
             'capacidad' => (int) $capacidad,
+            'id_aula' => (int) $idAula,
             'estado' => $body['estado'] ?? 'activo',
         ], true);
 
@@ -238,7 +243,7 @@ final class SecretariaController extends BaseController
             return $err;
         }
 
-        $secciones = $this->supabase->select('Secciones', 'id_seccion,id_grado,nombre_seccion,capacidad,estado', [], ['order' => 'id_seccion.asc']);
+        $secciones = $this->supabase->select('Secciones', 'id_seccion,id_grado,nombre_seccion,capacidad,id_aula,estado', [], ['order' => 'id_seccion.asc']);
         $grados = $this->supabase->select('Grados', 'id_grado,nombre_grado,estado', [], ['order' => 'id_grado.asc']);
         $aulas = $this->supabase->select('Aula', 'id_aula,nombre_aula,estado', [], ['order' => 'id_aula.asc']);
         $turnos = $this->supabase->select('Turnos', 'id_turno,nombre_turno,hora_inicio,hora_fin,estado', [], ['order' => 'id_turno.asc']);
