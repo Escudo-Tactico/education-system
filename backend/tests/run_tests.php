@@ -135,6 +135,20 @@ $mockTransport = function (string $method, string $url, ?string $jsonBody, array
         return ['data' => ['id_solicitud' => 5, 'id_calificacion' => 88, 'nota_nueva' => 19, 'estado' => 'aprobada'], 'error' => null, 'status' => 200];
     }
 
+    if (str_contains($url, '/rest/v1/Estudiantes') && $method === 'GET') {
+        return ['data' => [['id_estudiante' => 5, 'cedula_escolar' => 'CE-100', 'nombres' => 'Pedro', 'apellidos' => 'Gómez', 'estado' => 'activo']], 'error' => null, 'status' => 200];
+    }
+
+    if (str_contains($url, '/rest/v1/Calificaciones') && $method === 'GET') {
+        if (str_contains($url, 'id_calificacion=eq.88')) {
+            return ['data' => [['id_calificacion' => 88, 'calificacion' => 14, 'id_usuario_registro' => 30]], 'error' => null, 'status' => 200];
+        }
+        if (str_contains($url, 'id_calificacion=eq.89')) {
+            return ['data' => [['id_calificacion' => 89, 'calificacion' => 12, 'id_usuario_registro' => 99]], 'error' => null, 'status' => 200];
+        }
+        return ['data' => [['id_calificacion' => 88, 'id_estudiante' => 5, 'id_asignatura' => 1, 'calificacion' => 14, 'actividad' => 'Examen', 'id_usuario_registro' => 30]], 'error' => null, 'status' => 200];
+    }
+
     if ($method === 'POST') {
         $decodedBody = $jsonBody ? json_decode($jsonBody, true) : [];
         $first = $decodedBody[0] ?? $decodedBody;
@@ -383,7 +397,51 @@ $resActualizarInsc = $router->dispatch([
 ]);
 assertSame(200, $resActualizarInsc['status'], 'Secretaría puede actualizar una inscripción');
 
-// 10. Representante: resumen
+// 10. Docente: validaciones de notas, nota_anterior desde BD y listado de alumnos
+$tokenDocente = Session::iniciar(['id_usuario' => 30, 'id_rol' => 4, 'Nombre_rol' => 'Docente']);
+$resDocAlumnos = $router->dispatch([
+    'method' => 'GET',
+    'path' => '/api/docente/alumnos',
+    'headers' => ['Authorization' => "Bearer {$tokenDocente}"],
+    'body' => [],
+]);
+assertSame(200, $resDocAlumnos['status'], 'GET /api/docente/alumnos devuelve 200');
+assertSame('Pedro', $resDocAlumnos['body']['alumnos'][0]['nombres'] ?? null, 'Docente puede consultar sus alumnos');
+
+$resNotaFueraRango = $router->dispatch([
+    'method' => 'POST',
+    'path' => '/api/docente/calificaciones',
+    'headers' => ['Authorization' => "Bearer {$tokenDocente}"],
+    'body' => ['id_estudiante' => 5, 'id_asignatura' => 1, 'calificacion' => 25, 'actividad' => 'Taller'],
+]);
+assertSame(400, $resNotaFueraRango['status'], 'Docente rechaza calificación fuera de rango 0-20');
+
+$resNotaValida = $router->dispatch([
+    'method' => 'POST',
+    'path' => '/api/docente/calificaciones',
+    'headers' => ['Authorization' => "Bearer {$tokenDocente}"],
+    'body' => ['id_estudiante' => 5, 'id_asignatura' => 1, 'calificacion' => 18.5, 'actividad' => 'Taller'],
+]);
+assertSame(201, $resNotaValida['status'], 'Docente registra calificación válida');
+
+$resSolNotaReal = $router->dispatch([
+    'method' => 'POST',
+    'path' => '/api/docente/solicitudes',
+    'headers' => ['Authorization' => "Bearer {$tokenDocente}"],
+    'body' => ['id_calificacion' => 88, 'nota_anterior' => 1, 'nota_nueva' => 17, 'motivo' => 'Error de suma'],
+]);
+assertSame(201, $resSolNotaReal['status'], 'Docente puede solicitar cambio de su propia nota');
+assertSame(14, $resSolNotaReal['body']['solicitud']['nota_anterior'] ?? null, 'Solicitud usa nota_anterior real de BD');
+
+$resSolNotaAjena = $router->dispatch([
+    'method' => 'POST',
+    'path' => '/api/docente/solicitudes',
+    'headers' => ['Authorization' => "Bearer {$tokenDocente}"],
+    'body' => ['id_calificacion' => 89, 'nota_nueva' => 17, 'motivo' => 'No es mía'],
+]);
+assertSame(403, $resSolNotaAjena['status'], 'Docente no puede solicitar cambio sobre nota ajena');
+
+// 11. Representante: resumen
 $tokenRep = Session::iniciar(['id_usuario' => 50, 'id_rol' => 5, 'Nombre_rol' => 'Representante']);
 $resRep = $router->dispatch([
     'method' => 'GET',

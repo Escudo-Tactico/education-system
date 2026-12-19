@@ -104,9 +104,12 @@ function registrarRutasApi(Router $router, ?SupabaseClient $supabase): void
     // Docente
     $mwDocente = [$tokenMw, AuthMiddleware::permitirRoles('docente', 'docentes')];
     $router->get('/api/docente/horarios', [$docente, 'listarHorariosDocente'], $mwDocente);
+    $router->get('/api/docente/alumnos', [$docente, 'listarAlumnosDocente'], $mwDocente);
     $router->get('/api/docente/calificaciones', [$docente, 'listarCalificaciones'], $mwDocente);
     $router->post('/api/docente/calificaciones', [$docente, 'registrarCalificacion'], array_merge($mwDocente, $auditar('REGISTRAR_CALIFICACION', fn (array $r) => 'Calificación estudiante #' . ($r['body']['id_estudiante'] ?? ''))));
+    $router->get('/api/docente/solicitudes', [$docente, 'listarSolicitudesDocente'], $mwDocente);
     $router->post('/api/docente/solicitudes', [$docente, 'solicitarModificacionNota'], array_merge($mwDocente, $auditar('SOLICITAR_MODIFICACION_NOTA', fn (array $r) => 'Solicitud cambio de nota #' . ($r['body']['id_calificacion'] ?? ''))));
+    $router->get('/api/docente/reportes', [$docente, 'listarReportesDocente'], $mwDocente);
     $router->post('/api/docente/reportes', [$docente, 'crearReporteDocente'], array_merge($mwDocente, $auditar('EMITIR_REPORTE_DOCENTE', fn (array $r) => 'Reporte docente a estudiante #' . ($r['body']['id_estudiante'] ?? ''))));
 
     // Representante
