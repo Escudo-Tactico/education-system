@@ -86,7 +86,33 @@ $mockTransport = function (string $method, string $url, ?string $jsonBody, array
         if (str_contains($url, 'Id_Rol=eq.5')) {
             return ['data' => [['Id_Rol' => 5, 'Nombre_rol' => 'Representante']], 'error' => null, 'status' => 200];
         }
+        if (str_contains($url, 'ilike.*representante*')) {
+            return ['data' => [['Id_Rol' => 5, 'Nombre_rol' => 'Representante']], 'error' => null, 'status' => 200];
+        }
         return ['data' => [['Id_Rol' => 3, 'Nombre_rol' => 'Secretaría']], 'error' => null, 'status' => 200];
+    }
+
+    if (str_contains($url, '/rest/v1/Secciones') && $method === 'GET') {
+        if (str_contains($url, 'id_seccion=eq.1')) {
+            return ['data' => [['id_seccion' => 1, 'id_grado' => 1, 'capacidad' => 2]], 'error' => null, 'status' => 200];
+        }
+        if (str_contains($url, 'id_seccion=eq.2')) {
+            return ['data' => [['id_seccion' => 2, 'id_grado' => 3, 'capacidad' => 30]], 'error' => null, 'status' => 200];
+        }
+        return ['data' => [['id_seccion' => 1, 'id_grado' => 1, 'nombre_seccion' => 'A', 'capacidad' => 30, 'id_aula' => 1, 'estado' => 'activo']], 'error' => null, 'status' => 200];
+    }
+
+    if (str_contains($url, '/rest/v1/Inscripciones') && $method === 'GET') {
+        if (str_contains($url, 'id_estudiante=eq.99')) {
+            return ['data' => [['id_inscripcion' => 44]], 'error' => null, 'status' => 200];
+        }
+        if (str_contains($url, 'id_seccion=eq.1') && str_contains($url, 'id_periodo=eq.2')) {
+            return ['data' => [['id_inscripcion' => 1], ['id_inscripcion' => 2]], 'error' => null, 'status' => 200];
+        }
+        if (str_contains($url, 'id_inscripcion=eq.10')) {
+            return ['data' => [['id_inscripcion' => 10, 'id_estudiante' => 5, 'id_periodo' => 1, 'id_grado' => 1, 'id_seccion' => 1, 'fecha_inscripcion' => '2026-10-01', 'estado' => 'pendiente']], 'error' => null, 'status' => 200];
+        }
+        return ['data' => [], 'error' => null, 'status' => 200];
     }
 
     if (str_contains($url, '/rest/v1/Turnos') && $method === 'GET') {
@@ -299,6 +325,63 @@ $resCrearSeccionSinAula = $router->dispatch([
     'body' => ['id_grado' => 1, 'nombre_seccion' => 'B', 'capacidad' => 30],
 ]);
 assertSame(400, $resCrearSeccionSinAula['status'], 'No se crea sección sin aula asignada');
+
+$resEstCedulaNegativa = $router->dispatch([
+    'method' => 'POST',
+    'path' => '/api/secretaria/estudiantes',
+    'headers' => ['Authorization' => "Bearer {$tokenSecre}"],
+    'body' => ['cedula_escolar' => '-1234', 'nombres' => 'Ana', 'apellidos' => 'Ruiz', 'fecha_nacimiento' => '2018-05-10'],
+]);
+assertSame(400, $resEstCedulaNegativa['status'], 'Secretaría rechaza cédula escolar negativa');
+
+$resInscGradoIncorrecto = $router->dispatch([
+    'method' => 'POST',
+    'path' => '/api/secretaria/inscripciones',
+    'headers' => ['Authorization' => "Bearer {$tokenSecre}"],
+    'body' => ['id_estudiante' => 5, 'id_periodo' => 1, 'id_grado' => 1, 'id_seccion' => 2],
+]);
+assertSame(400, $resInscGradoIncorrecto['status'], 'Inscripción rechaza sección que no pertenece al grado');
+
+$resInscDuplicada = $router->dispatch([
+    'method' => 'POST',
+    'path' => '/api/secretaria/inscripciones',
+    'headers' => ['Authorization' => "Bearer {$tokenSecre}"],
+    'body' => ['id_estudiante' => 99, 'id_periodo' => 1, 'id_grado' => 1, 'id_seccion' => 1],
+]);
+assertSame(409, $resInscDuplicada['status'], 'Inscripción rechaza estudiante duplicado en mismo período');
+
+$resInscLlena = $router->dispatch([
+    'method' => 'POST',
+    'path' => '/api/secretaria/inscripciones',
+    'headers' => ['Authorization' => "Bearer {$tokenSecre}"],
+    'body' => ['id_estudiante' => 5, 'id_periodo' => 2, 'id_grado' => 1, 'id_seccion' => 1],
+]);
+assertSame(409, $resInscLlena['status'], 'Inscripción respeta capacidad máxima de la sección');
+
+$resCrearRepSecre = $router->dispatch([
+    'method' => 'POST',
+    'path' => '/api/secretaria/representantes',
+    'headers' => ['Authorization' => "Bearer {$tokenSecre}"],
+    'body' => ['cedula' => 'V-12345678', 'Nombres' => 'Maria', 'Apellidos' => 'Lopez', 'nombre_usuario' => 'mlopez', 'correo' => 'maria@escuela.edu', 'password' => 'Clave123'],
+]);
+assertSame(201, $resCrearRepSecre['status'], 'Secretaría puede registrar representante con usuario');
+assertTrue(!isset($resCrearRepSecre['body']['usuario']['contraseña']), 'Alta de representante oculta hash de contraseña');
+
+$resVincularRep = $router->dispatch([
+    'method' => 'POST',
+    'path' => '/api/secretaria/estudiante-representante',
+    'headers' => ['Authorization' => "Bearer {$tokenSecre}"],
+    'body' => ['id_estudiante' => 5, 'id_representante' => 55, 'parentesco' => 'Madre', 'es_principal' => true],
+]);
+assertSame(201, $resVincularRep['status'], 'Secretaría puede vincular estudiante y representante');
+
+$resActualizarInsc = $router->dispatch([
+    'method' => 'PUT',
+    'path' => '/api/secretaria/inscripciones/10',
+    'headers' => ['Authorization' => "Bearer {$tokenSecre}"],
+    'body' => ['estado' => 'aprobada'],
+]);
+assertSame(200, $resActualizarInsc['status'], 'Secretaría puede actualizar una inscripción');
 
 // 10. Representante: resumen
 $tokenRep = Session::iniciar(['id_usuario' => 50, 'id_rol' => 5, 'Nombre_rol' => 'Representante']);

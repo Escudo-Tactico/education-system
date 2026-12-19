@@ -84,13 +84,21 @@ function registrarRutasApi(Router $router, ?SupabaseClient $supabase): void
     $mwSecretaria = [$tokenMw, AuthMiddleware::permitirRoles('secretaria')];
     $router->get('/api/secretaria/estudiantes', [$secretaria, 'listarEstudiantes'], $mwSecretaria);
     $router->post('/api/secretaria/estudiantes', [$secretaria, 'registrarEstudiante'], array_merge($mwSecretaria, $auditar('REGISTRAR_ESTUDIANTE', fn (array $r) => 'Registro de estudiante: ' . ($r['body']['cedula_escolar'] ?? ''))));
+    $router->put('/api/secretaria/estudiantes/:id', [$secretaria, 'actualizarEstudiante'], array_merge($mwSecretaria, $auditar('ACTUALIZAR_ESTUDIANTE', fn (array $r) => 'Actualización de estudiante #' . ($r['params']['id'] ?? ''))));
+    $router->get('/api/secretaria/representantes', [$secretaria, 'listarRepresentantes'], $mwSecretaria);
+    $router->post('/api/secretaria/representantes', [$secretaria, 'crearRepresentante'], array_merge($mwSecretaria, $auditar('CREAR_REPRESENTANTE', fn (array $r) => 'Registro de representante C.I. ' . ($r['body']['cedula'] ?? ''))));
+    $router->post('/api/secretaria/estudiante-representante', [$secretaria, 'vincularRepresentante'], array_merge($mwSecretaria, $auditar('VINCULAR_REPRESENTANTE', fn (array $r) => 'Vínculo estudiante #' . ($r['body']['id_estudiante'] ?? '') . ' con representante #' . ($r['body']['id_representante'] ?? ''))));
     $router->get('/api/secretaria/secciones', [$secretaria, 'listarSecciones'], $mwSecretaria);
     $router->post('/api/secretaria/secciones', [$secretaria, 'crearSeccion'], array_merge($mwSecretaria, $auditar('CREAR_SECCION', fn (array $r) => 'Creación de sección: ' . ($r['body']['nombre_seccion'] ?? ''))));
+    $router->put('/api/secretaria/secciones/:id', [$secretaria, 'actualizarSeccion'], array_merge($mwSecretaria, $auditar('ACTUALIZAR_SECCION', fn (array $r) => 'Actualización de sección #' . ($r['params']['id'] ?? ''))));
     $router->get('/api/secretaria/inscripciones', [$secretaria, 'listarInscripciones'], $mwSecretaria);
     $router->post('/api/secretaria/inscripciones', [$secretaria, 'registrarInscripcion'], array_merge($mwSecretaria, $auditar('REGISTRAR_INSCRIPCION', fn (array $r) => 'Inscripción estudiante #' . ($r['body']['id_estudiante'] ?? ''))));
+    $router->put('/api/secretaria/inscripciones/:id', [$secretaria, 'actualizarInscripcion'], array_merge($mwSecretaria, $auditar('ACTUALIZAR_INSCRIPCION', fn (array $r) => 'Actualización de inscripción #' . ($r['params']['id'] ?? ''))));
+    $router->get('/api/secretaria/inscripciones/:id/recaudos', [$secretaria, 'listarRecaudosPorInscripcion'], $mwSecretaria);
     $router->get('/api/secretaria/documentos', [$secretaria, 'listarDocumentos'], $mwSecretaria);
     $router->post('/api/secretaria/documentos', [$secretaria, 'guardarDocumento'], array_merge($mwSecretaria, $auditar('GUARDAR_DOCUMENTO', 'Registro documental en Secretaría')));
     $router->get('/api/secretaria/horarios', [$secretaria, 'listarHorarios'], $mwSecretaria);
+    $router->get('/api/secretaria/reportes', [$secretaria, 'listarReportes'], $mwSecretaria);
     $router->post('/api/secretaria/reportes', [$secretaria, 'emitirReporte'], array_merge($mwSecretaria, $auditar('EMITIR_REPORTE_SECRETARIA', fn (array $r) => 'Notificación de Secretaría a estudiante #' . ($r['body']['id_estudiante'] ?? ''))));
 
     // Docente
