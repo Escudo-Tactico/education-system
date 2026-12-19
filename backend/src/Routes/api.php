@@ -120,4 +120,7 @@ function registrarRutasApi(Router $router, ?SupabaseClient $supabase): void
     // Representante
     $mwRepresentante = [$tokenMw, AuthMiddleware::permitirRoles('representante', 'representantes')];
     $router->get('/api/representante/resumen', [$representante, 'obtenerResumenRepresentante'], $mwRepresentante);
+    $router->get('/api/representante/horarios', [$representante, 'obtenerHorariosRepresentado'], $mwRepresentante);
+    $router->get('/api/representante/recaudos', [$representante, 'obtenerRecaudosRepresentado'], $mwRepresentante);
+    $router->put('/api/representante/reportes/:id/leido', [$representante, 'marcarReporteLeido'], array_merge($mwRepresentante, $auditar('MARCAR_REPORTE_LEIDO', fn (array $r) => 'Reporte #' . ($r['params']['id'] ?? '') . ' marcado como leído')));
 }

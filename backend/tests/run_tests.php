@@ -131,6 +131,16 @@ $mockTransport = function (string $method, string $url, ?string $jsonBody, array
         return ['data' => [['id_representante_estudiante' => 1, 'id_estudiante' => 201, 'parentesco' => 'Madre', 'es_principal' => 1, 'Estudiantes' => ['id_estudiante' => 201, 'nombres' => 'Luis']]], 'error' => null, 'status' => 200];
     }
 
+    if (str_contains($url, '/rest/v1/Reportes') && $method === 'GET') {
+        if (str_contains($url, 'id_reporte=eq.15')) {
+            return ['data' => [['id_reporte' => 15, 'id_estudiante' => 201, 'leido' => false]], 'error' => null, 'status' => 200];
+        }
+        if (str_contains($url, 'id_reporte=eq.16')) {
+            return ['data' => [['id_reporte' => 16, 'id_estudiante' => 999, 'leido' => false]], 'error' => null, 'status' => 200];
+        }
+        return ['data' => [], 'error' => null, 'status' => 200];
+    }
+
     if (str_contains($url, '/rest/v1/Solicitudes_modificacion') && $method === 'GET') {
         if (str_contains($url, 'id_solicitud=eq.5')) {
             return ['data' => [['id_solicitud' => 5, 'id_calificacion' => 88, 'nota_anterior' => 14, 'nota_nueva' => 19, 'estado' => 'pendiente']], 'error' => null, 'status' => 200];
@@ -494,6 +504,38 @@ $resRep = $router->dispatch([
 ]);
 assertSame(200, $resRep['status'], 'GET /api/representante/resumen devuelve 200');
 assertSame(201, $resRep['body']['estudiantes'][0]['id_estudiante'] ?? null, 'Resumen representante incluye estudiante vinculado');
+
+$resRepHorarios = $router->dispatch([
+    'method' => 'GET',
+    'path' => '/api/representante/horarios',
+    'headers' => ['Authorization' => "Bearer {$tokenRep}"],
+    'body' => [],
+]);
+assertSame(200, $resRepHorarios['status'], 'GET /api/representante/horarios devuelve 200');
+
+$resRepRecaudos = $router->dispatch([
+    'method' => 'GET',
+    'path' => '/api/representante/recaudos',
+    'headers' => ['Authorization' => "Bearer {$tokenRep}"],
+    'body' => [],
+]);
+assertSame(200, $resRepRecaudos['status'], 'GET /api/representante/recaudos devuelve 200');
+
+$resMarcarLeidoOk = $router->dispatch([
+    'method' => 'PUT',
+    'path' => '/api/representante/reportes/15/leido',
+    'headers' => ['Authorization' => "Bearer {$tokenRep}"],
+    'body' => [],
+]);
+assertSame(200, $resMarcarLeidoOk['status'], 'Representante puede marcar reporte de su representado como leído');
+
+$resMarcarLeidoAjeno = $router->dispatch([
+    'method' => 'PUT',
+    'path' => '/api/representante/reportes/16/leido',
+    'headers' => ['Authorization' => "Bearer {$tokenRep}"],
+    'body' => [],
+]);
+assertSame(403, $resMarcarLeidoAjeno['status'], 'Representante no puede marcar reporte de otro estudiante');
 
 // 11. Logout invalida sesión
 $resLogout = $router->dispatch([
