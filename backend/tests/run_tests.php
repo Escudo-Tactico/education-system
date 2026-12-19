@@ -131,6 +131,16 @@ $mockTransport = function (string $method, string $url, ?string $jsonBody, array
         return ['data' => [['id_representante_estudiante' => 1, 'id_estudiante' => 201, 'parentesco' => 'Madre', 'es_principal' => 1, 'Estudiantes' => ['id_estudiante' => 201, 'nombres' => 'Luis']]], 'error' => null, 'status' => 200];
     }
 
+    if (str_contains($url, '/rest/v1/Solicitudes_modificacion') && $method === 'GET') {
+        if (str_contains($url, 'id_solicitud=eq.5')) {
+            return ['data' => [['id_solicitud' => 5, 'id_calificacion' => 88, 'nota_anterior' => 14, 'nota_nueva' => 19, 'estado' => 'pendiente']], 'error' => null, 'status' => 200];
+        }
+        if (str_contains($url, 'id_solicitud=eq.6')) {
+            return ['data' => [['id_solicitud' => 6, 'id_calificacion' => 88, 'nota_anterior' => 14, 'nota_nueva' => 18, 'estado' => 'aprobada']], 'error' => null, 'status' => 200];
+        }
+        return ['data' => [], 'error' => null, 'status' => 200];
+    }
+
     if (str_contains($url, '/rest/v1/Solicitudes_modificacion') && $method === 'PATCH') {
         return ['data' => ['id_solicitud' => 5, 'id_calificacion' => 88, 'nota_nueva' => 19, 'estado' => 'aprobada'], 'error' => null, 'status' => 200];
     }
@@ -307,6 +317,39 @@ $resAprobarSol = $router->dispatch([
     'body' => ['estado' => 'aprobada'],
 ]);
 assertSame(200, $resAprobarSol['status'], 'PUT /api/director/solicitudes/5 devuelve 200');
+
+$resSolYaProcesada = $router->dispatch([
+    'method' => 'PUT',
+    'path' => '/api/director/solicitudes/6',
+    'headers' => ['Authorization' => "Bearer {$tokenDirector}"],
+    'body' => ['estado' => 'rechazada'],
+]);
+assertSame(409, $resSolYaProcesada['status'], 'No se puede volver a resolver una solicitud ya procesada');
+
+$resGradoWhitelist = $router->dispatch([
+    'method' => 'POST',
+    'path' => '/api/director/grados',
+    'headers' => ['Authorization' => "Bearer {$tokenDirector}"],
+    'body' => ['nombre_grado' => '1er Grado', 'campo_malicioso' => 'ignorado'],
+]);
+assertSame(201, $resGradoWhitelist['status'], 'Director puede crear grado');
+assertTrue(!isset($resGradoWhitelist['body']['registro']['campo_malicioso']), 'Catalogo filtra campos no permitidos');
+
+$resTurnoInvalidoDir = $router->dispatch([
+    'method' => 'POST',
+    'path' => '/api/director/turnos',
+    'headers' => ['Authorization' => "Bearer {$tokenDirector}"],
+    'body' => ['nombre_turno' => 'Tarde', 'hora_inicio' => '17:00', 'hora_fin' => '13:00'],
+]);
+assertSame(400, $resTurnoInvalidoDir['status'], 'Turno rechaza hora_fin menor o igual a hora_inicio');
+
+$resDocenteCedulaNeg = $router->dispatch([
+    'method' => 'POST',
+    'path' => '/api/director/docentes',
+    'headers' => ['Authorization' => "Bearer {$tokenDirector}"],
+    'body' => ['cedula' => '-12345', 'nombres' => 'Luis', 'apellidos' => 'Díaz'],
+]);
+assertSame(400, $resDocenteCedulaNeg['status'], 'Director rechaza cédula negativa en docente');
 
 // 9. Secretaría: checklist de recaudos
 $resChecklist = $router->dispatch([

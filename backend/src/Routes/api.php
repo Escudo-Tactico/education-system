@@ -71,11 +71,16 @@ function registrarRutasApi(Router $router, ?SupabaseClient $supabase): void
     $mwDirector = [$tokenMw, AuthMiddleware::permitirRoles('direccion', 'director')];
     $router->get('/api/director/docentes', [$director, 'listarDocentes'], $mwDirector);
     $router->post('/api/director/docentes', [$director, 'crearDocente'], array_merge($mwDirector, $auditar('CREAR_DOCENTE', fn (array $r) => 'Registro de docente C.I. ' . ($r['body']['cedula'] ?? ''))));
+    $router->put('/api/director/docentes/:id', [$director, 'actualizarDocente'], array_merge($mwDirector, $auditar('ACTUALIZAR_DOCENTE', fn (array $r) => 'Actualización de docente #' . ($r['params']['id'] ?? ''))));
     $router->get('/api/director/catalogo', [$director, 'listarCatalogoAcademico'], $mwDirector);
     $router->post('/api/director/grados', [$director, 'crearGrado'], array_merge($mwDirector, $auditar('CREAR_GRADO', fn (array $r) => 'Registro de grado: ' . ($r['body']['nombre_grado'] ?? ''))));
+    $router->put('/api/director/grados/:id', [$director, 'actualizarGrado'], array_merge($mwDirector, $auditar('ACTUALIZAR_GRADO', fn (array $r) => 'Actualización de grado #' . ($r['params']['id'] ?? ''))));
     $router->post('/api/director/asignaturas', [$director, 'crearAsignatura'], array_merge($mwDirector, $auditar('CREAR_ASIGNATURA', fn (array $r) => 'Registro de asignatura: ' . ($r['body']['nombre_asignatura'] ?? ''))));
+    $router->put('/api/director/asignaturas/:id', [$director, 'actualizarAsignatura'], array_merge($mwDirector, $auditar('ACTUALIZAR_ASIGNATURA', fn (array $r) => 'Actualización de asignatura #' . ($r['params']['id'] ?? ''))));
     $router->post('/api/director/aulas', [$director, 'crearAula'], array_merge($mwDirector, $auditar('CREAR_AULA', fn (array $r) => 'Registro de aula: ' . ($r['body']['nombre_aula'] ?? ''))));
+    $router->put('/api/director/aulas/:id', [$director, 'actualizarAula'], array_merge($mwDirector, $auditar('ACTUALIZAR_AULA', fn (array $r) => 'Actualización de aula #' . ($r['params']['id'] ?? ''))));
     $router->post('/api/director/turnos', [$director, 'crearTurno'], array_merge($mwDirector, $auditar('CREAR_TURNO', fn (array $r) => 'Registro de turno: ' . ($r['body']['nombre_turno'] ?? ''))));
+    $router->put('/api/director/turnos/:id', [$director, 'actualizarTurno'], array_merge($mwDirector, $auditar('ACTUALIZAR_TURNO', fn (array $r) => 'Actualización de turno #' . ($r['params']['id'] ?? ''))));
     $router->get('/api/director/solicitudes', [$director, 'listarSolicitudesModificacion'], $mwDirector);
     $router->put('/api/director/solicitudes/:id', [$director, 'resolverSolicitudModificacion'], array_merge($mwDirector, $auditar('RESOLVER_SOLICITUD_NOTA', fn (array $r) => 'Resolución solicitud #' . ($r['params']['id'] ?? '') . ' -> ' . ($r['body']['estado'] ?? ''))));
     $router->get('/api/director/bitacora', [$director, 'consultarBitacora'], $mwDirector);
