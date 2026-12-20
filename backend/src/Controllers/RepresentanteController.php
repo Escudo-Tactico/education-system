@@ -198,7 +198,7 @@ final class RepresentanteController extends BaseController
 
         $repRes = $this->supabase->select(
             'reportes',
-            'id_reporte,id_estudiante,id_representante,leido',
+            'id_reporte,id_estudiante,id_representante,estado_lectura',
             ['id_reporte' => "eq.{$idReporte}"],
             ['maybeSingle' => true]
         );
@@ -219,7 +219,7 @@ final class RepresentanteController extends BaseController
 
         $updRes = $this->supabase->update(
             'reportes',
-            ['leido' => true, 'fecha_lectura' => gmdate('c')],
+            ['estado_lectura' => 'LEIDO', 'fecha_lectura' => gmdate('c')],
             ['id_reporte' => "eq.{$idReporte}"],
             true
         );
@@ -262,7 +262,7 @@ final class RepresentanteController extends BaseController
 
         $vinculosRes = $this->supabase->select(
             'estudiante_representante',
-            'id_representante_estudiante,id_estudiante,parentesco,es_principal,estudiantes(*)',
+            'id_estudiante_representante,id_estudiante,parentesco,es_principal,estudiantes(*)',
             ['id_representante' => 'eq.' . $representante['id_representante']]
         );
         if ($vinculosRes['error'] !== null) {
