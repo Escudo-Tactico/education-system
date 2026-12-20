@@ -9,10 +9,12 @@ use App\Middlewares\AuthMiddleware;
 use App\Security\PasswordHasher;
 
 /**
- * Controlador de Superadministrador: usuarios, roles, períodos, portal y bitácora.
+ * Controlador de Superadministrador: usuarios, roles, horarios, períodos, portal y bitácora.
  */
 final class SuperadminController extends BaseController
 {
+    private const PATRON_HORA = '/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/';
+
     private function obtenerRolId(string $nombre): ?int
     {
         $res = $this->supabase->selectPrivileged('roles', 'id_rol,nombre_rol', ['nombre_rol' => 'eq.' . strtoupper($nombre)], ['maybeSingle' => true]);
@@ -77,7 +79,8 @@ final class SuperadminController extends BaseController
             return Http::json(['mensaje' => 'Nombres, apellidos y nombre de usuario son obligatorios (mínimo 2 caracteres).'], 400);
         }
         if (!filter_var($correo, FILTER_VALIDATE_EMAIL)) return Http::json(['mensaje' => 'Ingresa un correo electrónico válido.'], 400);
-        if (strlen($password) < 12) return Http::json(['mensaje' => 'La contraseña inicial debe tener al menos 12 caracteres.'], 400);
+        $longitudPassword = function_exists('mb_strlen') ? mb_strlen($password, 'UTF-8') : strlen($password);
+        if ($longitudPassword < 12) return Http::json(['mensaje' => 'La contraseña inicial debe tener al menos 12 caracteres.'], 400);
         if ($idRol === false || $idRol < 1) return Http::json(['mensaje' => 'Selecciona un rol institucional válido.'], 400);
 
         $rol = $this->supabase->selectPrivileged('roles', 'id_rol,nombre_rol', ['id_rol' => 'eq.' . $idRol], ['maybeSingle' => true]);
@@ -131,8 +134,8 @@ final class SuperadminController extends BaseController
     {
         if ($err = $this->asegurarDb()) return $err;
         if ($err = $this->asegurarClaveAdministrativa()) return $err;
-        $id = filter_var($req['params']['id'] ?? null, FILTER_VALIDATE_INT);
-        if ($id === false || $id < 1) return Http::json(['mensaje' => 'Identificador de usuario inválido.'], 400);
+        $id = $this->enteroPositivo($req['params']['id'] ?? null);
+        if ($id === null) return Http::json(['mensaje' => 'Identificador de usuario inválido.'], 400);
         $body = $req['body'] ?? [];
         $actual = $this->supabase->selectPrivileged('usuarios', 'id_usuario,id_rol,estado', ['id_usuario' => 'eq.' . $id], ['maybeSingle' => true]);
         if ($actual['error'] !== null || !is_array($actual['data'])) return Http::json(['mensaje' => 'No se encontró el usuario solicitado.'], 404);
@@ -198,9 +201,74 @@ final class SuperadminController extends BaseController
         return Http::json(['mensaje' => 'Los roles y sus permisos son parte de la configuración central del sistema. No se permite crear roles personalizados desde este módulo.'], 403);
     }
 
+    public function listarHorarios(array $req): array
+    {
+        if ($err = $this->asegurarDb()) {
+            return $err;
+        }
+        if ($err = $this->asegurarClaveAdministrativa()) {
+            return $err;
+        }
+
+        $res = $this->supabase->selectPrivileged(
+            'turnos',
+            'id_turno,nombre_turno,hora_inicio,hora_fin,estado',
+            [],
+            ['order' => 'id_turno.asc']
+        );
+        if ($res['error'] !== null) {
+            return $this->logAndRespondError('SuperadminController::listarHorarios', $res['error'], 'No se pudieron consultar los horarios.', 500);
+        }
+
+        return Http::json(['horarios' => $res['data'] ?? []], 200);
+    }
+
+    public function actualizarHorario(array $req): array
+    {
+        if ($err = $this->asegurarDb()) {
+            return $err;
+        }
+        if ($err = $this->asegurarClaveAdministrativa()) {
+            return $err;
+        }
+
+        $id = $this->enteroPositivo($req['params']['id'] ?? null);
+        $body = $req['body'] ?? [];
+        $nombre = trim((string) ($body['nombre_turno'] ?? ''));
+        $horaInicio = trim((string) ($body['hora_inicio'] ?? ''));
+        $horaFin = trim((string) ($body['hora_fin'] ?? ''));
+
+        if ($id === null || $nombre === ''
+            || preg_match(self::PATRON_HORA, $horaInicio) !== 1
+            || preg_match(self::PATRON_HORA, $horaFin) !== 1) {
+            return Http::json(['mensaje' => 'Selecciona un turno e indica nombre, hora de inicio y hora de fin válidos.'], 400);
+        }
+
+        $inicioMinutos = (int) substr($horaInicio, 0, 2) * 60 + (int) substr($horaInicio, 3, 2);
+        $finMinutos = (int) substr($horaFin, 0, 2) * 60 + (int) substr($horaFin, 3, 2);
+        if ($inicioMinutos >= $finMinutos) {
+            return Http::json(['mensaje' => 'La hora de fin debe ser posterior a la hora de inicio.'], 400);
+        }
+
+        $res = $this->supabase->updatePrivileged(
+            'turnos',
+            ['nombre_turno' => $nombre, 'hora_inicio' => $horaInicio, 'hora_fin' => $horaFin],
+            ['id_turno' => "eq.{$id}"],
+            true
+        );
+        if ($res['error'] !== null) {
+            return $this->logAndRespondError('SuperadminController::actualizarHorario', $res['error'], 'No se pudo actualizar el horario.', 400);
+        }
+
+        return Http::json(['mensaje' => 'Horario actualizado correctamente.', 'horario' => $res['data']], 200);
+    }
+
     public function listarPeriodos(array $req): array
     {
         if ($err = $this->asegurarDb()) {
+            return $err;
+        }
+        if ($err = $this->asegurarClaveAdministrativa()) {
             return $err;
         }
 
@@ -223,6 +291,9 @@ final class SuperadminController extends BaseController
         if ($err = $this->asegurarDb()) {
             return $err;
         }
+        if ($err = $this->asegurarClaveAdministrativa()) {
+            return $err;
+        }
 
         $body = $req['body'] ?? [];
         $nombre = trim((string) ($body['nombre_periodo'] ?? ''));
@@ -230,12 +301,7 @@ final class SuperadminController extends BaseController
         $fin = (string) ($body['fecha_fin'] ?? '');
         $estado = in_array(strtolower((string) ($body['estado'] ?? 'true')), ['1', 'true', 'activo', 'si', 'yes'], true);
 
-        $fechaInicio = \DateTimeImmutable::createFromFormat('!Y-m-d', $inicio);
-        $fechaFin = \DateTimeImmutable::createFromFormat('!Y-m-d', $fin);
-        if ($nombre === '' || !$fechaInicio || !$fechaFin ||
-            $fechaInicio->format('Y-m-d') !== $inicio ||
-            $fechaFin->format('Y-m-d') !== $fin ||
-            $fechaFin <= $fechaInicio) {
+        if ($nombre === '' || !$this->fechaValida($inicio) || !$this->fechaValida($fin) || $fin <= $inicio) {
             return Http::json(['mensaje' => 'Completa un nombre y un rango válido de fechas; la fecha final debe ser posterior a la inicial.'], 400);
         }
 
@@ -256,6 +322,9 @@ final class SuperadminController extends BaseController
     public function guardarFotoGaleria(array $req): array
     {
         if ($err = $this->asegurarDb()) {
+            return $err;
+        }
+        if ($err = $this->asegurarClaveAdministrativa()) {
             return $err;
         }
 
@@ -282,7 +351,7 @@ final class SuperadminController extends BaseController
             : $this->supabase->insertPrivileged('galeria', $registro);
 
         if ($res['error'] !== null) {
-            return $this->logAndRespondError('SuperadminController::guardarFotoGaleria', $res['error'], 'No se pudo guardar la imagen en Galeria.', 400);
+            return $this->logAndRespondError('SuperadminController::guardarFotoGaleria', $res['error'], 'No se pudo guardar la imagen en galería.', 400);
         }
 
         return Http::json(['mensaje' => 'Imagen de galería guardada.', 'foto' => $res['data']], $idFoto ? 200 : 201);
@@ -291,6 +360,9 @@ final class SuperadminController extends BaseController
     public function guardarInformacionInstitucional(array $req): array
     {
         if ($err = $this->asegurarDb()) {
+            return $err;
+        }
+        if ($err = $this->asegurarClaveAdministrativa()) {
             return $err;
         }
 
@@ -326,6 +398,9 @@ final class SuperadminController extends BaseController
     public function consultarBitacora(array $req): array
     {
         if ($err = $this->asegurarDb()) {
+            return $err;
+        }
+        if ($err = $this->asegurarClaveAdministrativa()) {
             return $err;
         }
 

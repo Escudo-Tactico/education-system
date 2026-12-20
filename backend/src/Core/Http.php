@@ -34,13 +34,21 @@ final class Http
     public static function applyCors(?string $requestOrigin = null, string $method = 'GET'): bool
     {
         $allowedRaw = Env::get('CORS_ALLOWED_ORIGINS', '');
-        $allowedList = array_values(array_filter(array_map('trim', explode(',', (string) $allowedRaw))));
+
+        $allowedList = array_values(
+            array_filter(
+                array_map('trim', explode(',', (string) $allowedRaw))
+            )
+        );
+
         $origin = $requestOrigin ?? ($_SERVER['HTTP_ORIGIN'] ?? '');
 
         if (!self::$testMode) {
             if ($allowedList === [] || in_array('*', $allowedList, true)) {
-                // En desarrollo local se permite origen específico si existe, o * si no hay lista restrictiva
-                if ($origin !== '' && (Env::get('APP_ENV', 'development') !== 'production')) {
+                if (
+                    $origin !== ''
+                    && Env::get('APP_ENV', 'development') !== 'production'
+                ) {
                     header("Access-Control-Allow-Origin: {$origin}");
                     header('Vary: Origin');
                 } elseif (Env::get('APP_ENV', 'development') !== 'production') {
@@ -59,8 +67,12 @@ final class Http
             if (!self::$testMode) {
                 http_response_code(204);
             } else {
-                self::$testResponse = ['status' => 204, 'body' => null];
+                self::$testResponse = [
+                    'status' => 204,
+                    'body' => null,
+                ];
             }
+
             return true;
         }
 
@@ -70,24 +82,45 @@ final class Http
     public static function json(array $payload, int $status = 200): array
     {
         if (self::$testMode) {
-            self::$testResponse = ['status' => $status, 'body' => $payload];
+            self::$testResponse = [
+                'status' => $status,
+                'body' => $payload,
+            ];
+
             return self::$testResponse;
         }
 
         http_response_code($status);
         header('Content-Type: application/json; charset=utf-8');
-        echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        return ['status' => $status, 'body' => $payload];
+
+        echo json_encode(
+            $payload,
+            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+        );
+
+        return [
+            'status' => $status,
+            'body' => $payload,
+        ];
     }
 
+    /**
+     * Lee y decodifica el cuerpo JSON de una petición HTTP.
+     */
     public static function readJsonBody(?string $rawInput = null): array
     {
         $raw = $rawInput ?? file_get_contents('php://input');
-        if ($raw === false || trim($raw) === '') {
+
+        if (!is_string($raw) || trim($raw) === '') {
             return [];
         }
 
         $decoded = json_decode($raw, true);
-        return is_array($decoded) ? $decoded : [];
+
+        if (json_last_error() !== JSON_ERROR_NONE || !is_array($decoded)) {
+            return [];
+        }
+
+        return $decoded;
     }
 }

@@ -73,6 +73,40 @@ final class SupabaseClient
             $legacyBearer === null
         );
     }
+    public function authAdminUpdateUserPassword(string $userId, string $password): array
+    {
+    if (!$this->hasAdminKey()) {
+        return [
+            'data' => null,
+            'error' => 'Falta configurar SUPABASE_SECRET_KEY en el servidor.',
+            'status' => 503,
+        ];
+    }
+
+    $userId = trim($userId);
+
+    if ($userId === '' || $password === '') {
+        return [
+            'data' => null,
+            'error' => 'Se requiere el UUID y la contraseña.',
+            'status' => 400,
+        ];
+    }
+
+    $legacyBearer = str_starts_with($this->adminKey, 'sb_secret_')
+        ? null
+        : $this->adminKey;
+
+    return $this->request(
+        'PUT',
+        $this->baseUrl . '/auth/v1/admin/users/' . rawurlencode($userId),
+        ['password' => $password],
+        [],
+        $legacyBearer,
+        $this->adminKey,
+        $legacyBearer === null
+    );
+}
 
     public function authAdminDeleteUser(string $userId): array
     {
@@ -140,6 +174,20 @@ final class SupabaseClient
         $url = $this->tableUrl($table) . ($queryParts ? '?' . implode('&', $queryParts) : '');
         $legacyBearer = str_starts_with($this->adminKey, 'sb_secret_') ? null : $this->adminKey;
         return $this->request('PATCH', $url, $values, $headers, $legacyBearer, $this->adminKey, $legacyBearer === null);
+    }
+
+    /** Eliminación privilegiada: reservar para compensaciones y rollback en operaciones administrativas. */
+    public function deletePrivileged(string $table, array $filters): array
+    {
+        if (!$this->hasAdminKey()) return ['data' => null, 'error' => 'Falta configurar SUPABASE_SECRET_KEY en el servidor.', 'status' => 503];
+        if ($filters === []) return ['data' => null, 'error' => 'Se requiere al menos un filtro para eliminar registros.', 'status' => 400];
+        $queryParts = [];
+        foreach ($filters as $column => $condition) {
+            $queryParts[] = rawurlencode((string) $column) . '=' . $this->encodeFilterValue((string) $condition);
+        }
+        $url = $this->tableUrl($table) . '?' . implode('&', $queryParts);
+        $legacyBearer = str_starts_with($this->adminKey, 'sb_secret_') ? null : $this->adminKey;
+        return $this->request('DELETE', $url, null, [], $legacyBearer, $this->adminKey, $legacyBearer === null);
     }
 
     public function authSignInWithPassword(string $email, string $password): array

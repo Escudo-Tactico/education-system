@@ -18,6 +18,7 @@ if (PHP_SAPI !== 'cli') {
 $tests = [
     __DIR__ . '/auth_tests.php',
     __DIR__ . '/superadmin_tests.php',
+    __DIR__ . '/asistencia_tests.php',
 ];
 
 foreach ($tests as $test) {
