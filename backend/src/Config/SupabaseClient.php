@@ -5,14 +5,8 @@ declare(strict_types=1);
 namespace App\Config;
 
 use RuntimeException;
+use JsonException;
 
-/**
- * Cliente HTTP Supabase.
- *
- * Las consultas ordinarias heredan el JWT del usuario y respetan RLS.
- * Las operaciones privilegiadas requieren una clave administrativa
- * configurada exclusivamente en el servidor.
- */
 final class SupabaseClient
 {
     private string $baseUrl;
@@ -20,6 +14,44 @@ final class SupabaseClient
     private ?string $accessToken = null;
     private string $adminKey;
     private $transport;
+
+    /**
+     * Buckets institucionales permitidos.
+     */
+    private const STORAGE_BUCKETS = [
+        'documentos-escolares' => [
+            'max_bytes' => 15728640,
+            'mime' => [
+                'application/pdf',
+                'image/jpeg',
+                'image/png',
+            ],
+        ],
+        'fotos-estudiantes' => [
+            'max_bytes' => 5242880,
+            'mime' => [
+                'image/jpeg',
+                'image/png',
+                'image/webp',
+            ],
+        ],
+        'fotos-personal' => [
+            'max_bytes' => 5242880,
+            'mime' => [
+                'image/jpeg',
+                'image/png',
+                'image/webp',
+            ],
+        ],
+        'galeria-institucional' => [
+            'max_bytes' => 10485760,
+            'mime' => [
+                'image/jpeg',
+                'image/png',
+                'image/webp',
+            ],
+        ],
+    ];
 
     public function __construct(
         ?string $baseUrl = null,
@@ -42,7 +74,10 @@ final class SupabaseClient
             )
         );
 
-        $secretKey = trim((string) Env::get('SUPABASE_SECRET_KEY', ''));
+        $secretKey = trim(
+            (string) Env::get('SUPABASE_SECRET_KEY', '')
+        );
+
         $legacyServiceRoleKey = trim(
             (string) Env::get('SUPABASE_SERVICE_ROLE_KEY', '')
         );
@@ -59,7 +94,9 @@ final class SupabaseClient
 
     public static function fromEnv(): ?self
     {
-        $url = trim((string) Env::get('SUPABASE_URL', ''));
+        $url = trim(
+            (string) Env::get('SUPABASE_URL', '')
+        );
 
         $key = trim(
             (string) Env::get(
@@ -68,7 +105,9 @@ final class SupabaseClient
             )
         );
 
-        $secretKey = trim((string) Env::get('SUPABASE_SECRET_KEY', ''));
+        $secretKey = trim(
+            (string) Env::get('SUPABASE_SECRET_KEY', '')
+        );
 
         $legacyServiceRoleKey = trim(
             (string) Env::get('SUPABASE_SERVICE_ROLE_KEY', '')
@@ -91,7 +130,10 @@ final class SupabaseClient
     public function setAccessToken(?string $accessToken): void
     {
         $token = trim((string) $accessToken);
-        $this->accessToken = $token !== '' ? $token : null;
+
+        $this->accessToken = $token !== ''
+            ? $token
+            : null;
     }
 
     public function clearAccessToken(): void
@@ -104,9 +146,6 @@ final class SupabaseClient
         return $this->adminKey !== '';
     }
 
-    /**
-     * Comprueba que un identificador tenga formato UUID.
-     */
     private function isValidUuid(string $uuid): bool
     {
         return preg_match(
@@ -116,10 +155,8 @@ final class SupabaseClient
     }
 
     /**
-     * Obtiene el Bearer correspondiente a la clave administrativa.
-     *
-     * Las claves sb_secret_ se envían como apikey y no como Bearer.
-     * Las claves antiguas service_role conservan compatibilidad.
+     * Las claves sb_secret_ se envían como apikey.
+     * Las claves service_role antiguas también se envían como Bearer.
      */
     private function adminBearer(): ?string
     {
@@ -128,23 +165,47 @@ final class SupabaseClient
             : $this->adminKey;
     }
 
-    /**
-     * Crea una identidad mediante Auth Admin API.
-     */
+    private function adminHeaders(): array
+    {
+        $bearer = $this->adminBearer();
+
+        return [
+            'bearer' => $bearer,
+            'apiKey' => $this->adminKey,
+            'skipAuthorization' => $bearer === null,
+        ];
+    }
+
+    private function errorResponse(
+        string $message,
+        int $status
+    ): array {
+        return [
+            'data' => null,
+            'error' => $message,
+            'status' => $status,
+        ];
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | AUTH ADMIN
+    |--------------------------------------------------------------------------
+    */
+
     public function authAdminCreateUser(
         string $email,
         string $password,
         bool $emailConfirmed = true
     ): array {
         if (!$this->hasAdminKey()) {
-            return [
-                'data' => null,
-                'error' => 'Falta configurar SUPABASE_SECRET_KEY en el servidor.',
-                'status' => 503,
-            ];
+            return $this->errorResponse(
+                'Falta configurar SUPABASE_SECRET_KEY en el servidor.',
+                503
+            );
         }
 
-        $legacyBearer = $this->adminBearer();
+        $admin = $this->adminHeaders();
 
         return $this->request(
             'POST',
@@ -155,300 +216,88 @@ final class SupabaseClient
                 'email_confirm' => $emailConfirmed,
             ],
             [],
-            $legacyBearer,
-            $this->adminKey,
-            $legacyBearer === null
+            $admin['bearer'],
+            $admin['apiKey'],
+            $admin['skipAuthorization']
         );
     }
 
-    /**
-     * Actualiza la contraseña de una identidad mediante Auth Admin API.
-     */
     public function authAdminUpdateUserPassword(
         string $userId,
         string $password
     ): array {
         if (!$this->hasAdminKey()) {
-            return [
-                'data' => null,
-                'error' => 'Falta configurar SUPABASE_SECRET_KEY en el servidor.',
-                'status' => 503,
-            ];
+            return $this->errorResponse(
+                'Falta configurar SUPABASE_SECRET_KEY en el servidor.',
+                503
+            );
         }
 
         $userId = trim($userId);
 
         if (!$this->isValidUuid($userId)) {
-            return [
-                'data' => null,
-                'error' => 'El UUID del usuario no tiene un formato válido.',
-                'status' => 400,
-            ];
+            return $this->errorResponse(
+                'El UUID del usuario no tiene un formato válido.',
+                400
+            );
         }
 
         if ($password === '') {
-            return [
-                'data' => null,
-                'error' => 'Se requiere una contraseña.',
-                'status' => 400,
-            ];
+            return $this->errorResponse(
+                'Se requiere una contraseña.',
+                400
+            );
         }
 
-        $legacyBearer = $this->adminBearer();
+        $admin = $this->adminHeaders();
 
         return $this->request(
             'PUT',
             $this->baseUrl . '/auth/v1/admin/users/' . rawurlencode($userId),
             ['password' => $password],
             [],
-            $legacyBearer,
-            $this->adminKey,
-            $legacyBearer === null
+            $admin['bearer'],
+            $admin['apiKey'],
+            $admin['skipAuthorization']
         );
     }
 
-    /**
-     * Elimina una identidad mediante Auth Admin API.
-     */
     public function authAdminDeleteUser(string $userId): array
     {
         if (!$this->hasAdminKey()) {
-            return [
-                'data' => null,
-                'error' => 'Falta configurar SUPABASE_SECRET_KEY en el servidor.',
-                'status' => 503,
-            ];
+            return $this->errorResponse(
+                'Falta configurar SUPABASE_SECRET_KEY en el servidor.',
+                503
+            );
         }
 
         $userId = trim($userId);
 
         if (!$this->isValidUuid($userId)) {
-            return [
-                'data' => null,
-                'error' => 'El UUID del usuario no tiene un formato válido.',
-                'status' => 400,
-            ];
+            return $this->errorResponse(
+                'El UUID del usuario no tiene un formato válido.',
+                400
+            );
         }
 
-        $legacyBearer = $this->adminBearer();
+        $admin = $this->adminHeaders();
 
         return $this->request(
             'DELETE',
             $this->baseUrl . '/auth/v1/admin/users/' . rawurlencode($userId),
             null,
             [],
-            $legacyBearer,
-            $this->adminKey,
-            $legacyBearer === null
+            $admin['bearer'],
+            $admin['apiKey'],
+            $admin['skipAuthorization']
         );
     }
 
-    /**
-     * Inserta exclusivamente el perfil institucional durante el alta administrativa.
-     */
-    public function insertPrivileged(string $table, array $row): array
-    {
-        if (!$this->hasAdminKey()) {
-            return [
-                'data' => null,
-                'error' => 'Falta configurar SUPABASE_SECRET_KEY en el servidor.',
-                'status' => 503,
-            ];
-        }
-
-        if ($row === []) {
-            return [
-                'data' => null,
-                'error' => 'Se requieren datos para insertar.',
-                'status' => 400,
-            ];
-        }
-
-        $legacyBearer = $this->adminBearer();
-
-        return $this->request(
-            'POST',
-            $this->tableUrl($table),
-            [$row],
-            ['Prefer: return=representation'],
-            $legacyBearer,
-            $this->adminKey,
-            $legacyBearer === null
-        );
-    }
-
-    /**
-     * Consulta privilegiada.
-     * Reservar para controladores protegidos por autorización administrativa.
-     */
-    public function selectPrivileged(
-        string $table,
-        string $columns = '*',
-        array $filters = [],
-        array $options = []
-    ): array {
-        if (!$this->hasAdminKey()) {
-            return [
-                'data' => null,
-                'error' => 'Falta configurar SUPABASE_SECRET_KEY en el servidor.',
-                'status' => 503,
-            ];
-        }
-
-        $queryParts = [
-            'select=' . $this->encodeSelect($columns),
-        ];
-
-        foreach ($filters as $column => $condition) {
-            $queryParts[] = rawurlencode((string) $column)
-                . '='
-                . $this->encodeFilterValue((string) $condition);
-        }
-
-        if (!empty($options['order'])) {
-            $queryParts[] = 'order=' . rawurlencode(
-                (string) $options['order']
-            );
-        }
-
-        if (isset($options['limit'])) {
-            $queryParts[] = 'limit=' . (int) $options['limit'];
-        }
-
-        $legacyBearer = $this->adminBearer();
-
-        $response = $this->request(
-            'GET',
-            $this->tableUrl($table) . '?' . implode('&', $queryParts),
-            null,
-            [],
-            $legacyBearer,
-            $this->adminKey,
-            $legacyBearer === null
-        );
-
-        if (
-            $response['error'] === null
-            && !empty($options['maybeSingle'])
-            && is_array($response['data'])
-        ) {
-            $response['data'] = $response['data'][0] ?? null;
-        }
-
-        return $response;
-    }
-
-    /**
-     * Actualización privilegiada.
-     * Exige filtros y valores para evitar modificaciones masivas accidentales.
-     */
-    public function updatePrivileged(
-        string $table,
-        array $values,
-        array $filters,
-        bool $single = false
-    ): array {
-        if (!$this->hasAdminKey()) {
-            return [
-                'data' => null,
-                'error' => 'Falta configurar SUPABASE_SECRET_KEY en el servidor.',
-                'status' => 503,
-            ];
-        }
-
-        if ($filters === []) {
-            return [
-                'data' => null,
-                'error' => 'Se requiere al menos un filtro para actualizar registros.',
-                'status' => 400,
-            ];
-        }
-
-        if ($values === []) {
-            return [
-                'data' => null,
-                'error' => 'Se requieren valores para actualizar.',
-                'status' => 400,
-            ];
-        }
-
-        $queryParts = [];
-
-        foreach ($filters as $column => $condition) {
-            $queryParts[] = rawurlencode((string) $column)
-                . '='
-                . $this->encodeFilterValue((string) $condition);
-        }
-
-        $headers = ['Prefer: return=representation'];
-
-        if ($single) {
-            $headers[] = 'Accept: application/vnd.pgrst.object+json';
-        }
-
-        $url = $this->tableUrl($table)
-            . '?'
-            . implode('&', $queryParts);
-
-        $legacyBearer = $this->adminBearer();
-
-        return $this->request(
-            'PATCH',
-            $url,
-            $values,
-            $headers,
-            $legacyBearer,
-            $this->adminKey,
-            $legacyBearer === null
-        );
-    }
-
-    /**
-     * Eliminación privilegiada.
-     * Reservar para compensaciones y rollback en operaciones administrativas.
-     */
-    public function deletePrivileged(string $table, array $filters): array
-    {
-        if (!$this->hasAdminKey()) {
-            return [
-                'data' => null,
-                'error' => 'Falta configurar SUPABASE_SECRET_KEY en el servidor.',
-                'status' => 503,
-            ];
-        }
-
-        if ($filters === []) {
-            return [
-                'data' => null,
-                'error' => 'Se requiere al menos un filtro para eliminar registros.',
-                'status' => 400,
-            ];
-        }
-
-        $queryParts = [];
-
-        foreach ($filters as $column => $condition) {
-            $queryParts[] = rawurlencode((string) $column)
-                . '='
-                . $this->encodeFilterValue((string) $condition);
-        }
-
-        $url = $this->tableUrl($table)
-            . '?'
-            . implode('&', $queryParts);
-
-        $legacyBearer = $this->adminBearer();
-
-        return $this->request(
-            'DELETE',
-            $url,
-            null,
-            [],
-            $legacyBearer,
-            $this->adminKey,
-            $legacyBearer === null
-        );
-    }
+    /*
+    |--------------------------------------------------------------------------
+    | AUTH NORMAL
+    |--------------------------------------------------------------------------
+    */
 
     public function authSignInWithPassword(
         string $email,
@@ -484,11 +333,10 @@ final class SupabaseClient
         string $scope = 'local'
     ): array {
         if (!in_array($scope, ['local', 'global', 'others'], true)) {
-            return [
-                'data' => null,
-                'error' => 'Alcance de cierre de sesión no válido.',
-                'status' => 400,
-            ];
+            return $this->errorResponse(
+                'Alcance de cierre de sesión no válido.',
+                400
+            );
         }
 
         return $this->request(
@@ -547,9 +395,12 @@ final class SupabaseClient
         );
     }
 
-    /**
-     * Consulta ordinaria: utiliza el JWT del usuario y respeta RLS.
-     */
+    /*
+    |--------------------------------------------------------------------------
+    | POSTGREST: CONSULTAS
+    |--------------------------------------------------------------------------
+    */
+
     public function select(
         string $table,
         string $columns = '*',
@@ -568,7 +419,7 @@ final class SupabaseClient
 
             if (is_array($condition) && isset($condition['in'])) {
                 $values = array_map(
-                    fn ($value) => is_numeric($value)
+                    static fn ($value) => is_numeric($value)
                         ? (string) $value
                         : '"' . str_replace('"', '\"', (string) $value) . '"',
                     $condition['in']
@@ -619,6 +470,68 @@ final class SupabaseClient
         return $response;
     }
 
+    public function selectPrivileged(
+        string $table,
+        string $columns = '*',
+        array $filters = [],
+        array $options = []
+    ): array {
+        if (!$this->hasAdminKey()) {
+            return $this->errorResponse(
+                'Falta configurar SUPABASE_SECRET_KEY en el servidor.',
+                503
+            );
+        }
+
+        $queryParts = [
+            'select=' . $this->encodeSelect($columns),
+        ];
+
+        foreach ($filters as $column => $condition) {
+            $queryParts[] = rawurlencode((string) $column)
+                . '='
+                . $this->encodeFilterValue((string) $condition);
+        }
+
+        if (!empty($options['order'])) {
+            $queryParts[] = 'order=' . rawurlencode(
+                (string) $options['order']
+            );
+        }
+
+        if (isset($options['limit'])) {
+            $queryParts[] = 'limit=' . (int) $options['limit'];
+        }
+
+        $admin = $this->adminHeaders();
+
+        $response = $this->request(
+            'GET',
+            $this->tableUrl($table) . '?' . implode('&', $queryParts),
+            null,
+            [],
+            $admin['bearer'],
+            $admin['apiKey'],
+            $admin['skipAuthorization']
+        );
+
+        if (
+            $response['error'] === null
+            && !empty($options['maybeSingle'])
+            && is_array($response['data'])
+        ) {
+            $response['data'] = $response['data'][0] ?? null;
+        }
+
+        return $response;
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | POSTGREST: INSERCIONES
+    |--------------------------------------------------------------------------
+    */
+
     public function insert(
         string $table,
         array $rows,
@@ -643,10 +556,43 @@ final class SupabaseClient
         );
     }
 
-    /**
-     * Actualización ordinaria.
-     * Evita ejecutar PATCH sin filtros.
-     */
+    public function insertPrivileged(
+        string $table,
+        array $row
+    ): array {
+        if (!$this->hasAdminKey()) {
+            return $this->errorResponse(
+                'Falta configurar SUPABASE_SECRET_KEY en el servidor.',
+                503
+            );
+        }
+
+        if ($row === []) {
+            return $this->errorResponse(
+                'Se requieren datos para insertar.',
+                400
+            );
+        }
+
+        $admin = $this->adminHeaders();
+
+        return $this->request(
+            'POST',
+            $this->tableUrl($table),
+            [$row],
+            ['Prefer: return=representation'],
+            $admin['bearer'],
+            $admin['apiKey'],
+            $admin['skipAuthorization']
+        );
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | POSTGREST: ACTUALIZACIONES
+    |--------------------------------------------------------------------------
+    */
+
     public function update(
         string $table,
         array $values,
@@ -654,19 +600,17 @@ final class SupabaseClient
         bool $single = false
     ): array {
         if ($filters === []) {
-            return [
-                'data' => null,
-                'error' => 'Se requiere al menos un filtro para actualizar registros.',
-                'status' => 400,
-            ];
+            return $this->errorResponse(
+                'Se requiere al menos un filtro para actualizar registros.',
+                400
+            );
         }
 
         if ($values === []) {
-            return [
-                'data' => null,
-                'error' => 'Se requieren valores para actualizar.',
-                'status' => 400,
-            ];
+            return $this->errorResponse(
+                'Se requieren valores para actualizar.',
+                400
+            );
         }
 
         $queryParts = [];
@@ -683,21 +627,422 @@ final class SupabaseClient
             $headers[] = 'Accept: application/vnd.pgrst.object+json';
         }
 
-        $url = $this->tableUrl($table)
-            . '?'
-            . implode('&', $queryParts);
-
         return $this->request(
             'PATCH',
-            $url,
+            $this->tableUrl($table) . '?' . implode('&', $queryParts),
             $values,
             $headers
         );
     }
 
+    public function updatePrivileged(
+        string $table,
+        array $values,
+        array $filters,
+        bool $single = false
+    ): array {
+        if (!$this->hasAdminKey()) {
+            return $this->errorResponse(
+                'Falta configurar SUPABASE_SECRET_KEY en el servidor.',
+                503
+            );
+        }
+
+        if ($filters === []) {
+            return $this->errorResponse(
+                'Se requiere al menos un filtro para actualizar registros.',
+                400
+            );
+        }
+
+        if ($values === []) {
+            return $this->errorResponse(
+                'Se requieren valores para actualizar.',
+                400
+            );
+        }
+
+        $queryParts = [];
+
+        foreach ($filters as $column => $condition) {
+            $queryParts[] = rawurlencode((string) $column)
+                . '='
+                . $this->encodeFilterValue((string) $condition);
+        }
+
+        $headers = ['Prefer: return=representation'];
+
+        if ($single) {
+            $headers[] = 'Accept: application/vnd.pgrst.object+json';
+        }
+
+        $admin = $this->adminHeaders();
+
+        return $this->request(
+            'PATCH',
+            $this->tableUrl($table) . '?' . implode('&', $queryParts),
+            $values,
+            $headers,
+            $admin['bearer'],
+            $admin['apiKey'],
+            $admin['skipAuthorization']
+        );
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | POSTGREST: ELIMINACIONES
+    |--------------------------------------------------------------------------
+    */
+
+    public function deletePrivileged(
+        string $table,
+        array $filters
+    ): array {
+        if (!$this->hasAdminKey()) {
+            return $this->errorResponse(
+                'Falta configurar SUPABASE_SECRET_KEY en el servidor.',
+                503
+            );
+        }
+
+        if ($filters === []) {
+            return $this->errorResponse(
+                'Se requiere al menos un filtro para eliminar registros.',
+                400
+            );
+        }
+
+        $queryParts = [];
+
+        foreach ($filters as $column => $condition) {
+            $queryParts[] = rawurlencode((string) $column)
+                . '='
+                . $this->encodeFilterValue((string) $condition);
+        }
+
+        $admin = $this->adminHeaders();
+
+        return $this->request(
+            'DELETE',
+            $this->tableUrl($table) . '?' . implode('&', $queryParts),
+            null,
+            [],
+            $admin['bearer'],
+            $admin['apiKey'],
+            $admin['skipAuthorization']
+        );
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | STORAGE: VALIDACIÓN DE ARCHIVOS Y RUTAS
+    |--------------------------------------------------------------------------
+    */
+
+    private function validarStorageObject(
+        string $bucket,
+        string $path
+    ): ?string {
+        if (!isset(self::STORAGE_BUCKETS[$bucket])) {
+            return 'El bucket solicitado no está permitido.';
+        }
+
+        if (
+            $path === ''
+            || $path !== trim($path)
+            || strlen($path) > 1024
+            || str_starts_with($path, '/')
+            || str_contains($path, '\\')
+            || str_contains($path, "\0")
+            || str_contains($path, '?')
+            || str_contains($path, '#')
+        ) {
+            return 'La ruta del archivo no es válida.';
+        }
+
+        $segments = explode('/', $path);
+
+        foreach ($segments as $segment) {
+            if (
+                $segment === ''
+                || $segment === '.'
+                || $segment === '..'
+                || strlen($segment) > 255
+                || preg_match('/[\x00-\x1F\x7F]/', $segment)
+            ) {
+                return 'La ruta contiene segmentos no permitidos.';
+            }
+        }
+
+        return null;
+    }
+
+    private function encodeStoragePath(string $path): string
+    {
+        return implode(
+            '/',
+            array_map('rawurlencode', explode('/', $path))
+        );
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | STORAGE: SUBIR ARCHIVOS
+    |--------------------------------------------------------------------------
+    */
+
+    /**
+     * Sube un objeto utilizando el JWT del usuario autenticado.
+     * Las políticas RLS de Storage determinan si puede realizar la operación.
+     */
+    public function uploadStorageObject(
+        string $bucket,
+        string $path,
+        string $contents,
+        string $contentType,
+        bool $upsert = false
+    ): array {
+        $invalidPath = $this->validarStorageObject($bucket, $path);
+
+        if ($invalidPath !== null) {
+            return $this->errorResponse($invalidPath, 400);
+        }
+
+        $config = self::STORAGE_BUCKETS[$bucket];
+
+        if ($contents === '') {
+            return $this->errorResponse(
+                'El archivo está vacío.',
+                400
+            );
+        }
+
+        if (strlen($contents) > $config['max_bytes']) {
+            return $this->errorResponse(
+                'El archivo supera el tamaño permitido.',
+                413
+            );
+        }
+
+        $contentType = strtolower(trim($contentType));
+
+        if (!in_array($contentType, $config['mime'], true)) {
+            return $this->errorResponse(
+                'El tipo de archivo no está permitido para este bucket.',
+                415
+            );
+        }
+
+        if ($this->accessToken === null || $this->accessToken === '') {
+            return $this->errorResponse(
+                'Se requiere una sesión autenticada para cargar archivos.',
+                401
+            );
+        }
+
+        if (!$this->isConfigured()) {
+            return $this->errorResponse(
+                'El cliente de Supabase no está configurado.',
+                503
+            );
+        }
+
+        $url = $this->baseUrl
+            . '/storage/v1/object/'
+            . rawurlencode($bucket)
+            . '/'
+            . $this->encodeStoragePath($path);
+
+        return $this->request(
+            'POST',
+            $url,
+            $contents,
+            [
+                'x-upsert: ' . ($upsert ? 'true' : 'false'),
+            ],
+            null,
+            null,
+            false,
+            $contentType
+        );
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | STORAGE: ENLACES FIRMADOS
+    |--------------------------------------------------------------------------
+    */
+
+    /**
+     * Genera un enlace temporal para un objeto de un bucket privado.
+     *
+     * La llamada requiere clave administrativa.
+     * Antes de utilizarla, el controlador debe autorizar el acceso al registro.
+     */
+    public function createSignedStorageUrl(
+        string $bucket,
+        string $path,
+        int $expiresIn = 300
+    ): array {
+        $invalidPath = $this->validarStorageObject($bucket, $path);
+
+        if ($invalidPath !== null) {
+            return $this->errorResponse($invalidPath, 400);
+        }
+
+        if (!$this->hasAdminKey()) {
+            return $this->errorResponse(
+                'Falta configurar la clave administrativa de Supabase.',
+                503
+            );
+        }
+
+        if ($expiresIn < 1 || $expiresIn > 3600) {
+            return $this->errorResponse(
+                'La duración del enlace debe estar entre 1 y 3600 segundos.',
+                400
+            );
+        }
+
+        if (!$this->isConfigured()) {
+            return $this->errorResponse(
+                'El cliente de Supabase no está configurado.',
+                503
+            );
+        }
+
+        $admin = $this->adminHeaders();
+
+        $url = $this->baseUrl
+            . '/storage/v1/object/sign/'
+            . rawurlencode($bucket)
+            . '/'
+            . $this->encodeStoragePath($path);
+
+        $result = $this->request(
+            'POST',
+            $url,
+            ['expiresIn' => $expiresIn],
+            [],
+            $admin['bearer'],
+            $admin['apiKey'],
+            $admin['skipAuthorization']
+        );
+
+        if ($result['error'] !== null) {
+            return $result;
+        }
+
+        $signedPath = $result['data']['signedURL'] ?? null;
+
+        if (
+            !is_string($signedPath)
+            || trim($signedPath) === ''
+        ) {
+            return $this->errorResponse(
+                'Supabase no devolvió un enlace firmado válido.',
+                502
+            );
+        }
+
+        $signedPath = trim($signedPath);
+
+        if (str_starts_with($signedPath, 'https://')) {
+            $baseHost = parse_url($this->baseUrl, PHP_URL_HOST);
+            $signedHost = parse_url($signedPath, PHP_URL_HOST);
+
+            if (
+                !is_string($baseHost)
+                || !is_string($signedHost)
+                || strtolower($baseHost) !== strtolower($signedHost)
+            ) {
+                return $this->errorResponse(
+                    'Supabase devolvió un enlace de un dominio inesperado.',
+                    502
+                );
+            }
+
+            $signedUrl = $signedPath;
+        } elseif (str_starts_with($signedPath, '/storage/v1/')) {
+            $signedUrl = $this->baseUrl . $signedPath;
+        } else {
+            $signedUrl = $this->baseUrl
+                . '/storage/v1/'
+                . ltrim($signedPath, '/');
+        }
+
+        return [
+            'data' => [
+                'signedUrl' => $signedUrl,
+                'expiresIn' => $expiresIn,
+            ],
+            'error' => null,
+            'status' => $result['status'],
+        ];
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | STORAGE: ELIMINAR ARCHIVOS
+    |--------------------------------------------------------------------------
+    */
+
+    /**
+     * Elimina un objeto concreto.
+     *
+     * Se utiliza DELETE /storage/v1/object/{bucket}/{path}.
+     * No se envía un cuerpo JSON de prefijos.
+     * La operación utiliza el JWT del usuario y respeta RLS.
+     */
+    public function deleteStorageObject(
+        string $bucket,
+        string $path
+    ): array {
+        $invalidPath = $this->validarStorageObject($bucket, $path);
+
+        if ($invalidPath !== null) {
+            return $this->errorResponse($invalidPath, 400);
+        }
+
+        if ($this->accessToken === null || $this->accessToken === '') {
+            return $this->errorResponse(
+                'Se requiere una sesión autenticada para eliminar archivos.',
+                401
+            );
+        }
+
+        if (!$this->isConfigured()) {
+            return $this->errorResponse(
+                'El cliente de Supabase no está configurado.',
+                503
+            );
+        }
+
+        $url = $this->baseUrl
+            . '/storage/v1/object/'
+            . rawurlencode($bucket)
+            . '/'
+            . $this->encodeStoragePath($path);
+
+        return $this->request(
+            'DELETE',
+            $url,
+            null
+        );
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | UTILIDADES POSTGREST
+    |--------------------------------------------------------------------------
+    */
+
     private function tableUrl(string $table): string
     {
-        return $this->baseUrl . '/rest/v1/' . rawurlencode($table);
+        return $this->baseUrl
+            . '/rest/v1/'
+            . rawurlencode($table);
     }
 
     private function encodeSelect(string $columns): string
@@ -724,21 +1069,36 @@ final class SupabaseClient
             . rawurlencode(substr($condition, $dotPos + 1));
     }
 
+    /*
+    |--------------------------------------------------------------------------
+    | TRANSPORTE HTTP
+    |--------------------------------------------------------------------------
+    */
+
     /**
      * Ejecuta una petición HTTP.
      *
-     * Si existe un transporte simulado, lo utiliza para pruebas aisladas.
+     * El cuerpo puede ser:
+     * - Array: se codifica como JSON.
+     * - String: se envía sin modificar, incluidos archivos binarios.
+     * - Null: no envía cuerpo.
+     *
+     * El transporte simulado conserva sus cuatro argumentos originales:
+     * ($method, $url, $body, $headers).
      */
     private function request(
         string $method,
         string $url,
-        ?array $body = null,
+        array|string|null $body = null,
         array $extraHeaders = [],
         ?string $bearerToken = null,
         ?string $apiKeyOverride = null,
-        bool $skipAuthorization = false
+        bool $skipAuthorization = false,
+        ?string $contentType = null
     ): array {
-        $key = trim((string) ($apiKeyOverride ?? $this->apiKey));
+        $key = trim(
+            (string) ($apiKeyOverride ?? $this->apiKey)
+        );
 
         $token = trim(
             (string) ($bearerToken ?? $this->accessToken ?? '')
@@ -746,7 +1106,7 @@ final class SupabaseClient
 
         $headers = [
             'apikey: ' . $key,
-            'Content-Type: application/json',
+            'Content-Type: ' . ($contentType ?? 'application/json'),
         ];
 
         if (!$skipAuthorization && $token !== '') {
@@ -755,32 +1115,45 @@ final class SupabaseClient
 
         $headers = array_merge($headers, $extraHeaders);
 
-        $jsonBody = null;
+        $requestBody = null;
 
-        if ($body !== null) {
+        if (is_string($body)) {
+            $requestBody = $body;
+        } elseif ($body !== null) {
             try {
-                $jsonBody = json_encode(
+                $requestBody = json_encode(
                     $body,
                     JSON_UNESCAPED_UNICODE
                     | JSON_UNESCAPED_SLASHES
                     | JSON_THROW_ON_ERROR
                 );
-            } catch (\JsonException $e) {
-                return [
-                    'data' => null,
-                    'error' => 'El cuerpo de la solicitud contiene datos que no se pueden codificar como JSON.',
-                    'status' => 400,
-                ];
+            } catch (JsonException $e) {
+                return $this->errorResponse(
+                    'El cuerpo de la solicitud contiene datos que no se pueden codificar como JSON.',
+                    400
+                );
             }
         }
 
         if ($this->transport !== null) {
-            return ($this->transport)(
-                $method,
-                $url,
-                $jsonBody,
-                $headers
-            );
+            try {
+                return ($this->transport)(
+                    $method,
+                    $url,
+                    $requestBody,
+                    $headers
+                );
+            } catch (\Throwable $e) {
+                error_log(
+                    '[SupabaseClient] Error en transporte simulado: '
+                    . $e->getMessage()
+                );
+
+                return $this->errorResponse(
+                    'No se pudo completar la solicitud a Supabase.',
+                    502
+                );
+            }
         }
 
         if (!function_exists('curl_init')) {
@@ -792,11 +1165,10 @@ final class SupabaseClient
         $ch = curl_init($url);
 
         if ($ch === false) {
-            return [
-                'data' => null,
-                'error' => 'No se pudo inicializar la conexión segura con Supabase.',
-                'status' => 502,
-            ];
+            return $this->errorResponse(
+                'No se pudo inicializar la conexión segura con Supabase.',
+                502
+            );
         }
 
         $options = [
@@ -814,36 +1186,50 @@ final class SupabaseClient
             $curlError = curl_error($ch);
             curl_close($ch);
 
-            return [
-                'data' => null,
-                'error' => $curlError
-                    ?: 'No se pudieron configurar las opciones de conexión segura.',
-                'status' => 502,
-            ];
+            return $this->errorResponse(
+                $curlError !== ''
+                    ? $curlError
+                    : 'No se pudieron configurar las opciones de conexión segura.',
+                502
+            );
         }
 
-        if ($jsonBody !== null) {
-            curl_setopt($ch, CURLOPT_POSTFIELDS, $jsonBody);
+        if ($requestBody !== null) {
+            if (!curl_setopt($ch, CURLOPT_POSTFIELDS, $requestBody)) {
+                $curlError = curl_error($ch);
+                curl_close($ch);
+
+                return $this->errorResponse(
+                    $curlError !== ''
+                        ? $curlError
+                        : 'No se pudo preparar el cuerpo de la solicitud.',
+                    502
+                );
+            }
         }
 
         $raw = curl_exec($ch);
         $curlError = curl_error($ch);
-        $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $status = (int) curl_getinfo(
+            $ch,
+            CURLINFO_HTTP_CODE
+        );
 
         curl_close($ch);
 
         if ($raw === false) {
-            return [
-                'data' => null,
-                'error' => $curlError ?: 'Error de conexión con Supabase.',
-                'status' => 502,
-            ];
+            return $this->errorResponse(
+                $curlError !== ''
+                    ? $curlError
+                    : 'Error de conexión con Supabase.',
+                502
+            );
         }
 
         $decoded = json_decode($raw, true);
 
         if ($status >= 400) {
-            $msg = is_array($decoded)
+            $message = is_array($decoded)
                 ? (
                     $decoded['msg']
                     ?? $decoded['message']
@@ -856,7 +1242,7 @@ final class SupabaseClient
 
             return [
                 'data' => $decoded,
-                'error' => (string) $msg,
+                'error' => (string) $message,
                 'status' => $status,
             ];
         }

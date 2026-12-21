@@ -4,7 +4,9 @@ const CHECKLIST_DOCUMENTOS_BASE = [
   { id_documento: 1, nombre_documento: 'Partida de nacimiento', obligatorio: true, estado: 'pendiente' },
   { id_documento: 2, nombre_documento: 'Copia de cédula de representante', obligatorio: true, estado: 'pendiente' },
   { id_documento: 3, nombre_documento: 'Fotos tipo carnet', obligatorio: true, estado: 'pendiente' },
-  { id_documento: 4, nombre_documento: 'Boletín de notas', obligatorio: false, estado: 'opcional' }
+  { id_documento: 4, nombre_documento: 'Boletín de notas', obligatorio: false, estado: 'opcional' },
+  { id_documento: 5, nombre_documento: 'Carta de buena conducta', obligatorio: false, estado: 'opcional' },
+  { id_documento: 6, nombre_documento: 'Recibo de servicio público', obligatorio: true, estado: 'pendiente' }
 ];
 
 function formatearValorCeldaSecretaria(campo, valor) {
@@ -79,6 +81,35 @@ function pintarTablaSecretaria(idTbody, filas, campos) {
   });
 }
 
+function renderizarSelectAulasSecretaria(aulas) {
+  const select = document.getElementById('sec_id_aula');
+  if (!select) return;
+  select.replaceChildren();
+
+  const opcionInicial = document.createElement('option');
+  opcionInicial.value = '';
+  opcionInicial.textContent = 'Selecciona un aula';
+  opcionInicial.disabled = true;
+  opcionInicial.selected = true;
+  select.appendChild(opcionInicial);
+
+  const disponibles = aulas.filter((aula) => {
+    const estado = String(aula.estado ?? '').toLowerCase();
+    return !estado || estado === 'activo' || estado === '1' || estado === 'true';
+  });
+
+  disponibles.forEach((aula) => {
+    const opcion = document.createElement('option');
+    opcion.value = aula.id_aula;
+    opcion.textContent = aula.nombre_aula || `Aula #${aula.id_aula}`;
+    select.appendChild(opcion);
+  });
+
+  if (!disponibles.length) {
+    opcionInicial.textContent = 'No hay aulas activas disponibles';
+  }
+}
+
 function pintarHorariosSecretaria({
   horarios = [],
   asignaciones = [],
@@ -149,11 +180,18 @@ async function cargarPanelSecretaria() {
       'estado'
     ]);
 
-    pintarTablaSecretaria('tabla-sec-secciones', secRes.secciones || [], [
+    renderizarSelectAulasSecretaria(horRes.aulas || []);
+
+    const seccionesNormalizadas = (secRes.secciones || []).map((seccion) => ({
+      ...seccion,
+      nombre_aula: (horRes.aulas || []).find((aula) => String(aula.id_aula) === String(seccion.id_aula))?.nombre_aula || '—'
+    }));
+    pintarTablaSecretaria('tabla-sec-secciones', seccionesNormalizadas, [
       'id_seccion',
       'id_grado',
       'nombre_seccion',
       'capacidad',
+      'nombre_aula',
       'estado'
     ]);
 
@@ -226,7 +264,8 @@ document.addEventListener('DOMContentLoaded', () => {
   vincularFormulario('form-seccion', API_CONFIG.endpoints.secciones, () => ({
     id_grado: Number(document.getElementById('sec_id_grado').value),
     nombre_seccion: document.getElementById('sec_nombre_seccion').value.trim(),
-    capacidad: Number(document.getElementById('sec_capacidad').value)
+    capacidad: Number(document.getElementById('sec_capacidad').value),
+    id_aula: Number(document.getElementById('sec_id_aula').value)
   }));
 
   vincularFormulario('form-inscripcion', API_CONFIG.endpoints.inscripciones, () => {

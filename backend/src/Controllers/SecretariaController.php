@@ -9,31 +9,59 @@ use App\Middlewares\AuthMiddleware;
 use App\Security\PasswordHasher;
 
 /**
- * Controlador de Secretaría: estudiantes, representantes, secciones, inscripciones, documentos, horarios y reportes.
+ * Controlador de Secretaría:
+ * estudiantes, representantes, secciones, inscripciones,
+ * documentos, horarios y reportes.
  */
 final class SecretariaController extends BaseController
 {
-    private const ESTADOS_INSCRIPCION = ['ACTIVA', 'INACTIVA', 'PENDIENTE', 'EN_REVISION', 'APROBADA', 'RECHAZADA'];
-    private const TIPOS_REPORTE_VALIDOS = ['academico', 'conductual', 'asistencia', 'administrativo', 'general'];
+    private const ESTADOS_INSCRIPCION = [
+        'ACTIVA',
+        'INACTIVA',
+        'PENDIENTE',
+        'EN_REVISION',
+        'APROBADA',
+        'RECHAZADA',
+    ];
+
+    private const TIPOS_REPORTE_VALIDOS = [
+        'academico',
+        'conductual',
+        'asistencia',
+        'administrativo',
+        'general',
+    ];
 
     private function normalizarEstadoBool(mixed $valor): ?bool
     {
         $texto = strtolower(trim((string) $valor));
+
         if (in_array($texto, ['1', 'true', 'activo', 'activa', 'si', 'yes'], true)) {
             return true;
         }
+
         if (in_array($texto, ['0', 'false', 'inactivo', 'inactiva', 'no'], true)) {
             return false;
         }
+
         return null;
     }
 
     private function normalizarEstadoInscripcion(mixed $valor): ?string
     {
         $texto = strtoupper(trim((string) $valor));
-        if ($texto === 'ACTIVO') $texto = 'ACTIVA';
-        if ($texto === 'INACTIVO') $texto = 'INACTIVA';
-        return in_array($texto, self::ESTADOS_INSCRIPCION, true) ? $texto : null;
+
+        if ($texto === 'ACTIVO') {
+            $texto = 'ACTIVA';
+        }
+
+        if ($texto === 'INACTIVO') {
+            $texto = 'INACTIVA';
+        }
+
+        return in_array($texto, self::ESTADOS_INSCRIPCION, true)
+            ? $texto
+            : null;
     }
 
     public function listarEstudiantes(array $req): array
@@ -50,10 +78,17 @@ final class SecretariaController extends BaseController
         );
 
         if ($res['error'] !== null) {
-            return $this->logAndRespondError('SecretariaController::listarEstudiantes', $res['error'], 'No se pudieron consultar los estudiantes.', 500);
+            return $this->logAndRespondError(
+                'SecretariaController::listarEstudiantes',
+                $res['error'],
+                'No se pudieron consultar los estudiantes.',
+                500
+            );
         }
 
-        return Http::json(['estudiantes' => $res['data'] ?? []], 200);
+        return Http::json([
+            'estudiantes' => $res['data'] ?? [],
+        ], 200);
     }
 
     public function registrarEstudiante(array $req): array
@@ -63,26 +98,41 @@ final class SecretariaController extends BaseController
         }
 
         $body = $req['body'] ?? [];
+
         $cedulaEscolar = trim((string) ($body['cedula_escolar'] ?? ''));
         $nombres = trim((string) ($body['nombres'] ?? ''));
         $apellidos = trim((string) ($body['apellidos'] ?? ''));
         $fechaNacimiento = trim((string) ($body['fecha_nacimiento'] ?? ''));
+
         $estado = $this->normalizarEstadoBool($body['estado'] ?? true);
 
-        if ($cedulaEscolar === '' || $nombres === '' || $apellidos === '' || $fechaNacimiento === '') {
-            return Http::json(['mensaje' => 'Cédula escolar, nombres, apellidos y fecha de nacimiento son obligatorios.'], 400);
+        if (
+            $cedulaEscolar === ''
+            || $nombres === ''
+            || $apellidos === ''
+            || $fechaNacimiento === ''
+        ) {
+            return Http::json([
+                'mensaje' => 'Cédula escolar, nombres, apellidos y fecha de nacimiento son obligatorios.',
+            ], 400);
         }
 
         if (preg_match('/^-\s*\d/', $cedulaEscolar) === 1) {
-            return Http::json(['mensaje' => 'La cédula escolar no puede ser negativa.'], 400);
+            return Http::json([
+                'mensaje' => 'La cédula escolar no puede ser negativa.',
+            ], 400);
         }
 
         if (!$this->fechaValida($fechaNacimiento)) {
-            return Http::json(['mensaje' => 'La fecha de nacimiento debe tener formato válido (YYYY-MM-DD).'], 400);
+            return Http::json([
+                'mensaje' => 'La fecha de nacimiento debe tener formato válido (YYYY-MM-DD).',
+            ], 400);
         }
 
         if ($estado === null) {
-            return Http::json(['mensaje' => 'El estado debe ser activo o inactivo.'], 400);
+            return Http::json([
+                'mensaje' => 'El estado debe ser activo o inactivo.',
+            ], 400);
         }
 
         $res = $this->supabase->insert('estudiantes', [
@@ -90,16 +140,28 @@ final class SecretariaController extends BaseController
             'nombres' => $nombres,
             'apellidos' => $apellidos,
             'fecha_nacimiento' => $fechaNacimiento,
-            'sexo' => isset($body['sexo']) ? trim((string) $body['sexo']) : null,
-            'direccion' => isset($body['direccion']) ? trim((string) $body['direccion']) : null,
+            'sexo' => isset($body['sexo'])
+                ? trim((string) $body['sexo'])
+                : null,
+            'direccion' => isset($body['direccion'])
+                ? trim((string) $body['direccion'])
+                : null,
             'estado' => $estado,
         ], true);
 
         if ($res['error'] !== null) {
-            return $this->logAndRespondError('SecretariaController::registrarEstudiante', $res['error'], 'No se pudo registrar al estudiante.', 400);
+            return $this->logAndRespondError(
+                'SecretariaController::registrarEstudiante',
+                $res['error'],
+                'No se pudo registrar al estudiante.',
+                400
+            );
         }
 
-        return Http::json(['mensaje' => 'Estudiante registrado correctamente.', 'estudiante' => $res['data']], 201);
+        return Http::json([
+            'mensaje' => 'Estudiante registrado correctamente.',
+            'estudiante' => $res['data'],
+        ], 201);
     }
 
     public function actualizarEstudiante(array $req): array
@@ -109,52 +171,98 @@ final class SecretariaController extends BaseController
         }
 
         $id = $this->enteroPositivo($req['params']['id'] ?? null);
+
         if ($id === null) {
-            return Http::json(['mensaje' => 'ID de estudiante inválido.'], 400);
+            return Http::json([
+                'mensaje' => 'ID de estudiante inválido.',
+            ], 400);
         }
 
         $body = $req['body'] ?? [];
         $campos = [];
 
-        foreach (['cedula_escolar', 'nombres', 'apellidos', 'sexo', 'direccion'] as $campo) {
+        foreach (
+            ['cedula_escolar', 'nombres', 'apellidos', 'sexo', 'direccion']
+            as $campo
+        ) {
             if (array_key_exists($campo, $body) && $body[$campo] !== null) {
                 $valor = trim((string) $body[$campo]);
-                if ($campo === 'cedula_escolar' && preg_match('/^-\s*\d/', $valor) === 1) {
-                    return Http::json(['mensaje' => 'La cédula escolar no puede ser negativa.'], 400);
+
+                if (
+                    $campo === 'cedula_escolar'
+                    && preg_match('/^-\s*\d/', $valor) === 1
+                ) {
+                    return Http::json([
+                        'mensaje' => 'La cédula escolar no puede ser negativa.',
+                    ], 400);
                 }
-                if (in_array($campo, ['cedula_escolar', 'nombres', 'apellidos'], true) && $valor === '') {
-                    return Http::json(['mensaje' => "El campo {$campo} no puede estar vacío."], 400);
+
+                if (
+                    in_array($campo, ['cedula_escolar', 'nombres', 'apellidos'], true)
+                    && $valor === ''
+                ) {
+                    return Http::json([
+                        'mensaje' => "El campo {$campo} no puede estar vacío.",
+                    ], 400);
                 }
+
                 $campos[$campo] = $valor;
             }
         }
 
-        if (array_key_exists('fecha_nacimiento', $body) && $body['fecha_nacimiento'] !== null) {
+        if (
+            array_key_exists('fecha_nacimiento', $body)
+            && $body['fecha_nacimiento'] !== null
+        ) {
             $fecha = trim((string) $body['fecha_nacimiento']);
+
             if (!$this->fechaValida($fecha)) {
-                return Http::json(['mensaje' => 'La fecha de nacimiento debe tener formato válido (YYYY-MM-DD).'], 400);
+                return Http::json([
+                    'mensaje' => 'La fecha de nacimiento debe tener formato válido (YYYY-MM-DD).',
+                ], 400);
             }
+
             $campos['fecha_nacimiento'] = $fecha;
         }
 
         if (array_key_exists('estado', $body) && $body['estado'] !== null) {
             $estado = $this->normalizarEstadoBool($body['estado']);
+
             if ($estado === null) {
-                return Http::json(['mensaje' => 'El estado debe ser activo o inactivo.'], 400);
+                return Http::json([
+                    'mensaje' => 'El estado debe ser activo o inactivo.',
+                ], 400);
             }
+
             $campos['estado'] = $estado;
         }
 
         if ($campos === []) {
-            return Http::json(['mensaje' => 'No se enviaron campos válidos para actualizar.'], 400);
+            return Http::json([
+                'mensaje' => 'No se enviaron campos válidos para actualizar.',
+            ], 400);
         }
 
-        $res = $this->supabase->update('estudiantes', $campos, ['id_estudiante' => "eq.{$id}"], true);
+        $res = $this->supabase->update(
+            'estudiantes',
+            $campos,
+            ['id_estudiante' => "eq.{$id}"],
+            true
+        );
+
         if ($res['error'] !== null) {
-            return $this->logAndRespondError('SecretariaController::actualizarEstudiante', $res['error'], 'No se pudo actualizar el estudiante.', 400);
+            return $this->logAndRespondError(
+                'SecretariaController::actualizarEstudiante',
+                $res['error'],
+                'No se pudo actualizar el estudiante.',
+                400
+            );
         }
 
-        return Http::json(['mensaje' => 'Estudiante actualizado correctamente.', 'estudiante' => $res['data']], 200);
+        return Http::json([
+            'mensaje' => 'Estudiante actualizado correctamente.',
+            'estudiante' => $res['data'],
+        ], 200);
     }
 
     public function listarSecciones(array $req): array
@@ -171,10 +279,17 @@ final class SecretariaController extends BaseController
         );
 
         if ($res['error'] !== null) {
-            return $this->logAndRespondError('SecretariaController::listarSecciones', $res['error'], 'No se pudieron consultar las secciones.', 500);
+            return $this->logAndRespondError(
+                'SecretariaController::listarSecciones',
+                $res['error'],
+                'No se pudieron consultar las secciones.',
+                500
+            );
         }
 
-        return Http::json(['secciones' => $res['data'] ?? []], 200);
+        return Http::json([
+            'secciones' => $res['data'] ?? [],
+        ], 200);
     }
 
     public function crearSeccion(array $req): array
@@ -184,17 +299,26 @@ final class SecretariaController extends BaseController
         }
 
         $body = $req['body'] ?? [];
+
         $idGrado = $this->enteroPositivo($body['id_grado'] ?? null);
         $nombreSeccion = trim((string) ($body['nombre_seccion'] ?? ''));
         $capacidad = $this->enteroPositivo($body['capacidad'] ?? null);
         $estado = $this->normalizarEstadoBool($body['estado'] ?? true);
 
-        if ($idGrado === null || $nombreSeccion === '' || $capacidad === null) {
-            return Http::json(['mensaje' => 'Grado, nombre de sección y capacidad positiva son obligatorios.'], 400);
+        if (
+            $idGrado === null
+            || $nombreSeccion === ''
+            || $capacidad === null
+        ) {
+            return Http::json([
+                'mensaje' => 'Grado, nombre de sección y capacidad positiva son obligatorios.',
+            ], 400);
         }
 
         if ($estado === null) {
-            return Http::json(['mensaje' => 'El estado debe ser activo o inactivo.'], 400);
+            return Http::json([
+                'mensaje' => 'El estado debe ser activo o inactivo.',
+            ], 400);
         }
 
         $payload = [
@@ -204,21 +328,37 @@ final class SecretariaController extends BaseController
             'estado' => $estado,
         ];
 
-        if (isset($body['id_aula']) && $body['id_aula'] !== '' && $body['id_aula'] !== null) {
+        if (
+            isset($body['id_aula'])
+            && $body['id_aula'] !== ''
+            && $body['id_aula'] !== null
+        ) {
             $idAula = $this->enteroPositivo($body['id_aula']);
+
             if ($idAula === null) {
-                return Http::json(['mensaje' => 'El aula asignada debe ser un entero positivo.'], 400);
+                return Http::json([
+                    'mensaje' => 'El aula asignada debe ser un entero positivo.',
+                ], 400);
             }
+
             $payload['id_aula'] = $idAula;
         }
 
         $res = $this->supabase->insert('secciones', $payload, true);
 
         if ($res['error'] !== null) {
-            return $this->logAndRespondError('SecretariaController::crearSeccion', $res['error'], 'No se pudo registrar la sección.', 400);
+            return $this->logAndRespondError(
+                'SecretariaController::crearSeccion',
+                $res['error'],
+                'No se pudo registrar la sección.',
+                400
+            );
         }
 
-        return Http::json(['mensaje' => 'Sección registrada correctamente.', 'seccion' => $res['data']], 201);
+        return Http::json([
+            'mensaje' => 'Sección registrada correctamente.',
+            'seccion' => $res['data'],
+        ], 201);
     }
 
     public function actualizarSeccion(array $req): array
@@ -228,49 +368,87 @@ final class SecretariaController extends BaseController
         }
 
         $id = $this->enteroPositivo($req['params']['id'] ?? null);
+
         if ($id === null) {
-            return Http::json(['mensaje' => 'ID de sección inválido.'], 400);
+            return Http::json([
+                'mensaje' => 'ID de sección inválido.',
+            ], 400);
         }
 
         $body = $req['body'] ?? [];
         $campos = [];
 
         foreach (['id_grado', 'capacidad', 'id_aula'] as $campoInt) {
-            if (array_key_exists($campoInt, $body) && $body[$campoInt] !== null && $body[$campoInt] !== '') {
+            if (
+                array_key_exists($campoInt, $body)
+                && $body[$campoInt] !== null
+                && $body[$campoInt] !== ''
+            ) {
                 $val = $this->enteroPositivo($body[$campoInt]);
+
                 if ($val === null) {
-                    return Http::json(['mensaje' => "El campo {$campoInt} debe ser un entero positivo."], 400);
+                    return Http::json([
+                        'mensaje' => "El campo {$campoInt} debe ser un entero positivo.",
+                    ], 400);
                 }
+
                 $campos[$campoInt] = $val;
             }
         }
 
-        if (array_key_exists('nombre_seccion', $body) && $body['nombre_seccion'] !== null) {
+        if (
+            array_key_exists('nombre_seccion', $body)
+            && $body['nombre_seccion'] !== null
+        ) {
             $nombre = trim((string) $body['nombre_seccion']);
+
             if ($nombre === '') {
-                return Http::json(['mensaje' => 'El nombre de la sección no puede estar vacío.'], 400);
+                return Http::json([
+                    'mensaje' => 'El nombre de la sección no puede estar vacío.',
+                ], 400);
             }
+
             $campos['nombre_seccion'] = $nombre;
         }
 
         if (array_key_exists('estado', $body) && $body['estado'] !== null) {
             $estado = $this->normalizarEstadoBool($body['estado']);
+
             if ($estado === null) {
-                return Http::json(['mensaje' => 'El estado debe ser activo o inactivo.'], 400);
+                return Http::json([
+                    'mensaje' => 'El estado debe ser activo o inactivo.',
+                ], 400);
             }
+
             $campos['estado'] = $estado;
         }
 
         if ($campos === []) {
-            return Http::json(['mensaje' => 'No se enviaron campos válidos para actualizar.'], 400);
+            return Http::json([
+                'mensaje' => 'No se enviaron campos válidos para actualizar.',
+            ], 400);
         }
 
-        $res = $this->supabase->update('secciones', $campos, ['id_seccion' => "eq.{$id}"], true);
+        $res = $this->supabase->update(
+            'secciones',
+            $campos,
+            ['id_seccion' => "eq.{$id}"],
+            true
+        );
+
         if ($res['error'] !== null) {
-            return $this->logAndRespondError('SecretariaController::actualizarSeccion', $res['error'], 'No se pudo actualizar la sección.', 400);
+            return $this->logAndRespondError(
+                'SecretariaController::actualizarSeccion',
+                $res['error'],
+                'No se pudo actualizar la sección.',
+                400
+            );
         }
 
-        return Http::json(['mensaje' => 'Sección actualizada correctamente.', 'seccion' => $res['data']], 200);
+        return Http::json([
+            'mensaje' => 'Sección actualizada correctamente.',
+            'seccion' => $res['data'],
+        ], 200);
     }
 
     public function listarInscripciones(array $req): array
@@ -287,10 +465,17 @@ final class SecretariaController extends BaseController
         );
 
         if ($res['error'] !== null) {
-            return $this->logAndRespondError('SecretariaController::listarInscripciones', $res['error'], 'No se pudieron consultar las inscripciones.', 500);
+            return $this->logAndRespondError(
+                'SecretariaController::listarInscripciones',
+                $res['error'],
+                'No se pudieron consultar las inscripciones.',
+                500
+            );
         }
 
-        return Http::json(['inscripciones' => $res['data'] ?? []], 200);
+        return Http::json([
+            'inscripciones' => $res['data'] ?? [],
+        ], 200);
     }
 
     public function registrarInscripcion(array $req): array
@@ -300,26 +485,52 @@ final class SecretariaController extends BaseController
         }
 
         $body = $req['body'] ?? [];
+
         $idEstudiante = $this->enteroPositivo($body['id_estudiante'] ?? null);
         $idPeriodo = $this->enteroPositivo($body['id_periodo'] ?? null);
         $idGrado = $this->enteroPositivo($body['id_grado'] ?? null);
         $idSeccion = $this->enteroPositivo($body['id_seccion'] ?? null);
-        $fechaInscripcion = trim((string) ($body['fecha_inscripcion'] ?? gmdate('Y-m-d')));
-        $estado = $this->normalizarEstadoInscripcion($body['estado'] ?? 'ACTIVA');
 
-        if ($idEstudiante === null || $idPeriodo === null || $idGrado === null || $idSeccion === null) {
-            return Http::json(['mensaje' => 'Selecciona estudiante, período, grado y sección válidos.'], 400);
+        $fechaInscripcion = trim(
+            (string) ($body['fecha_inscripcion'] ?? gmdate('Y-m-d'))
+        );
+
+        $estado = $this->normalizarEstadoInscripcion(
+            $body['estado'] ?? 'ACTIVA'
+        );
+
+        if (
+            $idEstudiante === null
+            || $idPeriodo === null
+            || $idGrado === null
+            || $idSeccion === null
+        ) {
+            return Http::json([
+                'mensaje' => 'Selecciona estudiante, período, grado y sección válidos.',
+            ], 400);
         }
 
         if (!$this->fechaValida($fechaInscripcion)) {
-            return Http::json(['mensaje' => 'La fecha de inscripción debe tener formato válido (YYYY-MM-DD).'], 400);
+            return Http::json([
+                'mensaje' => 'La fecha de inscripción debe tener formato válido (YYYY-MM-DD).',
+            ], 400);
         }
 
         if ($estado === null) {
-            return Http::json(['mensaje' => 'Estado de inscripción inválido.'], 400);
+            return Http::json([
+                'mensaje' => 'Estado de inscripción inválido.',
+            ], 400);
         }
 
-        if ($errorRegla = $this->validarReglasInscripcion($idEstudiante, $idPeriodo, $idGrado, $idSeccion, null)) {
+        if (
+            $errorRegla = $this->validarReglasInscripcion(
+                $idEstudiante,
+                $idPeriodo,
+                $idGrado,
+                $idSeccion,
+                null
+            )
+        ) {
             return $errorRegla;
         }
 
@@ -333,10 +544,18 @@ final class SecretariaController extends BaseController
         ], true);
 
         if ($res['error'] !== null) {
-            return $this->logAndRespondError('SecretariaController::registrarInscripcion', $res['error'], 'No se pudo registrar la inscripción.', 400);
+            return $this->logAndRespondError(
+                'SecretariaController::registrarInscripcion',
+                $res['error'],
+                'No se pudo registrar la inscripción.',
+                400
+            );
         }
 
-        return Http::json(['mensaje' => 'Inscripción registrada correctamente.', 'inscripcion' => $res['data']], 201);
+        return Http::json([
+            'mensaje' => 'Inscripción registrada correctamente.',
+            'inscripcion' => $res['data'],
+        ], 201);
     }
 
     public function actualizarInscripcion(array $req): array
@@ -346,8 +565,11 @@ final class SecretariaController extends BaseController
         }
 
         $id = $this->enteroPositivo($req['params']['id'] ?? null);
+
         if ($id === null) {
-            return Http::json(['mensaje' => 'ID de inscripción inválido.'], 400);
+            return Http::json([
+                'mensaje' => 'ID de inscripción inválido.',
+            ], 400);
         }
 
         $actualRes = $this->supabase->select(
@@ -356,45 +578,75 @@ final class SecretariaController extends BaseController
             ['id_inscripcion' => "eq.{$id}"],
             ['maybeSingle' => true]
         );
+
         if ($actualRes['error'] !== null) {
-            return $this->logAndRespondError('SecretariaController::actualizarInscripcion', $actualRes['error'], 'No se pudo consultar la inscripción.', 500);
+            return $this->logAndRespondError(
+                'SecretariaController::actualizarInscripcion',
+                $actualRes['error'],
+                'No se pudo consultar la inscripción.',
+                500
+            );
         }
+
         $actual = $actualRes['data'] ?? null;
+
         if (!is_array($actual)) {
-            return Http::json(['mensaje' => 'La inscripción indicada no existe.'], 404);
+            return Http::json([
+                'mensaje' => 'La inscripción indicada no existe.',
+            ], 404);
         }
 
         $body = $req['body'] ?? [];
         $campos = [];
 
-        foreach (['id_estudiante', 'id_periodo', 'id_grado', 'id_seccion'] as $campoInt) {
+        foreach (
+            ['id_estudiante', 'id_periodo', 'id_grado', 'id_seccion']
+            as $campoInt
+        ) {
             if (array_key_exists($campoInt, $body) && $body[$campoInt] !== null) {
                 $val = $this->enteroPositivo($body[$campoInt]);
+
                 if ($val === null) {
-                    return Http::json(['mensaje' => "El campo {$campoInt} debe ser un entero positivo."], 400);
+                    return Http::json([
+                        'mensaje' => "El campo {$campoInt} debe ser un entero positivo.",
+                    ], 400);
                 }
+
                 $campos[$campoInt] = $val;
             }
         }
 
-        if (array_key_exists('fecha_inscripcion', $body) && $body['fecha_inscripcion'] !== null) {
+        if (
+            array_key_exists('fecha_inscripcion', $body)
+            && $body['fecha_inscripcion'] !== null
+        ) {
             $fecha = trim((string) $body['fecha_inscripcion']);
+
             if (!$this->fechaValida($fecha)) {
-                return Http::json(['mensaje' => 'La fecha de inscripción debe tener formato válido (YYYY-MM-DD).'], 400);
+                return Http::json([
+                    'mensaje' => 'La fecha de inscripción debe tener formato válido (YYYY-MM-DD).',
+                ], 400);
             }
+
             $campos['fecha_inscripcion'] = $fecha;
         }
 
         if (array_key_exists('estado', $body) && $body['estado'] !== null) {
             $estado = $this->normalizarEstadoInscripcion($body['estado']);
+
             if ($estado === null) {
-                return Http::json(['mensaje' => 'Estado de inscripción inválido.'], 400);
+                return Http::json([
+                    'mensaje' => 'Estado de inscripción inválido.',
+                ], 400);
             }
+
             $campos['estado'] = $estado;
         }
 
         if ($campos === []) {
-            return Http::json(['mensaje' => 'No se enviaron campos válidos para actualizar.'], 400);
+            return Http::json([
+                'mensaje' => 'No se enviaron campos válidos para actualizar.',
+            ], 400);
         }
 
         $idEstudiante = (int) ($campos['id_estudiante'] ?? $actual['id_estudiante']);
@@ -402,16 +654,38 @@ final class SecretariaController extends BaseController
         $idGrado = (int) ($campos['id_grado'] ?? $actual['id_grado']);
         $idSeccion = (int) ($campos['id_seccion'] ?? $actual['id_seccion']);
 
-        if ($errorRegla = $this->validarReglasInscripcion($idEstudiante, $idPeriodo, $idGrado, $idSeccion, $id)) {
+        if (
+            $errorRegla = $this->validarReglasInscripcion(
+                $idEstudiante,
+                $idPeriodo,
+                $idGrado,
+                $idSeccion,
+                $id
+            )
+        ) {
             return $errorRegla;
         }
 
-        $res = $this->supabase->update('inscripciones', $campos, ['id_inscripcion' => "eq.{$id}"], true);
+        $res = $this->supabase->update(
+            'inscripciones',
+            $campos,
+            ['id_inscripcion' => "eq.{$id}"],
+            true
+        );
+
         if ($res['error'] !== null) {
-            return $this->logAndRespondError('SecretariaController::actualizarInscripcion', $res['error'], 'No se pudo actualizar la inscripción.', 400);
+            return $this->logAndRespondError(
+                'SecretariaController::actualizarInscripcion',
+                $res['error'],
+                'No se pudo actualizar la inscripción.',
+                400
+            );
         }
 
-        return Http::json(['mensaje' => 'Inscripción actualizada correctamente.', 'inscripcion' => $res['data']], 200);
+        return Http::json([
+            'mensaje' => 'Inscripción actualizada correctamente.',
+            'inscripcion' => $res['data'],
+        ], 200);
     }
 
     public function listarDocumentos(array $req): array
@@ -428,10 +702,17 @@ final class SecretariaController extends BaseController
         );
 
         if ($res['error'] !== null) {
-            return $this->logAndRespondError('SecretariaController::listarDocumentos', $res['error'], 'No se pudieron consultar los documentos.', 500);
+            return $this->logAndRespondError(
+                'SecretariaController::listarDocumentos',
+                $res['error'],
+                'No se pudieron consultar los documentos.',
+                500
+            );
         }
 
-        return Http::json(['documentos' => $res['data'] ?? []], 200);
+        return Http::json([
+            'documentos' => $res['data'] ?? [],
+        ], 200);
     }
 
     public function listarRecaudosPorInscripcion(array $req): array
@@ -440,9 +721,14 @@ final class SecretariaController extends BaseController
             return $err;
         }
 
-        $idInscripcion = $this->enteroPositivo($req['params']['id'] ?? null);
+        $idInscripcion = $this->enteroPositivo(
+            $req['params']['id'] ?? null
+        );
+
         if ($idInscripcion === null) {
-            return Http::json(['mensaje' => 'ID de inscripción inválido.'], 400);
+            return Http::json([
+                'mensaje' => 'ID de inscripción inválido.',
+            ], 400);
         }
 
         $res = $this->supabase->select(
@@ -452,10 +738,17 @@ final class SecretariaController extends BaseController
         );
 
         if ($res['error'] !== null) {
-            return $this->logAndRespondError('SecretariaController::listarRecaudosPorInscripcion', $res['error'], 'No se pudieron consultar los recaudos de la inscripción.', 500);
+            return $this->logAndRespondError(
+                'SecretariaController::listarRecaudosPorInscripcion',
+                $res['error'],
+                'No se pudieron consultar los recaudos de la inscripción.',
+                500
+            );
         }
 
-        return Http::json(['recaudos' => $res['data'] ?? []], 200);
+        return Http::json([
+            'recaudos' => $res['data'] ?? [],
+        ], 200);
     }
 
     public function guardarDocumento(array $req): array
@@ -466,11 +759,16 @@ final class SecretariaController extends BaseController
 
         $body = $req['body'] ?? [];
 
-        // Flujo 1: registro de catálogo en documentos
+        // Flujo 1: registro de catálogo en documentos.
         if (!empty($body['nombre_documento'])) {
-            $estado = $this->normalizarEstadoBool($body['estado'] ?? true);
+            $estado = $this->normalizarEstadoBool(
+                $body['estado'] ?? true
+            );
+
             if ($estado === null) {
-                return Http::json(['mensaje' => 'El estado debe ser activo o inactivo.'], 400);
+                return Http::json([
+                    'mensaje' => 'El estado debe ser activo o inactivo.',
+                ], 400);
             }
 
             $res = $this->supabase->insert('documentos', [
@@ -481,35 +779,74 @@ final class SecretariaController extends BaseController
             ], true);
 
             if ($res['error'] !== null) {
-                return $this->logAndRespondError('SecretariaController::guardarDocumento', $res['error'], 'No se pudo guardar el documento.', 400);
+                return $this->logAndRespondError(
+                    'SecretariaController::guardarDocumento',
+                    $res['error'],
+                    'No se pudo guardar el documento.',
+                    400
+                );
             }
 
-            return Http::json(['mensaje' => 'Documento guardado correctamente.', 'documento' => $res['data']], 201);
+            return Http::json([
+                'mensaje' => 'Documento guardado correctamente.',
+                'documento' => $res['data'],
+            ], 201);
         }
 
-        // Flujo 2: checklist de recaudos consignados por inscripción (enviado por secretaria.js)
-        $idInscripcion = $this->enteroPositivo($body['id_inscripcion'] ?? null);
+        // Flujo 2: checklist de recaudos consignados por inscripción.
+        $idInscripcion = $this->enteroPositivo(
+            $body['id_inscripcion'] ?? null
+        );
+
         $recaudos = $body['recaudos'] ?? null;
-        if ($idInscripcion !== null && is_array($recaudos) && count($recaudos) > 0) {
+
+        if (
+            $idInscripcion !== null
+            && is_array($recaudos)
+            && count($recaudos) > 0
+        ) {
             $filas = [];
+
             foreach ($recaudos as $item) {
                 if (!is_array($item)) {
-                    return Http::json(['mensaje' => 'Formato inválido en la lista de recaudos.'], 400);
+                    return Http::json([
+                        'mensaje' => 'Formato inválido en la lista de recaudos.',
+                    ], 400);
                 }
-                $idDocumento = $this->enteroPositivo($item['id_documento'] ?? null);
+
+                $idDocumento = $this->enteroPositivo(
+                    $item['id_documento'] ?? null
+                );
+
                 $entregado = array_key_exists('entregado', $item)
                     ? filter_var($item['entregado'], FILTER_VALIDATE_BOOLEAN)
                     : strtolower(trim((string) ($item['estado'] ?? ''))) === 'entregado';
+
                 $fechaEntrega = $item['fecha_entrega'] ?? null;
 
                 if ($idDocumento === null) {
-                    return Http::json(['mensaje' => 'Cada recaudo debe indicar un id_documento válido.'], 400);
+                    return Http::json([
+                        'mensaje' => 'Cada recaudo debe indicar un id_documento válido.',
+                    ], 400);
                 }
-                if ($entregado && ($fechaEntrega === null || $fechaEntrega === '')) {
-                    return Http::json(['mensaje' => 'Cada recaudo entregado debe indicar su fecha de entrega.'], 400);
+
+                if (
+                    $entregado
+                    && ($fechaEntrega === null || $fechaEntrega === '')
+                ) {
+                    return Http::json([
+                        'mensaje' => 'Cada recaudo entregado debe indicar su fecha de entrega.',
+                    ], 400);
                 }
-                if ($fechaEntrega !== null && $fechaEntrega !== '' && !$this->fechaValida((string) $fechaEntrega)) {
-                    return Http::json(['mensaje' => 'La fecha de entrega debe tener formato válido (YYYY-MM-DD).'], 400);
+
+                if (
+                    $fechaEntrega !== null
+                    && $fechaEntrega !== ''
+                    && !$this->fechaValida((string) $fechaEntrega)
+                ) {
+                    return Http::json([
+                        'mensaje' => 'La fecha de entrega debe tener formato válido (YYYY-MM-DD).',
+                    ], 400);
                 }
 
                 $filas[] = [
@@ -517,20 +854,620 @@ final class SecretariaController extends BaseController
                     'id_documento' => $idDocumento,
                     'entregado' => $entregado,
                     'fecha_entrega' => $entregado ? $fechaEntrega : null,
-                    'ruta_archivo' => $item['ruta_archivo'] ?? null,
-                    'observacion' => (string) ($item['observacion'] ?? ($body['observacion'] ?? '')),
+                    'ruta_archivo' => null,
+                    'observacion' => (string) (
+                        $item['observacion'] ?? ($body['observacion'] ?? '')
+                    ),
                 ];
             }
 
-            $res = $this->supabase->insert('inscripcion_documentos', $filas);
+            $res = $this->supabase->insert(
+                'inscripcion_documentos',
+                $filas
+            );
+
             if ($res['error'] !== null) {
-                return $this->logAndRespondError('SecretariaController::guardarDocumento', $res['error'], 'No se pudo guardar el checklist de recaudos.', 400);
+                return $this->logAndRespondError(
+                    'SecretariaController::guardarDocumento',
+                    $res['error'],
+                    'No se pudo guardar el checklist de recaudos.',
+                    400
+                );
             }
 
-            return Http::json(['mensaje' => 'Checklist de recaudos guardado correctamente.', 'recaudos' => $res['data'] ?? $filas], 201);
+            return Http::json([
+                'mensaje' => 'Checklist de recaudos guardado correctamente.',
+                'recaudos' => $res['data'] ?? $filas,
+            ], 201);
         }
 
-        return Http::json(['mensaje' => 'El nombre del documento o la lista de recaudos de inscripción son obligatorios.'], 400);
+        return Http::json([
+            'mensaje' => 'El nombre del documento o la lista de recaudos de inscripción son obligatorios.',
+        ], 400);
+    }
+
+    /**
+     * Comprueba que una ruta pertenece a la inscripción indicada
+     * y cumple el formato de los archivos generados por el sistema.
+     *
+     * Formato:
+     * ID_INSCRIPCION/32_CARACTERES_HEXADECIMALES.pdf|jpg|png
+     */
+    private function validarRutaArchivoRecaudo(
+        int $idInscripcion,
+        mixed $ruta
+    ): bool {
+        if (
+            $idInscripcion <= 0
+            || !is_string($ruta)
+            || $ruta === ''
+            || $ruta !== trim($ruta)
+        ) {
+            return false;
+        }
+
+        $patron = '/\A'
+            . preg_quote((string) $idInscripcion, '/')
+            . '\/[a-f0-9]{32}\.(?:pdf|jpg|png)'
+            . '\z/i';
+
+        return preg_match($patron, $ruta) === 1;
+    }
+
+    /**
+     * Adjunta o reemplaza un archivo de un recaudo existente.
+     *
+     * :id corresponde a id_inscripcion.
+     * :idRecaudo corresponde a id_inscripcion_documento.
+     *
+     * El archivo debe enviarse en multipart/form-data
+     * utilizando el campo "archivo".
+     */
+    public function subirArchivoRecaudo(array $req): array
+    {
+        if ($err = $this->asegurarDb()) {
+            return $err;
+        }
+
+        $idInscripcionRuta = $this->enteroPositivo(
+            $req['params']['id'] ?? null
+        );
+
+        $idRecaudo = $this->enteroPositivo(
+            $req['params']['idRecaudo'] ?? null
+        );
+
+        if ($idInscripcionRuta === null || $idRecaudo === null) {
+            return Http::json([
+                'mensaje' => 'Los identificadores de inscripción y recaudo no son válidos.',
+            ], 400);
+        }
+
+        $archivo = $req['files']['archivo'] ?? null;
+
+        if (!is_array($archivo)) {
+            return Http::json([
+                'mensaje' => 'Debes adjuntar un archivo.',
+            ], 400);
+        }
+
+        $errorCarga = (int) ($archivo['error'] ?? UPLOAD_ERR_NO_FILE);
+
+        if ($errorCarga !== UPLOAD_ERR_OK) {
+            $estadoHttp = in_array(
+                $errorCarga,
+                [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE],
+                true
+            ) ? 413 : 400;
+
+            return Http::json([
+                'mensaje' => $estadoHttp === 413
+                    ? 'El archivo supera el tamaño permitido.'
+                    : 'No se pudo recibir el archivo correctamente.',
+            ], $estadoHttp);
+        }
+
+        $temporal = (string) ($archivo['tmp_name'] ?? '');
+
+        if (
+            $temporal === ''
+            || !is_file($temporal)
+            || !is_readable($temporal)
+        ) {
+            return Http::json([
+                'mensaje' => 'El archivo recibido no es válido.',
+            ], 400);
+        }
+
+        if (
+            PHP_SAPI !== 'cli'
+            && !is_uploaded_file($temporal)
+        ) {
+            return Http::json([
+                'mensaje' => 'El archivo no procede de una carga HTTP válida.',
+            ], 400);
+        }
+
+        $tamano = filesize($temporal);
+        $limite = 15 * 1024 * 1024;
+
+        if ($tamano === false || $tamano <= 0) {
+            return Http::json([
+                'mensaje' => 'El archivo está vacío o no se pudo leer.',
+            ], 400);
+        }
+
+        if ($tamano > $limite) {
+            return Http::json([
+                'mensaje' => 'El archivo no puede superar los 15 MB.',
+            ], 413);
+        }
+
+        if (!class_exists(\finfo::class)) {
+            return Http::json([
+                'mensaje' => 'El servidor no tiene habilitada la validación MIME.',
+            ], 503);
+        }
+
+        try {
+            $finfo = new \finfo(FILEINFO_MIME_TYPE);
+            $mime = $finfo->file($temporal);
+        } catch (\Throwable $e) {
+            return $this->logAndRespondError(
+                'SecretariaController::subirArchivoRecaudo',
+                $e->getMessage(),
+                'No se pudo validar el tipo de archivo.',
+                500
+            );
+        }
+
+        $extensiones = [
+            'application/pdf' => 'pdf',
+            'image/jpeg' => 'jpg',
+            'image/png' => 'png',
+        ];
+
+        if (!is_string($mime) || !isset($extensiones[$mime])) {
+            return Http::json([
+                'mensaje' => 'Solo se permiten archivos PDF, JPEG y PNG.',
+            ], 415);
+        }
+
+        // Consultar el recaudo mediante el JWT del usuario.
+        $consulta = $this->supabase->select(
+            'inscripcion_documentos',
+            'id_inscripcion_documento,id_inscripcion,id_documento,ruta_archivo',
+            [
+                'id_inscripcion_documento' => "eq.{$idRecaudo}",
+            ],
+            ['limit' => 1]
+        );
+
+        if ($consulta['error'] !== null) {
+            return $this->logAndRespondError(
+                'SecretariaController::subirArchivoRecaudo',
+                $consulta['error'],
+                'No se pudo consultar el recaudo.',
+                500
+            );
+        }
+
+        $recaudos = $consulta['data'] ?? [];
+
+        $recaudo = is_array($recaudos) && isset($recaudos[0])
+            ? $recaudos[0]
+            : null;
+
+        if (!is_array($recaudo)) {
+            return Http::json([
+                'mensaje' => 'El recaudo indicado no existe.',
+            ], 404);
+        }
+
+        $idInscripcion = $this->enteroPositivo(
+            $recaudo['id_inscripcion'] ?? null
+        );
+
+        if ($idInscripcion === null) {
+            return Http::json([
+                'mensaje' => 'El recaudo no tiene una inscripción válida.',
+            ], 409);
+        }
+
+        if ($idInscripcion !== $idInscripcionRuta) {
+            return Http::json([
+                'mensaje' => 'El recaudo no pertenece a la inscripción indicada.',
+            ], 404);
+        }
+
+        $rutaAnterior = $recaudo['ruta_archivo'] ?? null;
+
+        if (
+            $rutaAnterior !== null
+            && $rutaAnterior !== ''
+            && !$this->validarRutaArchivoRecaudo(
+                $idInscripcion,
+                $rutaAnterior
+            )
+        ) {
+            return Http::json([
+                'mensaje' => 'La ruta del archivo anterior no es válida. No se realizará el reemplazo.',
+            ], 409);
+        }
+
+        $contenido = file_get_contents($temporal);
+
+        if ($contenido === false || $contenido === '') {
+            return Http::json([
+                'mensaje' => 'No se pudo leer el contenido del archivo.',
+            ], 400);
+        }
+
+        try {
+            $nombreArchivo = bin2hex(random_bytes(16))
+                . '.'
+                . $extensiones[$mime];
+        } catch (\Throwable $e) {
+            return $this->logAndRespondError(
+                'SecretariaController::subirArchivoRecaudo',
+                $e->getMessage(),
+                'No se pudo generar el nombre del archivo.',
+                500
+            );
+        }
+
+        $rutaNueva = $idInscripcion . '/' . $nombreArchivo;
+
+        // Cargar el archivo nuevo sin sobrescribir objetos existentes.
+        $carga = $this->supabase->uploadStorageObject(
+            'documentos-escolares',
+            $rutaNueva,
+            $contenido,
+            $mime,
+            false
+        );
+
+        if ($carga['error'] !== null) {
+            return $this->logAndRespondError(
+                'SecretariaController::subirArchivoRecaudo',
+                $carga['error'],
+                'No se pudo cargar el archivo en Storage.',
+                502
+            );
+        }
+
+        // Asociar el nuevo archivo al recaudo.
+        $actualizacion = $this->supabase->update(
+            'inscripcion_documentos',
+            [
+                'ruta_archivo' => $rutaNueva,
+            ],
+            [
+                'id_inscripcion_documento' => "eq.{$idRecaudo}",
+                'id_inscripcion' => "eq.{$idInscripcion}",
+            ],
+            true
+        );
+
+        if (
+            $actualizacion['error'] !== null
+            || empty($actualizacion['data'])
+        ) {
+            // Si falla la asociación, eliminar únicamente el archivo nuevo.
+            $reversion = $this->supabase->deleteStorageObject(
+                'documentos-escolares',
+                $rutaNueva
+            );
+
+            if ($reversion['error'] !== null) {
+                error_log(
+                    '[SecretariaController::subirArchivoRecaudo] '
+                    . 'No se pudo revertir la carga nueva: '
+                    . $reversion['error']
+                );
+            }
+
+            return $this->logAndRespondError(
+                'SecretariaController::subirArchivoRecaudo',
+                $actualizacion['error']
+                    ?? 'La actualización no devolvió registros.',
+                'El archivo se recibió, pero no se pudo asociar al recaudo.',
+                500
+            );
+        }
+
+        // La referencia nueva ya está guardada. Se puede retirar la anterior.
+        $archivoAnteriorEliminado = true;
+
+        if (
+            is_string($rutaAnterior)
+            && $rutaAnterior !== ''
+            && $rutaAnterior !== $rutaNueva
+        ) {
+            $eliminacionAnterior = $this->supabase->deleteStorageObject(
+                'documentos-escolares',
+                $rutaAnterior
+            );
+
+            if ($eliminacionAnterior['error'] !== null) {
+                $archivoAnteriorEliminado = false;
+
+                error_log(
+                    '[SecretariaController::subirArchivoRecaudo] '
+                    . 'No se pudo eliminar el archivo anterior: '
+                    . $eliminacionAnterior['error']
+                );
+            }
+        }
+
+        return Http::json([
+            'mensaje' => $archivoAnteriorEliminado
+                ? 'Archivo adjuntado o reemplazado correctamente.'
+                : 'El archivo nuevo quedó asociado, pero no se pudo eliminar el archivo anterior.',
+            'recaudo' => $actualizacion['data'],
+            'archivo_anterior_eliminado' => $archivoAnteriorEliminado,
+        ], 200);
+    }
+
+    /**
+     * Elimina el archivo adjunto de un recaudo.
+     *
+     * No elimina el registro del recaudo ni de la inscripción.
+     */
+    public function eliminarArchivoRecaudo(array $req): array
+    {
+        if ($err = $this->asegurarDb()) {
+            return $err;
+        }
+
+        $idInscripcion = $this->enteroPositivo(
+            $req['params']['id'] ?? null
+        );
+
+        $idRecaudo = $this->enteroPositivo(
+            $req['params']['idRecaudo'] ?? null
+        );
+
+        if ($idInscripcion === null || $idRecaudo === null) {
+            return Http::json([
+                'mensaje' => 'Los identificadores de inscripción y recaudo no son válidos.',
+            ], 400);
+        }
+
+        // Consultar con JWT del usuario y respetar RLS.
+        $consulta = $this->supabase->select(
+            'inscripcion_documentos',
+            'id_inscripcion_documento,id_inscripcion,ruta_archivo',
+            [
+                'id_inscripcion_documento' => "eq.{$idRecaudo}",
+            ],
+            ['limit' => 1]
+        );
+
+        if ($consulta['error'] !== null) {
+            return $this->logAndRespondError(
+                'SecretariaController::eliminarArchivoRecaudo',
+                $consulta['error'],
+                'No se pudo consultar el recaudo.',
+                500
+            );
+        }
+
+        $registros = $consulta['data'] ?? [];
+
+        $recaudo = is_array($registros) && isset($registros[0])
+            ? $registros[0]
+            : null;
+
+        if (!is_array($recaudo)) {
+            return Http::json([
+                'mensaje' => 'El recaudo no existe o no tienes autorización para modificarlo.',
+            ], 404);
+        }
+
+        $idInscripcionRegistro = $this->enteroPositivo(
+            $recaudo['id_inscripcion'] ?? null
+        );
+
+        if ($idInscripcionRegistro !== $idInscripcion) {
+            return Http::json([
+                'mensaje' => 'El recaudo no pertenece a la inscripción indicada.',
+            ], 404);
+        }
+
+        $ruta = $recaudo['ruta_archivo'] ?? null;
+
+        // Operación idempotente: no hay nada que eliminar.
+        if ($ruta === null || $ruta === '') {
+            return Http::json([
+                'mensaje' => 'El recaudo no tiene un archivo adjunto.',
+                'archivo_eliminado' => false,
+                'sin_archivo' => true,
+            ], 200);
+        }
+
+        if (
+            !$this->validarRutaArchivoRecaudo(
+                $idInscripcion,
+                $ruta
+            )
+        ) {
+            return Http::json([
+                'mensaje' => 'La ruta del archivo asociado no es válida.',
+            ], 409);
+        }
+
+        // Primero desvincular en la base de datos.
+        $actualizacion = $this->supabase->update(
+            'inscripcion_documentos',
+            [
+                'ruta_archivo' => null,
+            ],
+            [
+                'id_inscripcion_documento' => "eq.{$idRecaudo}",
+                'id_inscripcion' => "eq.{$idInscripcion}",
+            ],
+            true
+        );
+
+        if (
+            $actualizacion['error'] !== null
+            || empty($actualizacion['data'])
+        ) {
+            return $this->logAndRespondError(
+                'SecretariaController::eliminarArchivoRecaudo',
+                $actualizacion['error']
+                    ?? 'La actualización no devolvió registros.',
+                'No se pudo desvincular el archivo. El objeto original se conservó.',
+                500
+            );
+        }
+
+        // Después eliminar el objeto de Storage.
+        $eliminacion = $this->supabase->deleteStorageObject(
+            'documentos-escolares',
+            $ruta
+        );
+
+        if ($eliminacion['error'] !== null) {
+            error_log(
+                '[SecretariaController::eliminarArchivoRecaudo] '
+                . 'La referencia fue eliminada, pero el objeto Storage '
+                . 'quedó pendiente de limpieza. Ruta: '
+                . $ruta
+                . '. Error: '
+                . $eliminacion['error']
+            );
+
+            return Http::json([
+                'mensaje' => 'El recaudo quedó sin archivo asociado, pero no se pudo eliminar el objeto de Storage. Se requiere limpieza pendiente.',
+                'archivo_eliminado' => false,
+                'referencia_eliminada' => true,
+            ], 500);
+        }
+
+        return Http::json([
+            'mensaje' => 'Archivo del recaudo eliminado correctamente.',
+            'archivo_eliminado' => true,
+            'referencia_eliminada' => true,
+        ], 200);
+    }
+
+    /**
+     * Genera un enlace temporal para descargar el archivo de un recaudo.
+     *
+     * La consulta inicial utiliza el JWT del usuario y respeta RLS.
+     * La clave administrativa solo se utiliza después de comprobar
+     * que el usuario puede consultar el registro.
+     */
+    public function obtenerEnlaceArchivoRecaudo(array $req): array
+    {
+        if ($err = $this->asegurarDb()) {
+            return $err;
+        }
+
+        $idRecaudo = $this->enteroPositivo(
+            $req['params']['idRecaudo'] ?? null
+        );
+
+        if ($idRecaudo === null) {
+            return Http::json([
+                'mensaje' => 'El identificador del recaudo no es válido.',
+            ], 400);
+        }
+
+        // Esta consulta utiliza el JWT del usuario y está sujeta a RLS.
+        $consulta = $this->supabase->select(
+            'inscripcion_documentos',
+            'id_inscripcion_documento,id_inscripcion,ruta_archivo',
+            [
+                'id_inscripcion_documento' => "eq.{$idRecaudo}",
+            ],
+            ['limit' => 1]
+        );
+
+        if ($consulta['error'] !== null) {
+            return $this->logAndRespondError(
+                'SecretariaController::obtenerEnlaceArchivoRecaudo',
+                $consulta['error'],
+                'No se pudo consultar el archivo solicitado.',
+                500
+            );
+        }
+
+        $registros = $consulta['data'] ?? [];
+
+        $recaudo = is_array($registros) && isset($registros[0])
+            ? $registros[0]
+            : null;
+
+        if (!is_array($recaudo)) {
+            return Http::json([
+                'mensaje' => 'El recaudo no existe o no tienes autorización para consultarlo.',
+            ], 404);
+        }
+
+        $idInscripcion = $this->enteroPositivo(
+            $recaudo['id_inscripcion'] ?? null
+        );
+
+        $ruta = $recaudo['ruta_archivo'] ?? null;
+
+        if (
+            $idInscripcion === null
+            || $ruta === null
+            || $ruta === ''
+        ) {
+            return Http::json([
+                'mensaje' => 'Este recaudo todavía no tiene un archivo adjunto.',
+            ], 404);
+        }
+
+        if (
+            !$this->validarRutaArchivoRecaudo(
+                $idInscripcion,
+                $ruta
+            )
+        ) {
+            return Http::json([
+                'mensaje' => 'La ruta del archivo asociado no es válida.',
+            ], 409);
+        }
+
+        // El enlace dura cinco minutos. No se acepta una ruta del cliente.
+        $enlace = $this->supabase->createSignedStorageUrl(
+            'documentos-escolares',
+            $ruta,
+            300
+        );
+
+        if ($enlace['error'] !== null) {
+            $estado = (int) ($enlace['status'] ?? 502);
+            $estado = $estado === 503 ? 503 : 502;
+
+            return $this->logAndRespondError(
+                'SecretariaController::obtenerEnlaceArchivoRecaudo',
+                $enlace['error'],
+                'No se pudo generar el enlace de descarga.',
+                $estado
+            );
+        }
+
+        $url = $enlace['data']['signedUrl'] ?? null;
+
+        if (!is_string($url) || trim($url) === '') {
+            return Http::json([
+                'mensaje' => 'Supabase no devolvió un enlace de descarga válido.',
+            ], 502);
+        }
+
+        return Http::json([
+            'mensaje' => 'Enlace de descarga generado correctamente.',
+            'archivo' => [
+                'url' => $url,
+                'expira_en_segundos' => 300,
+            ],
+        ], 200);
     }
 
     public function listarRepresentantes(array $req): array
@@ -547,10 +1484,17 @@ final class SecretariaController extends BaseController
         );
 
         if ($res['error'] !== null) {
-            return $this->logAndRespondError('SecretariaController::listarRepresentantes', $res['error'], 'No se pudieron consultar los representantes.', 500);
+            return $this->logAndRespondError(
+                'SecretariaController::listarRepresentantes',
+                $res['error'],
+                'No se pudieron consultar los representantes.',
+                500
+            );
         }
 
-        return Http::json(['representantes' => $res['data'] ?? []], 200);
+        return Http::json([
+            'representantes' => $res['data'] ?? [],
+        ], 200);
     }
 
     public function crearRepresentante(array $req): array
@@ -558,11 +1502,15 @@ final class SecretariaController extends BaseController
         if ($err = $this->asegurarDb()) {
             return $err;
         }
+
         if (!$this->supabase->hasAdminKey()) {
-            return Http::json(['mensaje' => 'El registro de cuentas de representante requiere configurar SUPABASE_SECRET_KEY en el servidor.'], 503);
+            return Http::json([
+                'mensaje' => 'El registro de cuentas de representante requiere configurar SUPABASE_SECRET_KEY en el servidor.',
+            ], 503);
         }
 
         $body = $req['body'] ?? [];
+
         $cedula = trim((string) ($body['cedula'] ?? ''));
         $nombres = trim((string) ($body['nombres'] ?? $body['Nombres'] ?? ''));
         $apellidos = trim((string) ($body['apellidos'] ?? $body['Apellidos'] ?? ''));
@@ -572,55 +1520,135 @@ final class SecretariaController extends BaseController
         $nombreUsuario = trim((string) ($body['nombre_usuario'] ?? ''));
         $password = (string) ($body['password'] ?? '');
 
-        if ($cedula === '' || $nombres === '' || $apellidos === '' || $nombreUsuario === '' || $correo === '' || $password === '') {
-            return Http::json(['mensaje' => 'Completa cédula, nombres, apellidos, usuario, correo y contraseña del representante.'], 400);
+        if (
+            $cedula === ''
+            || $nombres === ''
+            || $apellidos === ''
+            || $nombreUsuario === ''
+            || $correo === ''
+            || $password === ''
+        ) {
+            return Http::json([
+                'mensaje' => 'Completa cédula, nombres, apellidos, usuario, correo y contraseña del representante.',
+            ], 400);
         }
 
-        if (preg_match('/^-\s*\d/', $cedula) === 1 || ($telefono !== '' && preg_match('/^-\s*\d/', $telefono) === 1)) {
-            return Http::json(['mensaje' => 'La cédula y el teléfono no pueden ser negativos.'], 400);
+        if (
+            preg_match('/^-\s*\d/', $cedula) === 1
+            || ($telefono !== '' && preg_match('/^-\s*\d/', $telefono) === 1)
+        ) {
+            return Http::json([
+                'mensaje' => 'La cédula y el teléfono no pueden ser negativos.',
+            ], 400);
         }
 
         if (!filter_var($correo, FILTER_VALIDATE_EMAIL)) {
-            return Http::json(['mensaje' => 'El correo electrónico del representante no es válido.'], 400);
+            return Http::json([
+                'mensaje' => 'El correo electrónico del representante no es válido.',
+            ], 400);
         }
 
-        $longitudPassword = function_exists('mb_strlen') ? mb_strlen($password, 'UTF-8') : strlen($password);
+        $longitudPassword = function_exists('mb_strlen')
+            ? mb_strlen($password, 'UTF-8')
+            : strlen($password);
+
         if ($longitudPassword < 12) {
-            return Http::json(['mensaje' => 'La contraseña inicial debe tener al menos 12 caracteres.'], 400);
+            return Http::json([
+                'mensaje' => 'La contraseña inicial debe tener al menos 12 caracteres.',
+            ], 400);
         }
 
-        $rolesRes = $this->supabase->selectPrivileged('roles', 'id_rol,nombre_rol', []);
+        $rolesRes = $this->supabase->selectPrivileged(
+            'roles',
+            'id_rol,nombre_rol',
+            []
+        );
+
         if ($rolesRes['error'] !== null) {
-            return $this->logAndRespondError('SecretariaController::crearRepresentante', $rolesRes['error'], 'No se pudo consultar el rol de Representante.', 500);
+            return $this->logAndRespondError(
+                'SecretariaController::crearRepresentante',
+                $rolesRes['error'],
+                'No se pudo consultar el rol de Representante.',
+                500
+            );
         }
+
         $rolRep = null;
+
         foreach (($rolesRes['data'] ?? []) as $rol) {
-            if (in_array(AuthMiddleware::normalizarRol((string) ($rol['nombre_rol'] ?? '')), ['representante', 'representantes'], true)) {
+            if (
+                in_array(
+                    AuthMiddleware::normalizarRol(
+                        (string) ($rol['nombre_rol'] ?? '')
+                    ),
+                    ['representante', 'representantes'],
+                    true
+                )
+            ) {
                 $rolRep = $rol;
                 break;
             }
         }
+
         if (!is_array($rolRep) || empty($rolRep['id_rol'])) {
-            return Http::json(['mensaje' => 'El rol de Representante no está configurado en la tabla roles.'], 400);
+            return Http::json([
+                'mensaje' => 'El rol de Representante no está configurado en la tabla roles.',
+            ], 400);
         }
 
-        $duplicado = $this->supabase->selectPrivileged('usuarios', 'id_usuario', ['correo' => 'eq.' . $correo], ['limit' => 1]);
+        $duplicado = $this->supabase->selectPrivileged(
+            'usuarios',
+            'id_usuario',
+            ['correo' => 'eq.' . $correo],
+            ['limit' => 1]
+        );
+
         if ($duplicado['error'] !== null) {
-            return $this->logAndRespondError('SecretariaController::crearRepresentante', $duplicado['error'], 'No se pudo validar la disponibilidad del correo.', 500);
+            return $this->logAndRespondError(
+                'SecretariaController::crearRepresentante',
+                $duplicado['error'],
+                'No se pudo validar la disponibilidad del correo.',
+                500
+            );
         }
+
         if (!empty($duplicado['data'])) {
-            return Http::json(['mensaje' => 'Ya existe un usuario registrado con ese correo electrónico.'], 409);
+            return Http::json([
+                'mensaje' => 'Ya existe un usuario registrado con ese correo electrónico.',
+            ], 409);
         }
 
-        $auth = $this->supabase->authAdminCreateUser($correo, PasswordHasher::toAuthPassword($password), true);
+        $auth = $this->supabase->authAdminCreateUser(
+            $correo,
+            PasswordHasher::toAuthPassword($password),
+            true
+        );
+
         if ($auth['error'] !== null || !is_array($auth['data'])) {
-            $status = in_array($auth['status'], [400, 409, 422], true) ? 409 : 502;
-            return Http::json(['mensaje' => 'No fue posible crear la identidad de autenticación del representante.'], $status);
+            $status = in_array($auth['status'], [400, 409, 422], true)
+                ? 409
+                : 502;
+
+            return Http::json([
+                'mensaje' => 'No fue posible crear la identidad de autenticación del representante.',
+            ], $status);
         }
 
-        $authUserId = (string) ($auth['data']['id'] ?? $auth['data']['user']['id'] ?? '');
-        if (!preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i', $authUserId)) {
-            return Http::json(['mensaje' => 'Supabase Auth no devolvió un identificador válido.'], 502);
+        $authUserId = (string) (
+            $auth['data']['id']
+            ?? $auth['data']['user']['id']
+            ?? ''
+        );
+
+        if (
+            !preg_match(
+                '/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i',
+                $authUserId
+            )
+        ) {
+            return Http::json([
+                'mensaje' => 'Supabase Auth no devolvió un identificador válido.',
+            ], 502);
         }
 
         $usuarioRes = $this->supabase->insertPrivileged('usuarios', [
@@ -633,13 +1661,25 @@ final class SecretariaController extends BaseController
             'auth_user_id' => $authUserId,
         ]);
 
-        if ($usuarioRes['error'] !== null || !is_array($usuarioRes['data']) || empty($usuarioRes['data'][0])) {
+        if (
+            $usuarioRes['error'] !== null
+            || !is_array($usuarioRes['data'])
+            || empty($usuarioRes['data'][0])
+        ) {
             $this->supabase->authAdminDeleteUser($authUserId);
-            return $this->logAndRespondError('SecretariaController::crearRepresentante', (string) ($usuarioRes['error'] ?? 'Error creando perfil'), 'No se pudo crear el perfil de usuario del representante.', 400);
+
+            return $this->logAndRespondError(
+                'SecretariaController::crearRepresentante',
+                (string) ($usuarioRes['error'] ?? 'Error creando perfil'),
+                'No se pudo crear el perfil de usuario del representante.',
+                400
+            );
         }
 
         $usuarioCreado = $usuarioRes['data'][0];
+
         unset($usuarioCreado['auth_user_id']);
+
         $usuarioCreado['nombre_rol'] = $rolRep['nombre_rol'];
 
         $repRes = $this->supabase->insert('representantes', [
@@ -653,15 +1693,39 @@ final class SecretariaController extends BaseController
         ], true);
 
         if ($repRes['error'] !== null) {
-            $delPerfil = $this->supabase->deletePrivileged('usuarios', ['id_usuario' => 'eq.' . $usuarioCreado['id_usuario']]);
+            $delPerfil = $this->supabase->deletePrivileged(
+                'usuarios',
+                ['id_usuario' => 'eq.' . $usuarioCreado['id_usuario']]
+            );
+
             if ($delPerfil['error'] !== null) {
-                error_log('[SecretariaController::crearRepresentante] Falló compensación al eliminar perfil usuario #' . $usuarioCreado['id_usuario'] . ': ' . $delPerfil['error']);
+                error_log(
+                    '[SecretariaController::crearRepresentante] '
+                    . 'Falló compensación al eliminar perfil usuario #'
+                    . $usuarioCreado['id_usuario']
+                    . ': '
+                    . $delPerfil['error']
+                );
             }
+
             $delAuth = $this->supabase->authAdminDeleteUser($authUserId);
+
             if ($delAuth['error'] !== null) {
-                error_log('[SecretariaController::crearRepresentante] Falló compensación al eliminar identidad Auth ' . $authUserId . ': ' . $delAuth['error']);
+                error_log(
+                    '[SecretariaController::crearRepresentante] '
+                    . 'Falló compensación al eliminar identidad Auth '
+                    . $authUserId
+                    . ': '
+                    . $delAuth['error']
+                );
             }
-            return $this->logAndRespondError('SecretariaController::crearRepresentante', $repRes['error'], 'No se pudo registrar el perfil del representante. La operación fue revertida cuando fue posible.', 400);
+
+            return $this->logAndRespondError(
+                'SecretariaController::crearRepresentante',
+                $repRes['error'],
+                'No se pudo registrar el perfil del representante. La operación fue revertida cuando fue posible.',
+                400
+            );
         }
 
         return Http::json([
@@ -678,13 +1742,30 @@ final class SecretariaController extends BaseController
         }
 
         $body = $req['body'] ?? [];
-        $idEstudiante = $this->enteroPositivo($body['id_estudiante'] ?? null);
-        $idRepresentante = $this->enteroPositivo($body['id_representante'] ?? null);
-        $parentesco = trim((string) ($body['parentesco'] ?? ''));
-        $esPrincipal = filter_var($body['es_principal'] ?? false, FILTER_VALIDATE_BOOLEAN);
 
-        if ($idEstudiante === null || $idRepresentante === null || $parentesco === '') {
-            return Http::json(['mensaje' => 'Estudiante, representante y parentesco son obligatorios.'], 400);
+        $idEstudiante = $this->enteroPositivo(
+            $body['id_estudiante'] ?? null
+        );
+
+        $idRepresentante = $this->enteroPositivo(
+            $body['id_representante'] ?? null
+        );
+
+        $parentesco = trim((string) ($body['parentesco'] ?? ''));
+
+        $esPrincipal = filter_var(
+            $body['es_principal'] ?? false,
+            FILTER_VALIDATE_BOOLEAN
+        );
+
+        if (
+            $idEstudiante === null
+            || $idRepresentante === null
+            || $parentesco === ''
+        ) {
+            return Http::json([
+                'mensaje' => 'Estudiante, representante y parentesco son obligatorios.',
+            ], 400);
         }
 
         $res = $this->supabase->insert('estudiante_representante', [
@@ -695,10 +1776,18 @@ final class SecretariaController extends BaseController
         ], true);
 
         if ($res['error'] !== null) {
-            return $this->logAndRespondError('SecretariaController::vincularRepresentante', $res['error'], 'No se pudo vincular el representante con el estudiante.', 400);
+            return $this->logAndRespondError(
+                'SecretariaController::vincularRepresentante',
+                $res['error'],
+                'No se pudo vincular el representante con el estudiante.',
+                400
+            );
         }
 
-        return Http::json(['mensaje' => 'Representante vinculado correctamente.', 'vinculo' => $res['data']], 201);
+        return Http::json([
+            'mensaje' => 'Representante vinculado correctamente.',
+            'vinculo' => $res['data'],
+        ], 201);
     }
 
     public function listarHorarios(array $req): array
@@ -707,14 +1796,42 @@ final class SecretariaController extends BaseController
             return $err;
         }
 
-        $secciones = $this->supabase->select('secciones', 'id_seccion,id_grado,nombre_seccion,capacidad,id_aula,estado', [], ['order' => 'id_seccion.asc']);
-        $grados = $this->supabase->select('grados', 'id_grado,nombre_grado,estado', [], ['order' => 'id_grado.asc']);
-        $aulas = $this->supabase->select('aulas', 'id_aula,nombre_aula,estado', [], ['order' => 'id_aula.asc']);
-        $turnos = $this->supabase->select('turnos', 'id_turno,nombre_turno,hora_inicio,hora_fin,estado', [], ['order' => 'id_turno.asc']);
+        $secciones = $this->supabase->select(
+            'secciones',
+            'id_seccion,id_grado,nombre_seccion,capacidad,id_aula,estado',
+            [],
+            ['order' => 'id_seccion.asc']
+        );
+
+        $grados = $this->supabase->select(
+            'grados',
+            'id_grado,nombre_grado,estado',
+            [],
+            ['order' => 'id_grado.asc']
+        );
+
+        $aulas = $this->supabase->select(
+            'aulas',
+            'id_aula,nombre_aula,estado',
+            [],
+            ['order' => 'id_aula.asc']
+        );
+
+        $turnos = $this->supabase->select(
+            'turnos',
+            'id_turno,nombre_turno,hora_inicio,hora_fin,estado',
+            [],
+            ['order' => 'id_turno.asc']
+        );
 
         foreach ([$secciones, $grados, $aulas, $turnos] as $consulta) {
             if ($consulta['error'] !== null) {
-                return $this->logAndRespondError('SecretariaController::listarHorarios', $consulta['error'], 'No se pudieron consultar los horarios.', 500);
+                return $this->logAndRespondError(
+                    'SecretariaController::listarHorarios',
+                    $consulta['error'],
+                    'No se pudieron consultar los horarios.',
+                    500
+                );
             }
         }
 
@@ -736,14 +1853,24 @@ final class SecretariaController extends BaseController
             'reportes',
             'id_reporte,id_estudiante,id_representante,id_usuario_autor,titulo,tipo_reporte,comentario,fecha_creacion',
             [],
-            ['order' => 'fecha_creacion.desc', 'limit' => 200]
+            [
+                'order' => 'fecha_creacion.desc',
+                'limit' => 200,
+            ]
         );
 
         if ($res['error'] !== null) {
-            return $this->logAndRespondError('SecretariaController::listarReportes', $res['error'], 'No se pudieron consultar las notificaciones.', 500);
+            return $this->logAndRespondError(
+                'SecretariaController::listarReportes',
+                $res['error'],
+                'No se pudieron consultar las notificaciones.',
+                500
+            );
         }
 
-        return Http::json(['reportes' => $res['data'] ?? []], 200);
+        return Http::json([
+            'reportes' => $res['data'] ?? [],
+        ], 200);
     }
 
     public function emitirReporte(array $req): array
@@ -753,31 +1880,64 @@ final class SecretariaController extends BaseController
         }
 
         $body = $req['body'] ?? [];
+
         $idEstudiante = null;
-        if (isset($body['id_estudiante']) && $body['id_estudiante'] !== '' && $body['id_estudiante'] !== null) {
-            $idEstudiante = $this->enteroPositivo($body['id_estudiante']);
+
+        if (
+            isset($body['id_estudiante'])
+            && $body['id_estudiante'] !== ''
+            && $body['id_estudiante'] !== null
+        ) {
+            $idEstudiante = $this->enteroPositivo(
+                $body['id_estudiante']
+            );
+
             if ($idEstudiante === null) {
-                return Http::json(['mensaje' => 'El ID de estudiante debe ser un entero positivo.'], 400);
+                return Http::json([
+                    'mensaje' => 'El ID de estudiante debe ser un entero positivo.',
+                ], 400);
             }
         }
+
         $idRepresentante = null;
-        if (isset($body['id_representante']) && $body['id_representante'] !== '' && $body['id_representante'] !== null) {
-            $idRepresentante = $this->enteroPositivo($body['id_representante']);
+
+        if (
+            isset($body['id_representante'])
+            && $body['id_representante'] !== ''
+            && $body['id_representante'] !== null
+        ) {
+            $idRepresentante = $this->enteroPositivo(
+                $body['id_representante']
+            );
+
             if ($idRepresentante === null) {
-                return Http::json(['mensaje' => 'El ID de representante debe ser un entero positivo.'], 400);
+                return Http::json([
+                    'mensaje' => 'El ID de representante debe ser un entero positivo.',
+                ], 400);
             }
         }
 
         $titulo = trim((string) ($body['titulo'] ?? ''));
         $comentario = trim((string) ($body['comentario'] ?? ''));
-        $tipoReporte = strtolower(trim((string) ($body['tipo_reporte'] ?? 'administrativo')));
 
-        if (($idEstudiante === null && $idRepresentante === null) || $titulo === '' || $comentario === '') {
-            return Http::json(['mensaje' => 'Estudiante o representante, título y comentario son obligatorios.'], 400);
+        $tipoReporte = strtolower(
+            trim((string) ($body['tipo_reporte'] ?? 'administrativo'))
+        );
+
+        if (
+            ($idEstudiante === null && $idRepresentante === null)
+            || $titulo === ''
+            || $comentario === ''
+        ) {
+            return Http::json([
+                'mensaje' => 'Estudiante o representante, título y comentario son obligatorios.',
+            ], 400);
         }
 
         if (!in_array($tipoReporte, self::TIPOS_REPORTE_VALIDOS, true)) {
-            return Http::json(['mensaje' => 'Tipo de reporte inválido.'], 400);
+            return Http::json([
+                'mensaje' => 'Tipo de reporte inválido.',
+            ], 400);
         }
 
         $res = $this->supabase->insert('reportes', [
@@ -791,10 +1951,18 @@ final class SecretariaController extends BaseController
         ], true);
 
         if ($res['error'] !== null) {
-            return $this->logAndRespondError('SecretariaController::emitirReporte', $res['error'], 'No se pudo emitir el reporte.', 400);
+            return $this->logAndRespondError(
+                'SecretariaController::emitirReporte',
+                $res['error'],
+                'No se pudo emitir el reporte.',
+                400
+            );
         }
 
-        return Http::json(['mensaje' => 'Reporte emitido correctamente.', 'reporte' => $res['data']], 201);
+        return Http::json([
+            'mensaje' => 'Reporte emitido correctamente.',
+            'reporte' => $res['data'],
+        ], 201);
     }
 
     private function validarReglasInscripcion(
@@ -810,49 +1978,93 @@ final class SecretariaController extends BaseController
             ['id_seccion' => "eq.{$idSeccion}"],
             ['maybeSingle' => true]
         );
+
         if ($secRes['error'] !== null) {
-            return $this->logAndRespondError('SecretariaController::validarReglasInscripcion', $secRes['error'], 'No se pudo validar la sección.', 500);
+            return $this->logAndRespondError(
+                'SecretariaController::validarReglasInscripcion',
+                $secRes['error'],
+                'No se pudo validar la sección.',
+                500
+            );
         }
+
         $seccion = $secRes['data'] ?? null;
+
         if (!is_array($seccion)) {
-            return Http::json(['mensaje' => 'La sección indicada no existe.'], 404);
+            return Http::json([
+                'mensaje' => 'La sección indicada no existe.',
+            ], 404);
         }
+
         if ((int) ($seccion['id_grado'] ?? 0) !== $idGrado) {
-            return Http::json(['mensaje' => 'La sección seleccionada no pertenece al grado indicado.'], 400);
+            return Http::json([
+                'mensaje' => 'La sección seleccionada no pertenece al grado indicado.',
+            ], 400);
         }
 
         $dupRes = $this->supabase->select(
             'inscripciones',
             'id_inscripcion',
-            ['id_estudiante' => "eq.{$idEstudiante}", 'id_periodo' => "eq.{$idPeriodo}"]
+            [
+                'id_estudiante' => "eq.{$idEstudiante}",
+                'id_periodo' => "eq.{$idPeriodo}",
+            ]
         );
+
         if ($dupRes['error'] !== null) {
-            return $this->logAndRespondError('SecretariaController::validarReglasInscripcion', $dupRes['error'], 'No se pudo validar la duplicidad de inscripción.', 500);
+            return $this->logAndRespondError(
+                'SecretariaController::validarReglasInscripcion',
+                $dupRes['error'],
+                'No se pudo validar la duplicidad de inscripción.',
+                500
+            );
         }
+
         $duplicadas = array_filter(
             is_array($dupRes['data']) ? $dupRes['data'] : [],
-            fn (array $row): bool => $idInscripcionActual === null || (int) ($row['id_inscripcion'] ?? 0) !== $idInscripcionActual
+            fn (array $row): bool =>
+                $idInscripcionActual === null
+                || (int) ($row['id_inscripcion'] ?? 0) !== $idInscripcionActual
         );
+
         if (count($duplicadas) > 0) {
-            return Http::json(['mensaje' => 'El estudiante ya tiene una inscripción registrada en este período académico.'], 409);
+            return Http::json([
+                'mensaje' => 'El estudiante ya tiene una inscripción registrada en este período académico.',
+            ], 409);
         }
 
         $cap = (int) ($seccion['capacidad'] ?? 0);
+
         if ($cap > 0) {
             $ocupRes = $this->supabase->select(
                 'inscripciones',
                 'id_inscripcion',
-                ['id_seccion' => "eq.{$idSeccion}", 'id_periodo' => "eq.{$idPeriodo}"]
+                [
+                    'id_seccion' => "eq.{$idSeccion}",
+                    'id_periodo' => "eq.{$idPeriodo}",
+                ]
             );
+
             if ($ocupRes['error'] !== null) {
-                return $this->logAndRespondError('SecretariaController::validarReglasInscripcion', $ocupRes['error'], 'No se pudo validar la capacidad de la sección.', 500);
+                return $this->logAndRespondError(
+                    'SecretariaController::validarReglasInscripcion',
+                    $ocupRes['error'],
+                    'No se pudo validar la capacidad de la sección.',
+                    500
+                );
             }
+
             $ocupadas = array_filter(
                 is_array($ocupRes['data']) ? $ocupRes['data'] : [],
-                fn (array $row): bool => $idInscripcionActual === null || (int) ($row['id_inscripcion'] ?? 0) !== $idInscripcionActual
+                fn (array $row): bool =>
+                    $idInscripcionActual === null
+                    || (int) ($row['id_inscripcion'] ?? 0) !== $idInscripcionActual
             );
+
             if (count($ocupadas) >= $cap) {
-                return Http::json(['mensaje' => 'La sección alcanzó su capacidad máxima para este período.'], 409);
+                return Http::json([
+                    'mensaje' => 'La sección alcanzó su capacidad máxima para este período.',
+                ], 409);
             }
         }
 

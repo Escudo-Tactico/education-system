@@ -3,23 +3,44 @@
 const ROLES_RESPALDO = [
   { Id_Rol: 2, Nombre_rol: 'Dirección' },
   { Id_Rol: 3, Nombre_rol: 'Secretaría' },
-  { Id_Rol: 4, Nombre_rol: 'Docente' },
-  { Id_Rol: 5, Nombre_rol: 'Representante' }
+  { Id_Rol: 4, Nombre_rol: 'Docente' }
 ];
 
 const ID_ROL_SUPERADMIN = 1;
+const ID_ROL_REPRESENTANTE = 5;
 let rolesPermitidos = [...ROLES_RESPALDO];
+let horariosSuperadmin = [];
+
+function normalizarRolSuperadmin(rol) {
+  return String(rol || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
 
 function esRolSuperadmin(rol) {
   if (!rol) return false;
   const id = Number(rol.Id_Rol ?? rol.id_rol);
-  const nombre = String(rol.Nombre_rol ?? rol.nombre_rol ?? '').trim().toLowerCase();
+  const nombre = normalizarRolSuperadmin(rol.Nombre_rol ?? rol.nombre_rol);
   return id === ID_ROL_SUPERADMIN || nombre === 'superadmin';
+}
+
+function esRolRepresentante(rol) {
+  if (!rol) return false;
+  const id = Number(rol.Id_Rol ?? rol.id_rol);
+  const nombre = normalizarRolSuperadmin(rol.Nombre_rol ?? rol.nombre_rol);
+  return id === ID_ROL_REPRESENTANTE || nombre === 'representante' || nombre === 'representantes';
+}
+
+function esPersonal(rol) {
+  const nombre = normalizarRolSuperadmin(rol?.Nombre_rol ?? rol?.nombre_rol);
+  return ['direccion', 'director', 'secretaria', 'docente', 'docentes'].includes(nombre);
+}
+
+function estaActivo(estado) {
+  return !['inactivo', 'inactiva', '0', 'false'].includes(normalizarRolSuperadmin(estado));
 }
 
 function obtenerRolesPermitidos(roles) {
   const base = Array.isArray(roles) && roles.length ? roles : ROLES_RESPALDO;
-  const filtrados = base.filter((rol) => !esRolSuperadmin(rol));
+  const filtrados = base.filter((rol) => !esRolSuperadmin(rol) && !esRolRepresentante(rol));
   return filtrados.length ? filtrados : ROLES_RESPALDO;
 }
 
@@ -59,19 +80,138 @@ function renderizarTablaSimple(idTbody, filas, columnas) {
   });
 }
 
+function renderizarTablaUsuarios(usuarios) {
+  const tbody = document.getElementById('tabla-sa-usuarios');
+  if (!tbody) return;
+  tbody.replaceChildren();
+
+  if (!usuarios.length) {
+    const fila = document.createElement('tr');
+    const celda = document.createElement('td');
+    celda.colSpan = 6;
+    celda.className = 'p-4 text-center text-[#4a5568]';
+    celda.textContent = 'Sin registros disponibles.';
+    fila.appendChild(celda);
+    tbody.appendChild(fila);
+    return;
+  }
+
+  usuarios.forEach((usuario) => {
+    const fila = document.createElement('tr');
+    const rol = usuario.Roles || {};
+    const valores = [
+      usuario.id_usuario,
+      usuario.nombre_usuario,
+      usuario.correo,
+      rol.Nombre_rol || usuario.id_rol,
+      usuario.estado || '—'
+    ];
+
+    valores.forEach((valor) => {
+      const celda = document.createElement('td');
+      celda.className = 'p-2.5';
+      celda.textContent = valor ?? '—';
+      fila.appendChild(celda);
+    });
+
+    const celdaAccion = document.createElement('td');
+    celdaAccion.className = 'p-2.5';
+    if (esPersonal(rol)) {
+      const boton = document.createElement('button');
+      const activar = !estaActivo(usuario.estado);
+      boton.type = 'button';
+      boton.className = activar ? 'btn-aceptar' : 'btn-cancelar';
+      boton.dataset.cambiarEstadoUsuario = usuario.id_usuario;
+      boton.dataset.estadoNuevo = activar ? 'activo' : 'inactivo';
+      boton.textContent = activar ? 'Activar' : 'Desactivar';
+      celdaAccion.appendChild(boton);
+    } else {
+      celdaAccion.textContent = '—';
+    }
+    fila.appendChild(celdaAccion);
+    tbody.appendChild(fila);
+  });
+}
+
+function renderizarTablaHorarios(horarios) {
+  const tbody = document.getElementById('tabla-sa-horarios');
+  const select = document.getElementById('sa_id_turno');
+  if (!tbody || !select) return;
+  horariosSuperadmin = horarios;
+  tbody.replaceChildren();
+  select.replaceChildren();
+
+  if (!horarios.length) {
+    const fila = document.createElement('tr');
+    const celda = document.createElement('td');
+    celda.colSpan = 5;
+    celda.className = 'p-4 text-center text-[#4a5568]';
+    celda.textContent = 'No hay turnos disponibles para modificar.';
+    fila.appendChild(celda);
+    tbody.appendChild(fila);
+    return;
+  }
+
+  horarios.forEach((horario) => {
+    const opcion = document.createElement('option');
+    opcion.value = horario.id_turno;
+    opcion.textContent = horario.nombre_turno || `Turno #${horario.id_turno}`;
+    select.appendChild(opcion);
+
+    const fila = document.createElement('tr');
+    [horario.id_turno, horario.nombre_turno, horario.hora_inicio, horario.hora_fin].forEach((valor) => {
+      const celda = document.createElement('td');
+      celda.className = 'p-2.5';
+      celda.textContent = valor ?? '—';
+      fila.appendChild(celda);
+    });
+    const celdaAccion = document.createElement('td');
+    celdaAccion.className = 'p-2.5';
+    const boton = document.createElement('button');
+    boton.type = 'button';
+    boton.className = 'btn-menu-nav';
+    boton.dataset.editarHorario = horario.id_turno;
+    boton.textContent = 'Editar';
+    celdaAccion.appendChild(boton);
+    fila.appendChild(celdaAccion);
+    tbody.appendChild(fila);
+  });
+
+  if (horarios.length) {
+    select.value = String(horarios[0].id_turno);
+    mostrarHorarioSeleccionado();
+  }
+
+  tbody.querySelectorAll('[data-editar-horario]').forEach((boton) => {
+    boton.addEventListener('click', () => {
+      select.value = String(boton.dataset.editarHorario);
+      mostrarHorarioSeleccionado();
+    });
+  });
+}
+
+function mostrarHorarioSeleccionado() {
+  const idTurno = document.getElementById('sa_id_turno')?.value;
+  const horario = horariosSuperadmin.find((item) => String(item.id_turno) === idTurno);
+  if (!horario) return;
+  document.getElementById('sa_nombre_turno').value = horario.nombre_turno || '';
+  document.getElementById('sa_hora_inicio').value = String(horario.hora_inicio || '').slice(0, 5);
+  document.getElementById('sa_hora_fin').value = String(horario.hora_fin || '').slice(0, 5);
+}
+
 async function cargarDatosSuperadmin() {
   try {
-    const [rolesRes, usuariosRes, periodosRes, bitacoraRes] = await Promise.all([
+    const [rolesRes, usuariosRes, horariosRes, periodosRes, bitacoraRes] = await Promise.all([
       fetchSeguro(API_CONFIG.endpoints.superadminRoles),
       fetchSeguro(API_CONFIG.endpoints.superadminUsuarios),
+      fetchSeguro(API_CONFIG.endpoints.superadminHorarios),
       fetchSeguro(API_CONFIG.endpoints.superadminPeriodos),
       fetchSeguro(API_CONFIG.endpoints.superadminBitacora)
     ]);
 
     renderizarSelectRoles(rolesRes.roles || []);
-    renderizarTablaSimple('tabla-sa-usuarios', usuariosRes.usuarios || [], [
-      'id_usuario', 'nombre_usuario', 'correo', (u) => u.Roles?.Nombre_rol || u.id_rol, 'estado'
-    ]);
+    renderizarTablaUsuarios(usuariosRes.usuarios || []);
+    renderizarTablaHorarios(horariosRes.horarios || []);
     renderizarTablaSimple('tabla-sa-periodos', periodosRes.periodos || [], [
       'id_periodo', 'nombre_periodo', 'fecha_inicio', 'fecha_fin', 'estado'
     ]);
@@ -88,6 +228,7 @@ document.addEventListener('DOMContentLoaded', () => {
   inicializarNavegacionVistas('.btn-menu-nav', '.vista-panel');
   iniciarFechaInstitucional();
   document.getElementById('btn-cerrar-sesion')?.addEventListener('click', cerrarSesion);
+  document.getElementById('sa_id_turno')?.addEventListener('change', mostrarHorarioSeleccionado);
 
   const vincular = (id, endpoint, datosFn, recargar = true, validarFn = null) => {
     document.getElementById(id)?.addEventListener('submit', async (e) => {
@@ -121,13 +262,54 @@ document.addEventListener('DOMContentLoaded', () => {
     (datos) => {
       const idRol = Number(datos.id_rol);
       const rolElegido = rolesPermitidos.find((r) => Number(r.Id_Rol ?? r.id_rol) === idRol);
-      if (!rolElegido || esRolSuperadmin(rolElegido) || idRol === ID_ROL_SUPERADMIN) {
-        const err = new Error('No se permite crear ni asignar el rol de Superadmin.');
+      if (!rolElegido || esRolSuperadmin(rolElegido) || esRolRepresentante(rolElegido)) {
+        const err = new Error('No se permite crear ni asignar usuarios con el rol de Representante o Superadmin.');
         err.esValidacionLocal = true;
         throw err;
       }
     }
   );
+
+  document.getElementById('tabla-sa-usuarios')?.addEventListener('click', async (evento) => {
+    const boton = evento.target.closest('[data-cambiar-estado-usuario]');
+    if (!boton) return;
+    const estadoNuevo = boton.dataset.estadoNuevo;
+    const accion = estadoNuevo === 'activo' ? 'activar' : 'desactivar';
+    if (!window.confirm(`¿Confirmas que deseas ${accion} este usuario del personal?`)) return;
+
+    boton.disabled = true;
+    try {
+      const idUsuario = encodeURIComponent(boton.dataset.cambiarEstadoUsuario);
+      const res = await fetchSeguro(`${API_CONFIG.endpoints.superadminUsuarios}/${idUsuario}`, {
+        method: 'PUT',
+        body: JSON.stringify({ estado: estadoNuevo })
+      });
+      mostrarToast(res.mensaje || `Usuario ${estadoNuevo} correctamente.`, 'exito');
+      await cargarDatosSuperadmin();
+    } catch (error) {
+      boton.disabled = false;
+      mostrarToast(traducirErrorConexion(error), 'error');
+    }
+  });
+
+  document.getElementById('form-horario-sa')?.addEventListener('submit', async (evento) => {
+    evento.preventDefault();
+    try {
+      const idTurno = encodeURIComponent(document.getElementById('sa_id_turno').value);
+      const res = await fetchSeguro(`${API_CONFIG.endpoints.superadminHorarios}/${idTurno}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          nombre_turno: document.getElementById('sa_nombre_turno').value.trim(),
+          hora_inicio: document.getElementById('sa_hora_inicio').value,
+          hora_fin: document.getElementById('sa_hora_fin').value
+        })
+      });
+      mostrarToast(res.mensaje || 'Horario actualizado correctamente.', 'exito');
+      await cargarDatosSuperadmin();
+    } catch (error) {
+      mostrarToast(traducirErrorConexion(error), 'error');
+    }
+  });
 
   vincular('form-periodo-sa', API_CONFIG.endpoints.superadminPeriodos, () => ({
     nombre_periodo: document.getElementById('sa_nombre_periodo').value.trim(),

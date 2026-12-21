@@ -3,14 +3,18 @@
 declare(strict_types=1);
 
 /**
- * Ejecutor de pruebas vigente.
+ * Ejecutor general de pruebas del backend.
  *
  * Las pruebas utilizan transportes simulados cuando corresponde.
  * No ejecutan operaciones reales sobre Supabase.
  */
 
 if (PHP_SAPI !== 'cli') {
-    fwrite(STDERR, "Este archivo solo puede ejecutarse desde CLI.\n");
+    fwrite(
+        STDERR,
+        "Este archivo solo puede ejecutarse desde CLI.\n"
+    );
+
     exit(1);
 }
 
@@ -18,20 +22,31 @@ $tests = [
     __DIR__ . '/auth_tests.php',
     __DIR__ . '/superadmin_tests.php',
     __DIR__ . '/asistencia_tests.php',
+    __DIR__ . '/bitacora_tests.php',
+    __DIR__ . '/asignacion_tests.php',
     __DIR__ . '/supabase_client_tests.php',
+    __DIR__ . '/secretaria_tests.php',
 ];
+
+$totalSuites = count($tests);
+$completedSuites = 0;
 
 foreach ($tests as $test) {
     if (!is_file($test)) {
         fwrite(
             STDERR,
-            "\nNo se encontró la suite: " . basename($test) . "\n"
+            "\nNo se encontro la suite: "
+            . basename($test)
+            . "\n"
         );
 
         exit(1);
     }
 
-    fwrite(STDOUT, "\n=== " . basename($test) . " ===\n");
+    fwrite(
+        STDOUT,
+        "\n=== " . basename($test) . " ===\n"
+    );
 
     $command = escapeshellarg(PHP_BINARY)
         . ' '
@@ -42,14 +57,33 @@ foreach ($tests as $test) {
     if ($status !== 0) {
         fwrite(
             STDERR,
-            "\nFalló la suite: " . basename($test) . "\n"
+            "\nFallo la suite: "
+            . basename($test)
+            . "\n"
         );
 
         exit($status);
     }
+
+    $completedSuites++;
 }
 
 fwrite(
     STDOUT,
-    "\nOK: todas las suites vigentes finalizaron correctamente.\n"
+    "\n========================================\n"
+);
+
+fwrite(
+    STDOUT,
+    "Suites ejecutadas: {$completedSuites}/{$totalSuites}\n"
+);
+
+fwrite(
+    STDOUT,
+    "OK: todas las suites finalizaron correctamente.\n"
+);
+
+fwrite(
+    STDOUT,
+    "========================================\n"
 );

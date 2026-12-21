@@ -31,8 +31,10 @@ final class Http
         return self::$testResponse;
     }
 
-    public static function applyCors(?string $requestOrigin = null, string $method = 'GET'): bool
-    {
+    public static function applyCors(
+        ?string $requestOrigin = null,
+        string $method = 'GET'
+    ): bool {
         $allowedRaw = Env::get('CORS_ALLOWED_ORIGINS', '');
 
         $allowedList = array_values(
@@ -102,6 +104,31 @@ final class Http
             'status' => $status,
             'body' => $payload,
         ];
+    }
+
+    /**
+     * Lee el cuerpo según el Content-Type de la solicitud.
+     *
+     * - multipart/form-data: utiliza $_POST.
+     * - application/x-www-form-urlencoded: utiliza $_POST.
+     * - Otros tipos: intenta decodificar JSON.
+     */
+    public static function readRequestBody(
+        ?string $contentType = null,
+        ?string $rawInput = null
+    ): array {
+        $contentType = strtolower(
+            trim(explode(';', (string) ($contentType ?? ''))[0])
+        );
+
+        if (
+            $contentType === 'multipart/form-data'
+            || $contentType === 'application/x-www-form-urlencoded'
+        ) {
+            return is_array($_POST ?? null) ? $_POST : [];
+        }
+
+        return self::readJsonBody($rawInput);
     }
 
     /**

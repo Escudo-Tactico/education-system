@@ -146,12 +146,16 @@ function registrarRutasApi(Router $router, ?SupabaseClient $supabase): void
         AuthMiddleware::permitirRoles('direccion', 'director')
     ];
 
+    // -----------------------------------------------------
+    // DOCENTES
+    // -----------------------------------------------------
+
     $router->get('/api/director/docentes', [$director, 'listarDocentes'], $mwDirector);
 
     $router->post('/api/director/docentes', [$director, 'crearDocente'],
         array_merge($mwDirector, $auditar(
             'CREAR_DOCENTE',
-            fn (array $r) => 'Registro de docente C.I. ' . ($r['body']['cedula'] ?? '')
+            'Registro de un docente.'
         ))
     );
 
@@ -161,6 +165,59 @@ function registrarRutasApi(Router $router, ?SupabaseClient $supabase): void
             fn (array $r) => 'Actualización de docente #' . ($r['params']['id'] ?? '')
         ))
     );
+
+    // -----------------------------------------------------
+    // ASIGNACIONES DOCENTES
+    // -----------------------------------------------------
+
+    $router->get(
+        '/api/director/asignaciones',
+        [$director, 'listarAsignaciones'],
+        $mwDirector
+    );
+
+    $router->post(
+        '/api/director/asignaciones',
+        [$director, 'crearAsignacion'],
+        array_merge(
+            $mwDirector,
+            $auditar(
+                'CREAR_ASIGNACION_DOCENTE',
+                fn (array $r) => 'Creación de asignación docente para sección #' .
+                    ($r['body']['id_seccion'] ?? '')
+            )
+        )
+    );
+
+    $router->put(
+        '/api/director/asignaciones/:id',
+        [$director, 'actualizarAsignacion'],
+        array_merge(
+            $mwDirector,
+            $auditar(
+                'ACTUALIZAR_ASIGNACION_DOCENTE',
+                fn (array $r) => 'Actualización de asignación docente #' .
+                    ($r['params']['id'] ?? '')
+            )
+        )
+    );
+
+    $router->patch(
+        '/api/director/asignaciones/:id/estado',
+        [$director, 'cambiarEstadoAsignacion'],
+        array_merge(
+            $mwDirector,
+            $auditar(
+                'CAMBIAR_ESTADO_ASIGNACION_DOCENTE',
+                fn (array $r) => 'Cambio de estado de asignación docente #' .
+                    ($r['params']['id'] ?? '')
+            )
+        )
+    );
+
+    // -----------------------------------------------------
+    // CATÁLOGO ACADÉMICO
+    // -----------------------------------------------------
 
     $router->get('/api/director/catalogo', [$director, 'listarCatalogoAcademico'], $mwDirector);
 
@@ -220,6 +277,10 @@ function registrarRutasApi(Router $router, ?SupabaseClient $supabase): void
         ))
     );
 
+    // -----------------------------------------------------
+    // SOLICITUDES DE MODIFICACIÓN DE NOTAS
+    // -----------------------------------------------------
+
     $router->get('/api/director/solicitudes', [$director, 'listarSolicitudesModificacion'], $mwDirector);
 
     $router->put('/api/director/solicitudes/:id', [$director, 'resolverSolicitudModificacion'],
@@ -257,7 +318,7 @@ function registrarRutasApi(Router $router, ?SupabaseClient $supabase): void
     $router->post('/api/secretaria/estudiantes', [$secretaria, 'registrarEstudiante'],
         array_merge($mwSecretaria, $auditar(
             'REGISTRAR_ESTUDIANTE',
-            fn (array $r) => 'Registro de estudiante: ' . ($r['body']['cedula_escolar'] ?? '')
+            'Registro de un estudiante.'
         ))
     );
 
@@ -273,7 +334,7 @@ function registrarRutasApi(Router $router, ?SupabaseClient $supabase): void
     $router->post('/api/secretaria/representantes', [$secretaria, 'crearRepresentante'],
         array_merge($mwSecretaria, $auditar(
             'CREAR_REPRESENTANTE',
-            fn (array $r) => 'Registro de representante C.I. ' . ($r['body']['cedula'] ?? '')
+            'Registro de un representante.'
         ))
     );
 
@@ -319,7 +380,73 @@ function registrarRutasApi(Router $router, ?SupabaseClient $supabase): void
         ))
     );
 
-    $router->get('/api/secretaria/inscripciones/:id/recaudos', [$secretaria, 'listarRecaudosPorInscripcion'], $mwSecretaria);
+    $router->get(
+        '/api/secretaria/inscripciones/:id/recaudos',
+        [$secretaria, 'listarRecaudosPorInscripcion'],
+        $mwSecretaria
+    );
+
+    // -----------------------------------------------------
+    // DESCARGA DE ARCHIVOS DE RECAUDOS
+    // -----------------------------------------------------
+    // La autorización de lectura se completa mediante RLS.
+    // Los representantes solo pueden consultar documentos
+    // de estudiantes vinculados a su cuenta.
+
+    $router->get(
+        '/api/archivos/recaudos/:idRecaudo/descarga',
+        [$secretaria, 'obtenerEnlaceArchivoRecaudo'],
+        [$tokenMw]
+    );
+
+    // -----------------------------------------------------
+    // CARGA Y REEMPLAZO DE ARCHIVOS DE RECAUDOS
+    // -----------------------------------------------------
+    //
+    // Parámetros:
+    // :id          = id_inscripcion
+    // :idRecaudo   = id_inscripcion_documento
+    //
+    // El archivo debe enviarse como multipart/form-data
+    // utilizando el campo "archivo".
+    //
+    // Si ya existe un archivo, el controlador debe reemplazarlo
+    // sin eliminar el anterior hasta confirmar la actualización
+    // de la referencia en la base de datos.
+
+    $router->post(
+        '/api/secretaria/inscripciones/:id/recaudos/:idRecaudo/archivo',
+        [$secretaria, 'subirArchivoRecaudo'],
+        array_merge(
+            $mwSecretaria,
+            $auditar(
+                'SUBIR_ARCHIVO_RECAUDO',
+                fn (array $r) => 'Carga o reemplazo de archivo para recaudo #' .
+                    ($r['params']['idRecaudo'] ?? '')
+            )
+        )
+    );
+
+    // -----------------------------------------------------
+    // ELIMINACIÓN DE ARCHIVOS DE RECAUDOS
+    // -----------------------------------------------------
+    //
+    // Elimina el objeto de Storage y desvincula su ruta
+    // de inscripcion_documentos.
+    // No elimina el registro del recaudo ni la inscripción.
+
+    $router->delete(
+        '/api/secretaria/inscripciones/:id/recaudos/:idRecaudo/archivo',
+        [$secretaria, 'eliminarArchivoRecaudo'],
+        array_merge(
+            $mwSecretaria,
+            $auditar(
+                'ELIMINAR_ARCHIVO_RECAUDO',
+                fn (array $r) => 'Eliminación de archivo del recaudo #' .
+                    ($r['params']['idRecaudo'] ?? '')
+            )
+        )
+    );
 
     $router->get('/api/secretaria/documentos', [$secretaria, 'listarDocumentos'], $mwSecretaria);
 
@@ -350,7 +477,6 @@ function registrarRutasApi(Router $router, ?SupabaseClient $supabase): void
         AuthMiddleware::permitirRoles('docente', 'docentes')
     ];
 
-    // Horarios, alumnos y calificaciones.
     $router->get('/api/docente/horarios', [$docente, 'listarHorariosDocente'], $mwDocente);
     $router->get('/api/docente/alumnos', [$docente, 'listarAlumnosDocente'], $mwDocente);
     $router->get('/api/docente/calificaciones', [$docente, 'listarCalificaciones'], $mwDocente);

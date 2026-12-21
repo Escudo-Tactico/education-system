@@ -61,6 +61,17 @@ if ($supabase === null) {
 $router = new Router();
 registrarRutasApi($router, $supabase);
 
+// Preparar datos de la solicitud.
+// Para multipart/form-data, PHP coloca los campos en $_POST
+// y los archivos temporales en $_FILES.
+$body = Http::readRequestBody(
+    (string) ($_SERVER['CONTENT_TYPE'] ?? '')
+);
+
+$files = is_array($_FILES ?? null)
+    ? $_FILES
+    : [];
+
 // Despachar solicitud.
 try {
     $router->dispatch([
@@ -68,7 +79,8 @@ try {
         'path' => $path,
         'query' => $_GET,
         'headers' => $headers,
-        'body' => Http::readJsonBody(),
+        'body' => $body,
+        'files' => $files,
         'params' => [],
     ]);
 } catch (Throwable $e) {
