@@ -106,35 +106,278 @@ final class RepresentanteController extends BaseController
 
         $idsEstudiantes = $contexto['idsEstudiantes'];
         if ($idsEstudiantes === []) {
-            return Http::json(['secciones' => [], 'grados' => [], 'aulas' => [], 'turnos' => []], 200);
+            return Http::json([
+                'secciones' => [],
+                'grados' => [],
+                'aulas' => [],
+                'turnos' => [],
+                'asignaturas' => [],
+                'horarios' => [],
+            ], 200);
         }
 
-        $inscRes = $this->supabase->select('inscripciones', 'id_seccion,id_grado', ['id_estudiante' => ['in' => $idsEstudiantes]]);
+        // Solo se consideran inscripciones activas de estudiantes vinculados.
+        $inscRes = $this->supabase->select(
+            'inscripciones',
+            'id_estudiante,id_seccion,id_periodo,id_grado',
+            [
+                'id_estudiante' => ['in' => $idsEstudiantes],
+                'estado' => 'eq.ACTIVA',
+            ]
+        );
+
         if ($inscRes['error'] !== null) {
-            return $this->logAndRespondError('RepresentanteController::obtenerHorariosRepresentado', $inscRes['error'], 'No se pudieron consultar los horarios de tus representados.', 500);
+            return $this->logAndRespondError(
+                'RepresentanteController::obtenerHorariosRepresentado',
+                $inscRes['error'],
+                'No se pudieron consultar las inscripciones de tus representados.',
+                500
+            );
         }
 
-        $idsSecciones = array_values(array_unique(array_filter(array_map(static fn (array $i) => $i['id_seccion'] ?? null, is_array($inscRes['data']) ? $inscRes['data'] : []))));
-        if ($idsSecciones === []) {
-            return Http::json(['secciones' => [], 'grados' => [], 'aulas' => [], 'turnos' => []], 200);
-        }
+        $inscripciones = is_array($inscRes['data']) ? $inscRes['data'] : [];
+        $paresSeccionPeriodo = [];
+        $idsSecciones = [];
+        $idsPeriodos = [];
+        $idsGrados = [];
 
-        $secciones = $this->supabase->select('secciones', 'id_seccion,id_grado,nombre_seccion,capacidad,id_aula,estado', ['id_seccion' => ['in' => $idsSecciones]]);
-        $grados = $this->supabase->select('grados', 'id_grado,nombre_grado,estado', [], ['order' => 'id_grado.asc']);
-        $aulas = $this->supabase->select('aulas', 'id_aula,nombre_aula,estado', [], ['order' => 'id_aula.asc']);
-        $turnos = $this->supabase->select('turnos', 'id_turno,nombre_turno,hora_inicio,hora_fin,estado', [], ['order' => 'id_turno.asc']);
+        foreach ($inscripciones as $inscripcion) {
+            $idSeccion = $inscripcion['id_seccion'] ?? null;
+            $idPeriodo = $inscripcion['id_periodo'] ?? null;
+            $idGrado = $inscripcion['id_grado'] ?? null;
 
-        foreach ([$secciones, $grados, $aulas, $turnos] as $consulta) {
-            if ($consulta['error'] !== null) {
-                return $this->logAndRespondError('RepresentanteController::obtenerHorariosRepresentado', $consulta['error'], 'No se pudieron consultar los horarios.', 500);
+            if ($idSeccion === null || $idPeriodo === null) {
+                continue;
+            }
+
+            $paresSeccionPeriodo[(string) $idSeccion . ':' . (string) $idPeriodo] = true;
+            $idsSecciones[] = $idSeccion;
+            $idsPeriodos[] = $idPeriodo;
+
+            if ($idGrado !== null) {
+                $idsGrados[] = $idGrado;
             }
         }
 
+        $idsSecciones = array_values(array_unique($idsSecciones));
+        $idsPeriodos = array_values(array_unique($idsPeriodos));
+        $idsGrados = array_values(array_unique($idsGrados));
+
+        if ($idsSecciones === [] || $idsPeriodos === []) {
+            return Http::json([
+                'secciones' => [],
+                'grados' => [],
+                'aulas' => [],
+                'turnos' => [],
+                'asignaturas' => [],
+                'horarios' => [],
+            ], 200);
+        }
+
+        // La política RLS añadida limita estas asignaciones a las secciones y
+        // períodos donde el representante tiene una inscripción activa vinculada.
+        $asignacionesRes = $this->supabase->select(
+            'asignaciones_docentes',
+            'id_asignacion,id_seccion,id_periodo,id_asignatura,es_docente_guia,estado',
+            [
+                'id_seccion' => ['in' => $idsSecciones],
+                'id_periodo' => ['in' => $idsPeriodos],
+                'estado' => 'eq.true',
+            ]
+        );
+
+        if ($asignacionesRes['error'] !== null) {
+            return $this->logAndRespondError(
+                'RepresentanteController::obtenerHorariosRepresentado',
+                $asignacionesRes['error'],
+                'No se pudieron consultar las asignaciones académicas.',
+                500
+            );
+        }
+
+        // La comprobación de parejas evita mezclar una sección de un período
+        // con una inscripción que pertenece a otro período.
+        $asignaciones = array_values(array_filter(
+            is_array($asignacionesRes['data']) ? $asignacionesRes['data'] : [],
+            static function (array $asignacion) use ($paresSeccionPeriodo): bool {
+                $clave = (string) ($asignacion['id_seccion'] ?? '')
+                    . ':'
+                    . (string) ($asignacion['id_periodo'] ?? '');
+
+                return isset($paresSeccionPeriodo[$clave]);
+            }
+        ));
+
+        $idsAsignaciones = array_values(array_unique(array_filter(
+            array_map(
+                static fn (array $asignacion) => $asignacion['id_asignacion'] ?? null,
+                $asignaciones
+            )
+        )));
+
+        if ($idsAsignaciones === []) {
+            return Http::json([
+                'secciones' => [],
+                'grados' => [],
+                'aulas' => [],
+                'turnos' => [],
+                'asignaturas' => [],
+                'horarios' => [],
+            ], 200);
+        }
+
+        $horariosRes = $this->supabase->select(
+            'horarios',
+            'id_horario,id_asignacion,id_aula,id_turno,dia_semana,hora_inicio,hora_fin,estado',
+            [
+                'id_asignacion' => ['in' => $idsAsignaciones],
+                'estado' => 'eq.true',
+            ],
+            ['order' => 'dia_semana.asc,hora_inicio.asc']
+        );
+
+        if ($horariosRes['error'] !== null) {
+            return $this->logAndRespondError(
+                'RepresentanteController::obtenerHorariosRepresentado',
+                $horariosRes['error'],
+                'No se pudieron consultar los horarios de tus representados.',
+                500
+            );
+        }
+
+        $horarios = is_array($horariosRes['data']) ? $horariosRes['data'] : [];
+        $idsAulas = array_values(array_unique(array_filter(
+            array_map(static fn (array $h) => $h['id_aula'] ?? null, $horarios)
+        )));
+        $idsTurnos = array_values(array_unique(array_filter(
+            array_map(static fn (array $h) => $h['id_turno'] ?? null, $horarios)
+        )));
+        $idsAsignaturas = array_values(array_unique(array_filter(
+            array_map(static fn (array $a) => $a['id_asignatura'] ?? null, $asignaciones)
+        )));
+
+        $consultarCatalogo = function (
+            string $tabla,
+            string $columnas,
+            string $campoId,
+            array $ids,
+            string $contextoError
+        ): array {
+            if ($ids === []) {
+                return ['data' => [], 'error' => null];
+            }
+
+            $resultado = $this->supabase->select(
+                $tabla,
+                $columnas,
+                [$campoId => ['in' => $ids]]
+            );
+
+            if ($resultado['error'] !== null) {
+                error_log("[RepresentanteController::obtenerHorariosRepresentado] {$contextoError}: " . $resultado['error']);
+            }
+
+            return $resultado;
+        };
+
+        $seccionesRes = $consultarCatalogo(
+            'secciones',
+            'id_seccion,id_grado,nombre_seccion,capacidad,id_aula,estado',
+            'id_seccion',
+            $idsSecciones,
+            'Sections query failed'
+        );
+        $gradosRes = $consultarCatalogo(
+            'grados',
+            'id_grado,nombre_grado,estado',
+            'id_grado',
+            $idsGrados,
+            'Grades query failed'
+        );
+        $aulasRes = $consultarCatalogo(
+            'aulas',
+            'id_aula,nombre_aula,estado',
+            'id_aula',
+            $idsAulas,
+            'Classrooms query failed'
+        );
+        $turnosRes = $consultarCatalogo(
+            'turnos',
+            'id_turno,nombre_turno,hora_inicio,hora_fin,estado',
+            'id_turno',
+            $idsTurnos,
+            'Shifts query failed'
+        );
+        $asignaturasRes = $consultarCatalogo(
+            'asignaturas',
+            'id_asignatura,nombre_asignatura,estado',
+            'id_asignatura',
+            $idsAsignaturas,
+            'Subjects query failed'
+        );
+
+        foreach ([
+            $seccionesRes,
+            $gradosRes,
+            $aulasRes,
+            $turnosRes,
+            $asignaturasRes,
+        ] as $consulta) {
+            if ($consulta['error'] !== null) {
+                return Http::json([
+                    'mensaje' => 'No se pudieron completar los datos de los horarios.',
+                ], 500);
+            }
+        }
+
+        $indexar = static function (array $filas, string $campoId): array {
+            $indice = [];
+            foreach ($filas as $fila) {
+                if (isset($fila[$campoId])) {
+                    $indice[(string) $fila[$campoId]] = $fila;
+                }
+            }
+            return $indice;
+        };
+
+        $mapaAsignaciones = $indexar($asignaciones, 'id_asignacion');
+        $mapaSecciones = $indexar($seccionesRes['data'] ?? [], 'id_seccion');
+        $mapaGrados = $indexar($gradosRes['data'] ?? [], 'id_grado');
+        $mapaAulas = $indexar($aulasRes['data'] ?? [], 'id_aula');
+        $mapaTurnos = $indexar($turnosRes['data'] ?? [], 'id_turno');
+        $mapaAsignaturas = $indexar($asignaturasRes['data'] ?? [], 'id_asignatura');
+
+        $horarios = array_map(
+            static function (array $horario) use (
+                $mapaAsignaciones,
+                $mapaSecciones,
+                $mapaGrados,
+                $mapaAulas,
+                $mapaTurnos,
+                $mapaAsignaturas
+            ): array {
+                $asignacion = $mapaAsignaciones[(string) ($horario['id_asignacion'] ?? '')] ?? [];
+                $seccion = $mapaSecciones[(string) ($asignacion['id_seccion'] ?? '')] ?? null;
+                $horario['asignacion'] = $asignacion;
+                $horario['seccion'] = $seccion;
+                $horario['grado'] = $seccion !== null
+                    ? ($mapaGrados[(string) ($seccion['id_grado'] ?? '')] ?? null)
+                    : null;
+                $horario['aula'] = $mapaAulas[(string) ($horario['id_aula'] ?? '')] ?? null;
+                $horario['turno'] = $mapaTurnos[(string) ($horario['id_turno'] ?? '')] ?? null;
+                $horario['asignatura'] = $mapaAsignaturas[(string) ($asignacion['id_asignatura'] ?? '')] ?? null;
+                return $horario;
+            },
+            $horarios
+        );
+
         return Http::json([
-            'secciones' => $secciones['data'] ?? [],
-            'grados' => $grados['data'] ?? [],
-            'aulas' => $aulas['data'] ?? [],
-            'turnos' => $turnos['data'] ?? [],
+            'secciones' => $seccionesRes['data'] ?? [],
+            'grados' => $gradosRes['data'] ?? [],
+            'aulas' => $aulasRes['data'] ?? [],
+            'turnos' => $turnosRes['data'] ?? [],
+            'asignaturas' => $asignaturasRes['data'] ?? [],
+            'horarios' => $horarios,
         ], 200);
     }
 
