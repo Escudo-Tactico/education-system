@@ -297,12 +297,16 @@ verifyRepresentante(($body['horarios'][0]['grado']['nombre_grado'] ?? null) === 
 verifyRepresentante(($body['horarios'][0]['aula']['nombre_aula'] ?? null) === 'Aula 4', 'Enriquece el horario con el aula.');
 verifyRepresentante(($body['horarios'][0]['turno']['nombre_turno'] ?? null) === 'Mañana', 'Enriquece el horario con el turno.');
 verifyRepresentante(($body['horarios'][0]['asignatura']['nombre_asignatura'] ?? null) === 'Matemática', 'Enriquece el horario con la asignatura.');
+$consultaHorarios = array_values(array_filter(
+    $requests,
+    static fn (array $r): bool =>
+        str_contains($r['url'], '/rest/v1/horarios?')
+));
+$horariosUrl = $consultaHorarios[0]['url'] ?? '';
 verifyRepresentante(
-    !str_contains(
-        implode("\n", array_column($requests, 'url')),
-        'id_periodo=eq.99'
-    ),
-    'No consulta horarios de una pareja sección/período ajena a la inscripción.'
+    str_contains($horariosUrl, 'id_asignacion=in.(701)')
+    && !str_contains($horariosUrl, '702'),
+    'Solicita horarios únicamente para las asignaciones vinculadas a inscripciones activas.'
 );
 
 fwrite(STDOUT, "\n=== RECAUDOS ===\n");
