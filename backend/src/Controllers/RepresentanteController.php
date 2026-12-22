@@ -264,6 +264,7 @@ final class RepresentanteController extends BaseController
          */
         $paresSeccionPeriodo = [];
         $idsSecciones = [];
+        $idsPeriodos = [];
 
         foreach ($inscripciones as $inscripcion) {
             $idSeccion = $inscripcion['id_seccion'] ?? null;
@@ -279,13 +280,18 @@ final class RepresentanteController extends BaseController
 
             $paresSeccionPeriodo[$clave] = true;
             $idsSecciones[] = $idSeccion;
+            $idsPeriodos[] = $idPeriodo;
         }
 
         $idsSecciones = array_values(
             array_unique($idsSecciones)
         );
 
-        if ($idsSecciones === []) {
+        $idsPeriodos = array_values(
+            array_unique($idsPeriodos)
+        );
+
+        if ($idsSecciones === [] || $idsPeriodos === []) {
             return Http::json([
                 'secciones' => [],
                 'grados' => [],
@@ -307,6 +313,7 @@ final class RepresentanteController extends BaseController
             'id_asignacion,id_docente,id_asignatura,id_seccion,id_periodo,es_docente_guia,estado',
             [
                 'id_seccion' => ['in' => $idsSecciones],
+                'id_periodo' => ['in' => $idsPeriodos],
                 'estado' => 'eq.true',
             ]
         );

@@ -1007,6 +1007,7 @@ foreach ($requests as $request) {
 verificarRepresentante(
     $assignmentQuery !== null
     && str_contains($assignmentQuery, 'id_seccion=in.')
+    && str_contains($assignmentQuery, 'id_periodo=in.')
     && str_contains($assignmentQuery, 'estado=eq.true'),
     'Consulta asignaciones por sección y estado activo.'
 );
