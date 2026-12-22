@@ -296,6 +296,7 @@ final class DirectorController extends BaseController
             ], 400);
         }
 
+        // Usa la sesión autenticada. Requiere policy RLS UPDATE para DIRECTOR.
         $res = $this->supabase->update(
             'docentes',
             $campos,
@@ -581,10 +582,11 @@ final class DirectorController extends BaseController
             return $conflicto;
         }
 
-        // La tabla no tiene política RLS INSERT para authenticated.
-        $res = $this->supabase->insertPrivileged(
+        // Usa el JWT del Director y las políticas RLS de la tabla.
+        $res = $this->supabase->insert(
             'asignaciones_docentes',
-            $datos
+            $datos,
+            true
         );
 
         if ($res['error'] !== null) {
@@ -598,7 +600,9 @@ final class DirectorController extends BaseController
 
             return $this->logAndRespondError(
                 'DirectorController::crearAsignacion',
-                $res['error'],
+                is_string($res['error'])
+                    ? $res['error']
+                    : (json_encode($res['error'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: 'Error de Supabase.'),
                 'No se pudo registrar la asignación docente.',
                 (int) ($res['status'] ?? 400)
             );
@@ -662,7 +666,9 @@ final class DirectorController extends BaseController
         if ($actual['error'] !== null) {
             return $this->logAndRespondError(
                 'DirectorController::actualizarAsignacion',
-                $actual['error'],
+                is_string($actual['error'])
+                    ? $actual['error']
+                    : (json_encode($actual['error'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: 'Error de Supabase.'),
                 'No se pudo consultar la asignación.',
                 500
             );
@@ -740,8 +746,8 @@ final class DirectorController extends BaseController
             return $conflicto;
         }
 
-        // La tabla no tiene política RLS UPDATE para authenticated.
-        $res = $this->supabase->updatePrivileged(
+        // Usa el JWT del Director y las políticas RLS de la tabla.
+        $res = $this->supabase->update(
             'asignaciones_docentes',
             $cambios,
             ['id_asignacion' => 'eq.' . $id],
@@ -759,7 +765,9 @@ final class DirectorController extends BaseController
 
             return $this->logAndRespondError(
                 'DirectorController::actualizarAsignacion',
-                $res['error'],
+                is_string($res['error'])
+                    ? $res['error']
+                    : (json_encode($res['error'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: 'Error de Supabase.'),
                 'No se pudo actualizar la asignación docente.',
                 (int) ($res['status'] ?? 400)
             );
@@ -820,7 +828,9 @@ final class DirectorController extends BaseController
         if ($actual['error'] !== null) {
             return $this->logAndRespondError(
                 'DirectorController::cambiarEstadoAsignacion',
-                $actual['error'],
+                is_string($actual['error'])
+                    ? $actual['error']
+                    : (json_encode($actual['error'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: 'Error de Supabase.'),
                 'No se pudo consultar la asignación.',
                 500
             );
@@ -860,8 +870,8 @@ final class DirectorController extends BaseController
             }
         }
 
-        // La tabla no tiene política RLS UPDATE para authenticated.
-        $res = $this->supabase->updatePrivileged(
+        // Usa el JWT del Director y las políticas RLS de la tabla.
+        $res = $this->supabase->update(
             'asignaciones_docentes',
             ['estado' => $estado],
             ['id_asignacion' => 'eq.' . $id],
@@ -879,7 +889,9 @@ final class DirectorController extends BaseController
 
             return $this->logAndRespondError(
                 'DirectorController::cambiarEstadoAsignacion',
-                $res['error'],
+                is_string($res['error'])
+                    ? $res['error']
+                    : (json_encode($res['error'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: 'Error de Supabase.'),
                 'No se pudo cambiar el estado de la asignación.',
                 (int) ($res['status'] ?? 400)
             );
@@ -943,7 +955,9 @@ final class DirectorController extends BaseController
             if ($res['error'] !== null) {
                 return $this->logAndRespondError(
                     $contexto,
-                    $res['error'],
+                    is_string($res['error'])
+                        ? $res['error']
+                        : (json_encode($res['error'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: 'Error de Supabase.'),
                     'No se pudieron validar las entidades de la asignación.',
                     500
                 );
@@ -983,7 +997,9 @@ final class DirectorController extends BaseController
         if ($existente['error'] !== null) {
             return $this->logAndRespondError(
                 'DirectorController::validarConflictosAsignacion',
-                $existente['error'],
+                is_string($existente['error'])
+                    ? $existente['error']
+                    : (json_encode($existente['error'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: 'Error de Supabase.'),
                 'No se pudieron verificar los conflictos de asignación.',
                 500
             );
@@ -1023,7 +1039,9 @@ final class DirectorController extends BaseController
             if ($guias['error'] !== null) {
                 return $this->logAndRespondError(
                     'DirectorController::validarConflictosAsignacion',
-                    $guias['error'],
+                    is_string($guias['error'])
+                        ? $guias['error']
+                        : (json_encode($guias['error'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: 'Error de Supabase.'),
                     'No se pudo verificar el docente guía de la sección.',
                     500
                 );
@@ -1068,7 +1086,9 @@ final class DirectorController extends BaseController
         if ($res['error'] !== null) {
             return $this->logAndRespondError(
                 'DirectorController::listarSolicitudesModificacion',
-                $res['error'],
+                is_string($res['error'])
+                    ? $res['error']
+                    : (json_encode($res['error'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: 'Error de Supabase.'),
                 'No se pudieron consultar las solicitudes de modificación.',
                 500
             );
@@ -1093,103 +1113,96 @@ final class DirectorController extends BaseController
             ], 400);
         }
 
-        $estado = strtoupper(trim((string) ($req['body']['estado'] ?? '')));
+        $decision = strtoupper(trim(
+            (string) ($req['body']['estado'] ?? '')
+        ));
 
-        if (!in_array($estado, ['APROBADA', 'RECHAZADA'], true)) {
+        if (!in_array($decision, ['APROBADA', 'RECHAZADA'], true)) {
             return Http::json([
                 'mensaje' => 'El estado debe ser aprobada o rechazada.',
             ], 400);
         }
 
-        $actualRes = $this->supabase->select(
-            'solicitudes_modificacion_notas',
-            'id_solicitud,id_calificacion,nota_anterior,nota_nueva,estado',
-            ['id_solicitud' => "eq.{$id}"],
-            ['maybeSingle' => true]
-        );
-
-        if ($actualRes['error'] !== null) {
-            return $this->logAndRespondError(
-                'DirectorController::resolverSolicitudModificacion',
-                $actualRes['error'],
-                'No se pudo consultar la solicitud.',
-                500
-            );
-        }
-
-        $actual = $actualRes['data'] ?? null;
-
-        if (!is_array($actual)) {
-            return Http::json([
-                'mensaje' => 'La solicitud indicada no existe.',
-            ], 404);
-        }
-
-        if (strtoupper((string) ($actual['estado'] ?? '')) !== 'PENDIENTE') {
-            return Http::json([
-                'mensaje' => 'Esta solicitud ya fue procesada anteriormente.',
-            ], 409);
-        }
-
-        $res = $this->supabase->update(
-            'solicitudes_modificacion_notas',
+        /*
+         * La RPC realiza dentro de una sola transacción:
+         * - Validación de sesión y rol DIRECTOR.
+         * - Bloqueo y comprobación de la solicitud pendiente.
+         * - Validación de la nota anterior.
+         * - Actualización de la calificación si se aprueba.
+         * - Actualización del estado de la solicitud.
+         *
+         * No se envían id_usuario_autorizador ni fecha_respuesta:
+         * la función y el trigger de PostgreSQL se encargan de ello.
+         */
+        $res = $this->supabase->rpc(
+            'resolver_solicitud_modificacion_nota',
             [
-                'estado' => $estado,
-                'id_usuario_autorizador' => $req['usuario']['id_usuario'] ?? null,
-                'fecha_respuesta' => gmdate('c'),
-            ],
-            [
-                'id_solicitud' => "eq.{$id}",
-                'estado' => 'eq.PENDIENTE',
-            ],
-            true
+                'p_id_solicitud' => $id,
+                'p_decision' => $decision,
+            ]
         );
 
         if ($res['error'] !== null) {
+            $status = (int) ($res['status'] ?? 400);
+
+            $codigo = null;
+
+            if (is_array($res['data'] ?? null)) {
+                $codigo = $res['data']['code'] ?? null;
+            }
+
+            if ($codigo === null && is_array($res['error'])) {
+                $codigo = $res['error']['code'] ?? null;
+            }
+
+            if (is_string($res['error'])) {
+                $detalleInterno = $res['error'];
+            } else {
+                $detalleInterno = json_encode(
+                    $res['error'],
+                    JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+                );
+
+                if ($detalleInterno === false) {
+                    $detalleInterno = 'Error no serializable devuelto por Supabase.';
+                }
+            }
+
+            if ($status < 400 || $status > 599) {
+                $status = 400;
+            }
+
+            if ($codigo === 'P0002') {
+                $status = 404;
+            } elseif ($codigo === '23505') {
+                $status = 409;
+            } elseif ($codigo === '42501') {
+                $status = 403;
+            }
+
             return $this->logAndRespondError(
                 'DirectorController::resolverSolicitudModificacion',
-                $res['error'],
+                $detalleInterno,
                 'No se pudo procesar la solicitud de modificación.',
-                400
+                $status
             );
         }
 
-        $solicitud = $res['data'];
+        $resultado = $res['data'] ?? null;
 
-        if (
-            $estado === 'APROBADA'
-            && is_array($solicitud)
-            && !empty($solicitud['id_calificacion'])
-        ) {
-            $updNota = $this->supabase->update(
-                'calificaciones',
-                ['calificacion' => $solicitud['nota_nueva']],
-                ['id_calificacion' => 'eq.' . $solicitud['id_calificacion']]
-            );
+        if (is_array($resultado) && array_is_list($resultado)) {
+            $resultado = $resultado[0] ?? null;
+        }
 
-            if ($updNota['error'] !== null) {
-                $this->supabase->update(
-                    'solicitudes_modificacion_notas',
-                    [
-                        'estado' => 'PENDIENTE',
-                        'id_usuario_autorizador' => null,
-                        'fecha_respuesta' => null,
-                    ],
-                    ['id_solicitud' => "eq.{$id}"]
-                );
-
-                return $this->logAndRespondError(
-                    'DirectorController::resolverSolicitudModificacion',
-                    $updNota['error'],
-                    'No se pudo actualizar la calificación; la solicitud volvió a pendiente.',
-                    500
-                );
-            }
+        if (!is_array($resultado)) {
+            return Http::json([
+                'mensaje' => 'La solicitud se procesó, pero no se recibió una respuesta válida.',
+            ], 500);
         }
 
         return Http::json([
-            'mensaje' => "Solicitud {$estado} correctamente.",
-            'solicitud' => $solicitud,
+            'mensaje' => "Solicitud {$decision} correctamente.",
+            'resultado' => $resultado,
         ], 200);
     }
 
@@ -1216,7 +1229,9 @@ final class DirectorController extends BaseController
         if ($res['error'] !== null) {
             return $this->logAndRespondError(
                 'DirectorController::consultarBitacora',
-                $res['error'],
+                is_string($res['error'])
+                    ? $res['error']
+                    : (json_encode($res['error'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: 'Error de Supabase.'),
                 'No se pudo consultar la bitácora.',
                 500
             );
@@ -1329,7 +1344,9 @@ final class DirectorController extends BaseController
         if ($res['error'] !== null) {
             return $this->logAndRespondError(
                 "DirectorController::{$tabla}",
-                $res['error'],
+                is_string($res['error'])
+                    ? $res['error']
+                    : (json_encode($res['error'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: 'Error de Supabase.'),
                 "No se pudo guardar el registro en {$tabla}.",
                 400
             );
@@ -1410,7 +1427,9 @@ final class DirectorController extends BaseController
         if ($res['error'] !== null) {
             return $this->logAndRespondError(
                 "DirectorController::{$tabla}",
-                $res['error'],
+                is_string($res['error'])
+                    ? $res['error']
+                    : (json_encode($res['error'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: 'Error de Supabase.'),
                 "No se pudo actualizar el registro en {$tabla}.",
                 400
             );

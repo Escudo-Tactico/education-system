@@ -19,11 +19,14 @@ if (PHP_SAPI !== 'cli') {
 }
 
 $tests = [
+    __DIR__ . '/docente_tests.php',
+    __DIR__ . '/representante_tests.php',
     __DIR__ . '/auth_tests.php',
     __DIR__ . '/superadmin_tests.php',
     __DIR__ . '/asistencia_tests.php',
     __DIR__ . '/bitacora_tests.php',
     __DIR__ . '/asignacion_tests.php',
+    __DIR__ . '/director_tests.php',
     __DIR__ . '/supabase_client_tests.php',
     __DIR__ . '/secretaria_tests.php',
 ];

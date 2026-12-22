@@ -36,7 +36,7 @@ final class Router
         $this->routes[] = [
             'method' => strtoupper($method),
             'pattern' => $normalized,
-            'regex' => '#^' . $regex . '$#',
+            'regex' => '#' . '^' . $regex . '$' . '#',
             'paramNames' => $paramNames,
             'middlewares' => $middlewares,
             'handler' => $handler,
@@ -64,6 +64,14 @@ final class Router
     public function patch(string $pattern, callable $handler, array $middlewares = []): void
     {
         $this->add('PATCH', $pattern, $handler, $middlewares);
+    }
+
+    /**
+     * Registra una ruta HTTP DELETE.
+     */
+    public function delete(string $pattern, callable $handler, array $middlewares = []): void
+    {
+        $this->add('DELETE', $pattern, $handler, $middlewares);
     }
 
     public function dispatch(array $req): array
