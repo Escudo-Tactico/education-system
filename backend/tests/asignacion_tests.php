@@ -29,9 +29,6 @@ function verifyAsignacion(
     echo "[OK] {$description}" . PHP_EOL;
 }
 
-/**
- * Comprueba el código HTTP devuelto por un controlador.
- */
 function verificarEstadoAsignacion(
     array $response,
     int $expected,
@@ -45,9 +42,9 @@ function verificarEstadoAsignacion(
 }
 
 /**
- * Construye un entorno aislado con un transporte simulado de Supabase.
+ * Construye un entorno aislado con transporte simulado de Supabase.
  *
- * No realiza solicitudes HTTP reales.
+ * Permite inyectar errores PostgreSQL sin solicitudes reales.
  */
 function crearEntornoAsignacion(): array
 {
@@ -108,12 +105,14 @@ function crearEntornoAsignacion(): array
         ],
     ];
 
+    $forcedErrors = [];
+
     $transport = static function (
         string $method,
         string $url,
         ?string $body,
         array $headers
-    ) use (&$db): array {
+    ) use (&$db, &$forcedErrors): array {
         $parsed = parse_url($url);
 
         $path = $parsed['path'] ?? '';
@@ -123,6 +122,28 @@ function crearEntornoAsignacion(): array
 
         $segments = explode('/', trim($path, '/'));
         $table = (string) end($segments);
+
+        /*
+         * Inyección controlada de errores PostgreSQL.
+         */
+        $errorKey = strtoupper($method) . ':' . $table;
+
+        if (isset($forcedErrors[$errorKey])) {
+            $error = $forcedErrors[$errorKey];
+
+            unset($forcedErrors[$errorKey]);
+
+            return [
+                'data' => null,
+                'error' => [
+                    'code' => $error['code'],
+                    'message' => $error['message'],
+                    'details' => $error['details'] ?? '',
+                    'hint' => '',
+                ],
+                'status' => $error['status'] ?? 409,
+            ];
+        }
 
         if (!array_key_exists($table, $db)) {
             return [
@@ -322,6 +343,7 @@ function crearEntornoAsignacion(): array
     return [
         'controller' => $controller,
         'db' => &$db,
+        'errors' => &$forcedErrors,
     ];
 }
 
@@ -352,9 +374,6 @@ function ejecutarCrearAsignacion(array $datos): array
     ]);
 }
 
-/**
- * Ejecuta las pruebas.
- */
 function runAsignacionTests(): void
 {
     global $checks, $failures;
@@ -366,8 +385,6 @@ function runAsignacionTests(): void
 
     /*
      * PARTE 1. PRUEBAS DEL ROUTER.
-     *
-     * Se conservan las nueve pruebas originales.
      */
 
     $router = new Router();
@@ -524,12 +541,6 @@ function runAsignacionTests(): void
         datosNuevaAsignacion(['id_seccion' => 2])
     );
 
-    /*
-     * La sección 2 se utiliza como sección activa para el escenario
-     * de creación válida. La inactiva se comprueba con la sección 2
-     * en un entorno independiente más abajo.
-     */
-
     verificarEstadoAsignacion(
         $response,
         409,
@@ -547,7 +558,114 @@ function runAsignacionTests(): void
     );
 
     /*
-     * PARTE 3. CONFLICTOS.
+     * PARTE 3. HISTORIAL Y REASIGNACIONES.
+     */
+
+    echo PHP_EOL . "--- Historial y reasignaciones ---" . PHP_EOL;
+
+    $env = crearEntornoAsignacion();
+
+    $env['db']['asignaciones_docentes'][] = [
+        'id_asignacion' => 12,
+        'id_docente' => 3,
+        'id_asignatura' => 4,
+        'id_seccion' => 3,
+        'id_periodo' => 1,
+        'es_docente_guia' => false,
+        'estado' => false,
+    ];
+
+    $response = $env['controller']->crearAsignacion([
+        'body' => datosNuevaAsignacion([
+            'id_docente' => 1,
+            'id_asignatura' => 4,
+            'id_seccion' => 3,
+            'id_periodo' => 1,
+        ]),
+    ]);
+
+    verificarEstadoAsignacion(
+        $response,
+        201,
+        'Permite sustituir una asignación histórica inactiva.'
+    );
+
+    $env = crearEntornoAsignacion();
+
+    $response = $env['controller']->cambiarEstadoAsignacion([
+        'params' => ['id' => '10'],
+        'body' => ['estado' => false],
+    ]);
+
+    verificarEstadoAsignacion(
+        $response,
+        200,
+        'Permite desactivar la asignación anterior.'
+    );
+
+    $response = $env['controller']->crearAsignacion([
+        'body' => datosNuevaAsignacion([
+            'id_docente' => 3,
+            'id_asignatura' => 1,
+            'id_seccion' => 1,
+            'id_periodo' => 1,
+        ]),
+    ]);
+
+    verificarEstadoAsignacion(
+        $response,
+        201,
+        'Permite asignar otro docente después de desactivar al anterior.'
+    );
+
+    $env = crearEntornoAsignacion();
+
+    $response = $env['controller']->crearAsignacion([
+        'body' => datosNuevaAsignacion([
+            'id_asignatura' => 1,
+            'id_seccion' => 1,
+            'id_periodo' => 1,
+            'estado' => false,
+        ]),
+    ]);
+
+    verificarEstadoAsignacion(
+        $response,
+        201,
+        'Permite registrar una asignación inactiva sin bloquear la activa.'
+    );
+
+    $env = crearEntornoAsignacion();
+
+    $response = $env['controller']->cambiarEstadoAsignacion([
+        'params' => ['id' => '11'],
+        'body' => ['estado' => false],
+    ]);
+
+    verificarEstadoAsignacion(
+        $response,
+        200,
+        'Permite desactivar al docente guía anterior.'
+    );
+
+    $response = $env['controller']->crearAsignacion([
+        'body' => datosNuevaAsignacion([
+            'id_docente' => 1,
+            'id_asignatura' => 4,
+            'id_seccion' => 1,
+            'id_periodo' => 1,
+            'es_docente_guia' => true,
+        ]),
+    ]);
+
+    verificarEstadoAsignacion(
+        $response,
+        201,
+        'Permite registrar un nuevo docente guía cuando el anterior está inactivo.'
+    );
+
+    /*
+     * PARTE 4. CONFLICTOS.
      */
 
     echo PHP_EOL . "--- Conflictos de asignaciones ---" . PHP_EOL;
@@ -596,7 +714,7 @@ function runAsignacionTests(): void
     );
 
     /*
-     * PARTE 4. VALIDACION DE ENTRADAS.
+     * PARTE 5. VALIDACION DE ENTRADAS.
      */
 
     echo PHP_EOL . "--- Validacion de entradas ---" . PHP_EOL;
@@ -622,17 +740,13 @@ function runAsignacionTests(): void
     );
 
     /*
-     * PARTE 5. CAMBIO DE ESTADO.
+     * PARTE 6. CAMBIO DE ESTADO.
      */
 
     echo PHP_EOL . "--- Cambio de estado ---" . PHP_EOL;
 
     $env = crearEntornoAsignacion();
 
-    /*
-     * La asignación 10 pertenece al docente 1.
-     * Se simula que el docente queda inactivo.
-     */
     $env['db']['docentes'][0]['estado'] = false;
 
     $response = $env['controller']->cambiarEstadoAsignacion([
@@ -673,7 +787,7 @@ function runAsignacionTests(): void
     );
 
     /*
-     * PARTE 6. ACTUALIZACION.
+     * PARTE 7. ACTUALIZACION.
      */
 
     echo PHP_EOL . "--- Actualizacion de asignaciones ---" . PHP_EOL;
@@ -708,6 +822,250 @@ function runAsignacionTests(): void
         'Se rechazan campos no permitidos durante la actualización.'
     );
 
+    /*
+     * PARTE 8. ERRORES DE INTEGRIDAD POSTGRESQL.
+     */
+
+    echo PHP_EOL . "--- Errores de integridad PostgreSQL ---" . PHP_EOL;
+
+    /*
+     * 23505: unique_violation al crear.
+     */
+    $env = crearEntornoAsignacion();
+
+    $env['errors']['POST:asignaciones_docentes'] = [
+        'code' => '23505',
+        'message' => 'duplicate key value violates unique constraint',
+        'details' => 'internal database detail',
+        'status' => 409,
+    ];
+
+    $response = $env['controller']->crearAsignacion([
+        'body' => datosNuevaAsignacion([
+            'id_asignatura' => 4,
+            'id_seccion' => 3,
+            'id_periodo' => 1,
+        ]),
+    ]);
+
+    verificarEstadoAsignacion(
+        $response,
+        409,
+        'Convierte el error PostgreSQL 23505 al crear una asignación en HTTP 409.'
+    );
+
+    verifyAsignacion(
+        !str_contains(
+            json_encode($response['body'] ?? []),
+            'duplicate key value'
+        ),
+        'No expone el mensaje interno de PostgreSQL ante 23505.'
+    );
+
+    /*
+     * 23514: check_violation al crear.
+     */
+    $env = crearEntornoAsignacion();
+
+    $env['errors']['POST:asignaciones_docentes'] = [
+        'code' => '23514',
+        'message' => 'new row violates check constraint',
+        'details' => 'internal database detail',
+        'status' => 409,
+    ];
+
+    $response = $env['controller']->crearAsignacion([
+        'body' => datosNuevaAsignacion([
+            'id_asignatura' => 4,
+            'id_seccion' => 3,
+            'id_periodo' => 1,
+        ]),
+    ]);
+
+    verificarEstadoAsignacion(
+        $response,
+        409,
+        'Convierte el error PostgreSQL 23514 al crear una asignación en HTTP 409.'
+    );
+
+    verifyAsignacion(
+        !str_contains(
+            json_encode($response['body'] ?? []),
+            'new row violates check constraint'
+        ),
+        'No expone el mensaje interno de PostgreSQL ante 23514.'
+    );
+
+    /*
+     * 23505: unique_violation al actualizar.
+     */
+    $env = crearEntornoAsignacion();
+
+    $env['errors']['PATCH:asignaciones_docentes'] = [
+        'code' => '23505',
+        'message' => 'duplicate key value violates unique constraint',
+        'details' => 'internal database detail',
+        'status' => 409,
+    ];
+
+    $response = $env['controller']->actualizarAsignacion([
+        'params' => ['id' => '10'],
+        'body' => [
+            'id_asignatura' => 4,
+        ],
+    ]);
+
+    verificarEstadoAsignacion(
+        $response,
+        409,
+        'Convierte el error PostgreSQL 23505 al actualizar una asignación en HTTP 409.'
+    );
+
+    /*
+     * 23514: check_violation al actualizar.
+     */
+    $env = crearEntornoAsignacion();
+
+    $env['errors']['PATCH:asignaciones_docentes'] = [
+        'code' => '23514',
+        'message' => 'new row violates check constraint',
+        'details' => 'internal database detail',
+        'status' => 409,
+    ];
+
+    $response = $env['controller']->actualizarAsignacion([
+        'params' => ['id' => '10'],
+        'body' => [
+            'id_asignatura' => 4,
+        ],
+    ]);
+
+    verificarEstadoAsignacion(
+        $response,
+        409,
+        'Convierte el error PostgreSQL 23514 al actualizar una asignación en HTTP 409.'
+    );
+
+    /*
+     * 23514: check_violation al activar.
+     */
+    $env = crearEntornoAsignacion();
+
+    $env['db']['asignaciones_docentes'][] = [
+    'id_asignacion' => 12,
+    'id_docente' => 1,
+    'id_asignatura' => 4,
+    'id_seccion' => 3,
+    'id_periodo' => 1,
+    'es_docente_guia' => false,
+    'estado' => false,
+    ];
+
+    $env['errors']['PATCH:asignaciones_docentes'] = [
+        'code' => '23514',
+        'message' => 'new row violates check constraint',
+        'details' => 'internal database detail',
+        'status' => 409,
+    ];
+
+    $response = $env['controller']->cambiarEstadoAsignacion([
+        'params' => ['id' => '12'],
+        'body' => [
+            'estado' => true,
+        ],
+    ]);
+
+    verificarEstadoAsignacion(
+        $response,
+        409,
+        'Convierte el error PostgreSQL 23514 al activar una asignación en HTTP 409.'
+    );
+        /*
+     * PGRST116: registro inexistente durante la actualización.
+     */
+    echo PHP_EOL . "--- Errores PostgREST PGRST116 ---" . PHP_EOL;
+
+    $env = crearEntornoAsignacion();
+
+    $env['errors']['PATCH:asignaciones_docentes'] = [
+        'code' => 'PGRST116',
+        'message' => 'JSON object requested, multiple (or no) rows returned',
+        'details' => 'Internal PostgREST detail',
+        'status' => 406,
+    ];
+
+    $response = $env['controller']->actualizarAsignacion([
+        'params' => ['id' => '10'],
+        'body' => [
+            'id_docente' => 3,
+        ],
+    ]);
+
+    verificarEstadoAsignacion(
+        $response,
+        404,
+        'Convierte 406/PGRST116 al actualizar una asignación en HTTP 404.'
+    );
+
+    verifyAsignacion(
+        !str_contains(
+            json_encode($response['body'] ?? []),
+            'Internal PostgREST detail'
+        )
+        && !str_contains(
+            json_encode($response['body'] ?? []),
+            'JSON object requested'
+        ),
+        'No expone detalles internos de PostgREST al actualizar una asignación.'
+    );
+
+    /*
+     * PGRST116: registro inexistente durante el cambio de estado.
+     */
+    $env = crearEntornoAsignacion();
+
+    $env['db']['asignaciones_docentes'][] = [
+        'id_asignacion' => 12,
+        'id_docente' => 1,
+        'id_asignatura' => 4,
+        'id_seccion' => 3,
+        'id_periodo' => 1,
+        'es_docente_guia' => false,
+        'estado' => false,
+    ];
+
+    $env['errors']['PATCH:asignaciones_docentes'] = [
+        'code' => 'PGRST116',
+        'message' => 'JSON object requested, multiple (or no) rows returned',
+        'details' => 'Internal PostgREST detail',
+        'status' => 406,
+    ];
+
+    $response = $env['controller']->cambiarEstadoAsignacion([
+        'params' => ['id' => '12'],
+        'body' => [
+            'estado' => true,
+        ],
+    ]);
+
+    verificarEstadoAsignacion(
+        $response,
+        404,
+        'Convierte 406/PGRST116 al cambiar el estado de una asignación en HTTP 404.'
+    );
+
+    verifyAsignacion(
+        !str_contains(
+            json_encode($response['body'] ?? []),
+            'Internal PostgREST detail'
+        )
+        && !str_contains(
+            json_encode($response['body'] ?? []),
+            'JSON object requested'
+        ),
+        'No expone detalles internos de PostgREST al cambiar el estado.'
+    );
+    
     /*
      * RESULTADO FINAL.
      */

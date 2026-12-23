@@ -15,25 +15,236 @@ final class DirectorController extends BaseController
 {
     private const PATRON_HORA = '/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/';
 
-    private function normalizarEstadoBool(mixed $valor): ?bool
-    {
-        if (is_bool($valor)) {
-            return $valor;
-        }
+   private function normalizarEstadoBool(mixed $valor): ?bool
+{
+    if (is_bool($valor)) {
+        return $valor;
+    }
 
-        $texto = strtolower(trim((string) $valor));
-
-        if (in_array($texto, ['1', 'true', 'activo', 'activa', 'si', 'yes'], true)) {
-            return true;
-        }
-
-        if (in_array($texto, ['0', 'false', 'inactivo', 'inactiva', 'no'], true)) {
-            return false;
-        }
-
+    if (!is_string($valor) && !is_int($valor)) {
         return null;
     }
 
+    $texto = strtolower(trim((string) $valor));
+
+    if (in_array($texto, ['1', 'true', 'activo', 'activa', 'si', 'yes'], true)) {
+        return true;
+    }
+
+    if (in_array($texto, ['0', 'false', 'inactivo', 'inactiva', 'no'], true)) {
+        return false;
+    }
+
+    return null;
+}
+/**
+ * Extrae el código SQLSTATE o PostgREST de una respuesta de Supabase.
+ */
+private function codigoErrorPostgres(array $res): ?string
+{
+    $esCodigoValido = static function (string $codigo): bool {
+        return preg_match(
+            '/^(?:[0-9A-Z]{5}|PGRST[0-9]{3})$/i',
+            $codigo
+        ) === 1;
+    };
+
+    $fuentes = [
+        $res['data'] ?? null,
+        $res['error'] ?? null,
+    ];
+
+    foreach ($fuentes as $fuente) {
+        if (is_array($fuente)) {
+            if (
+                isset($fuente['code'])
+                && is_string($fuente['code'])
+                && $esCodigoValido($fuente['code'])
+            ) {
+                return strtoupper($fuente['code']);
+            }
+
+            $texto = json_encode(
+                $fuente,
+                JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+            );
+        } elseif (is_string($fuente)) {
+            $detalle = json_decode($fuente, true);
+
+            if (
+                is_array($detalle)
+                && isset($detalle['code'])
+                && is_string($detalle['code'])
+                && $esCodigoValido($detalle['code'])
+            ) {
+                return strtoupper($detalle['code']);
+            }
+
+            $texto = $fuente;
+        } else {
+            continue;
+        }
+
+        if (!is_string($texto) || $texto === '') {
+            continue;
+        }
+
+        if (
+            preg_match(
+                '/\b(?:SQLSTATE\s*\[?\s*|c[oó]digo(?:\s+de\s+error)?\s*[:=]?\s*|error\s*[:=]\s*)\[?((?:PGRST[0-9]{3}|[0-9A-Z]{5}))\]?\b/i',
+                $texto,
+                $coincidencias
+            ) === 1
+        ) {
+            return strtoupper($coincidencias[1]);
+        }
+
+        if (
+            preg_match(
+                '/\b(PGRST[0-9]{3}|(?:23|P0|42|XX)[0-9A-Z]{3})\b/i',
+                $texto,
+                $coincidencias
+            ) === 1
+        ) {
+            return strtoupper($coincidencias[1]);
+        }
+    }
+
+    return null;
+}
+       /**
+ * Extrae el nombre de una restricción PostgreSQL.
+ *
+ * Busca en estructuras anidadas, incluyendo:
+ * - constraint
+ * - constraint_name
+ * - constraintName
+ * - message
+ * - detail
+ *
+ * También reconoce el nombre dentro de mensajes de PostgreSQL.
+ */
+private function restriccionErrorPostgres(array $res): ?string
+{
+    $buscar = function (mixed $valor) use (&$buscar): ?string {
+        if (is_array($valor)) {
+            foreach (['constraint', 'constraint_name', 'constraintName'] as $clave) {
+                if (
+                    isset($valor[$clave])
+                    && is_string($valor[$clave])
+                    && trim($valor[$clave]) !== ''
+                ) {
+                    return trim($valor[$clave]);
+                }
+            }
+
+            foreach ($valor as $contenido) {
+                $resultado = $buscar($contenido);
+
+                if ($resultado !== null) {
+                    return $resultado;
+                }
+            }
+
+            return null;
+        }
+
+        if (!is_string($valor) || trim($valor) === '') {
+            return null;
+        }
+
+        $texto = trim($valor);
+
+        // Si el contenido es JSON, también se examina su estructura.
+        $decodificado = json_decode($texto, true);
+
+        if (is_array($decodificado)) {
+            $resultado = $buscar($decodificado);
+
+            if ($resultado !== null) {
+                return $resultado;
+            }
+        }
+
+        // Reconoce: violates check constraint "nombre_restriccion"
+        // y variantes del mensaje de PostgreSQL.
+        if (
+            preg_match(
+                '/\bconstraint\s+["\']?([a-zA-Z0-9_]+)["\']?/i',
+                $texto,
+                $coincidencias
+            ) === 1
+        ) {
+            return $coincidencias[1];
+        }
+
+        return null;
+    };
+
+    return $buscar($res);
+}
+/**
+ * Convierte errores de integridad PostgreSQL en respuestas HTTP 409.
+ *
+ * Devuelve null cuando el error no corresponde a 23505 o 23514.
+ */
+
+private function responderErrorIntegridadPostgres(
+    string $contexto,
+    array $res,
+    string $mensajeDuplicado,
+    string $mensajeIntegridad
+): ?array {
+    $codigo = $this->codigoErrorPostgres($res);
+
+    if (!in_array($codigo, ['23505', '23514'], true)) {
+        return null;
+    }
+
+    $restriccion = $this->restriccionErrorPostgres($res);
+
+    $error = $res['error'] ?? null;
+
+    if (is_string($error)) {
+        $detalle = $error;
+    } else {
+        $detalle = json_encode(
+            $error ?? $res['data'] ?? [],
+            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+        );
+
+        if ($detalle === false) {
+            $detalle = 'Error no serializable devuelto por PostgreSQL.';
+        }
+    }
+
+    $mensaje = $codigo === '23505'
+        ? $mensajeDuplicado
+        : $mensajeIntegridad;
+
+    if ($codigo === '23514') {
+        switch ($restriccion) {
+            case 'ck_asignacion_entidades_activas':
+                $mensaje = 'No se puede activar la asignación porque el docente, la asignatura, la sección o el período académico no está activo.';
+                break;
+
+            case 'ck_entidad_sin_asignaciones_activas':
+                $mensaje = 'No se puede desactivar esta entidad porque todavía tiene asignaciones docentes activas.';
+                break;
+
+            default:
+                $mensaje = $mensajeIntegridad;
+                break;
+        }
+    }
+
+    return $this->logAndRespondError(
+        $contexto,
+        "PostgreSQL {$codigo}: {$detalle}",
+        $mensaje,
+        409
+    );
+}
     /* =========================================================
      * DOCENTES
      * ========================================================= */
@@ -66,69 +277,233 @@ final class DirectorController extends BaseController
     }
 
     public function crearDocente(array $req): array
-    {
-        if ($err = $this->asegurarDb()) {
-            return $err;
+{
+    if ($err = $this->asegurarDb()) {
+        return $err;
+    }
+
+    $body = $req['body'] ?? [];
+
+    if (!is_array($body)) {
+        return Http::json([
+            'mensaje' => 'Los datos del docente no son válidos.',
+        ], 400);
+    }
+
+    $cedula = trim((string) ($body['cedula'] ?? ''));
+    $idUsuario = $this->enteroPositivo($body['id_usuario'] ?? null);
+    $nombres = trim((string) ($body['nombres'] ?? ''));
+    $apellidos = trim((string) ($body['apellidos'] ?? ''));
+
+    $telefono = isset($body['telefono'])
+        ? trim((string) $body['telefono'])
+        : null;
+
+    $correo = isset($body['correo'])
+        ? trim((string) $body['correo'])
+        : null;
+
+    $direccion = isset($body['direccion'])
+        ? trim((string) $body['direccion'])
+        : null;
+
+    $estado = $this->normalizarEstadoBool($body['estado'] ?? true);
+
+    if (
+        $cedula === ''
+        || $nombres === ''
+        || $apellidos === ''
+        || $idUsuario === null
+    ) {
+        return Http::json([
+            'mensaje' => 'Cédula, nombres, apellidos y un ID de usuario válido son obligatorios.',
+        ], 400);
+    }
+
+    if (
+        preg_match('/^-\s*\d/', $cedula) === 1
+        || (
+            $telefono !== null
+            && $telefono !== ''
+            && preg_match('/^-\s*\d/', $telefono) === 1
+        )
+    ) {
+        return Http::json([
+            'mensaje' => 'La cédula y el teléfono no pueden ser negativos.',
+        ], 400);
+    }
+
+    if (
+        $correo !== null
+        && $correo !== ''
+        && !filter_var($correo, FILTER_VALIDATE_EMAIL)
+    ) {
+        return Http::json([
+            'mensaje' => 'El correo electrónico del docente no es válido.',
+        ], 400);
+    }
+
+    if ($estado === null) {
+        return Http::json([
+            'mensaje' => 'El estado debe ser activo o inactivo.',
+        ], 400);
+    }
+
+    $dupRes = $this->supabase->select(
+        'docentes',
+        'id_docente',
+        ['id_usuario' => "eq.{$idUsuario}"],
+        ['maybeSingle' => true]
+    );
+
+    if ($dupRes['error'] !== null) {
+        return $this->logAndRespondError(
+            'DirectorController::crearDocente',
+            $dupRes['error'],
+            'No se pudo verificar el usuario del docente.',
+            500
+        );
+    }
+
+    if (is_array($dupRes['data'] ?? null)) {
+        return Http::json([
+            'mensaje' => 'Ese usuario ya está asignado a otro docente.',
+        ], 409);
+    }
+
+    $res = $this->supabase->insert('docentes', [
+        'id_usuario' => $idUsuario,
+        'cedula' => $cedula,
+        'nombres' => $nombres,
+        'apellidos' => $apellidos,
+        'telefono' => $telefono,
+        'correo' => $correo,
+        'direccion' => $direccion,
+        'estado' => $estado,
+    ], true);
+
+    if ($res['error'] !== null) {
+        $errorIntegridad = $this->responderErrorIntegridadPostgres(
+            'DirectorController::crearDocente',
+            $res,
+            'Ya existe un docente con alguno de los datos únicos proporcionados.',
+            'No se pudo registrar el docente debido a una restricción de integridad.'
+        );
+
+        if ($errorIntegridad !== null) {
+            return $errorIntegridad;
         }
 
-        $body = $req['body'] ?? [];
+        return $this->logAndRespondError(
+            'DirectorController::crearDocente',
+            $res['error'],
+            'No se pudo registrar al docente.',
+            400
+        );
+    }
 
-        $cedula = trim((string) ($body['cedula'] ?? ''));
-        $idUsuario = $this->enteroPositivo($body['id_usuario'] ?? null);
-        $nombres = trim((string) ($body['nombres'] ?? ''));
-        $apellidos = trim((string) ($body['apellidos'] ?? ''));
+    return Http::json([
+        'mensaje' => 'Docente registrado correctamente.',
+        'docente' => $res['data'],
+    ], 201);
+}
 
-        $telefono = isset($body['telefono'])
-            ? trim((string) $body['telefono'])
-            : null;
+public function actualizarDocente(array $req): array
+{
+    if ($err = $this->asegurarDb()) {
+        return $err;
+    }
 
-        $correo = isset($body['correo'])
-            ? trim((string) $body['correo'])
-            : null;
+    $id = $this->enteroPositivo($req['params']['id'] ?? null);
 
-        $direccion = isset($body['direccion'])
-            ? trim((string) $body['direccion'])
-            : null;
+    if ($id === null) {
+        return Http::json([
+            'mensaje' => 'ID de docente inválido.',
+        ], 400);
+    }
 
-        $estado = $this->normalizarEstadoBool($body['estado'] ?? true);
+    $body = $req['body'] ?? [];
+
+    if (!is_array($body)) {
+        return Http::json([
+            'mensaje' => 'Los datos de actualización del docente no son válidos.',
+        ], 400);
+    }
+
+    $camposPermitidos = [
+        'cedula',
+        'nombres',
+        'apellidos',
+        'telefono',
+        'correo',
+        'direccion',
+        'id_usuario',
+        'estado',
+    ];
+
+    if (array_diff(array_keys($body), $camposPermitidos) !== []) {
+        return Http::json([
+            'mensaje' => 'La petición contiene campos no permitidos.',
+        ], 400);
+    }
+
+    $campos = [];
+
+    foreach (
+        ['cedula', 'nombres', 'apellidos', 'telefono', 'correo', 'direccion']
+        as $campo
+    ) {
+        if (!array_key_exists($campo, $body) || $body[$campo] === null) {
+            continue;
+        }
+
+        // Los campos textuales deben recibirse como cadenas.
+        if (!is_string($body[$campo])) {
+            return Http::json([
+                'mensaje' => "El campo {$campo} debe ser una cadena de texto.",
+            ], 400);
+        }
+
+        $valor = trim($body[$campo]);
 
         if (
-            $cedula === ''
-            || $nombres === ''
-            || $apellidos === ''
-            || $idUsuario === null
+            in_array($campo, ['cedula', 'nombres', 'apellidos'], true)
+            && $valor === ''
         ) {
             return Http::json([
-                'mensaje' => 'Cédula, nombres, apellidos y un ID de usuario válido son obligatorios.',
+                'mensaje' => "El campo {$campo} no puede estar vacío.",
             ], 400);
         }
 
         if (
-            preg_match('/^-\s*\d/', $cedula) === 1
-            || (
-                $telefono !== null
-                && $telefono !== ''
-                && preg_match('/^-\s*\d/', $telefono) === 1
-            )
+            in_array($campo, ['cedula', 'telefono'], true)
+            && $valor !== ''
+            && preg_match('/^-\s*\d/', $valor) === 1
         ) {
             return Http::json([
-                'mensaje' => 'La cédula y el teléfono no pueden ser negativos.',
+                'mensaje' => "El campo {$campo} no puede ser negativo.",
             ], 400);
         }
 
         if (
-            $correo !== null
-            && $correo !== ''
-            && !filter_var($correo, FILTER_VALIDATE_EMAIL)
+            $campo === 'correo'
+            && $valor !== ''
+            && !filter_var($valor, FILTER_VALIDATE_EMAIL)
         ) {
             return Http::json([
                 'mensaje' => 'El correo electrónico del docente no es válido.',
             ], 400);
         }
 
-        if ($estado === null) {
+        $campos[$campo] = $valor;
+    }
+
+    if (array_key_exists('id_usuario', $body) && $body['id_usuario'] !== null) {
+        $idUsuario = $this->enteroPositivo($body['id_usuario']);
+
+        if ($idUsuario === null) {
             return Http::json([
-                'mensaje' => 'El estado debe ser activo o inactivo.',
+                'mensaje' => 'El ID de usuario debe ser un entero positivo.',
             ], 400);
         }
 
@@ -141,183 +516,102 @@ final class DirectorController extends BaseController
 
         if ($dupRes['error'] !== null) {
             return $this->logAndRespondError(
-                'DirectorController::crearDocente',
+                'DirectorController::actualizarDocente',
                 $dupRes['error'],
                 'No se pudo verificar el usuario del docente.',
                 500
             );
         }
 
-        if (is_array($dupRes['data'] ?? null)) {
+        if (
+            is_array($dupRes['data'] ?? null)
+            && (int) ($dupRes['data']['id_docente'] ?? 0) !== $id
+        ) {
             return Http::json([
                 'mensaje' => 'Ese usuario ya está asignado a otro docente.',
             ], 409);
         }
 
-        $res = $this->supabase->insert('docentes', [
-            'id_usuario' => $idUsuario,
-            'cedula' => $cedula,
-            'nombres' => $nombres,
-            'apellidos' => $apellidos,
-            'telefono' => $telefono,
-            'correo' => $correo,
-            'direccion' => $direccion,
-            'estado' => $estado,
-        ], true);
-
-        if ($res['error'] !== null) {
-            return $this->logAndRespondError(
-                'DirectorController::crearDocente',
-                $res['error'],
-                'No se pudo registrar al docente.',
-                400
-            );
-        }
-
-        return Http::json([
-            'mensaje' => 'Docente registrado correctamente.',
-            'docente' => $res['data'],
-        ], 201);
+        $campos['id_usuario'] = $idUsuario;
     }
 
-    public function actualizarDocente(array $req): array
-    {
-        if ($err = $this->asegurarDb()) {
-            return $err;
-        }
+    if (array_key_exists('estado', $body) && $body['estado'] !== null) {
+        $estado = $this->normalizarEstadoBool($body['estado']);
 
-        $id = $this->enteroPositivo($req['params']['id'] ?? null);
-
-        if ($id === null) {
+        if ($estado === null) {
             return Http::json([
-                'mensaje' => 'ID de docente inválido.',
+                'mensaje' => 'El estado debe ser activo o inactivo.',
             ], 400);
         }
 
-        $body = $req['body'] ?? [];
-        $campos = [];
+        $campos['estado'] = $estado;
+    }
 
-        foreach (
-            ['cedula', 'nombres', 'apellidos', 'telefono', 'correo', 'direccion']
-            as $campo
-        ) {
-            if (array_key_exists($campo, $body) && $body[$campo] !== null) {
-                $valor = trim((string) $body[$campo]);
+    if ($campos === []) {
+        return Http::json([
+            'mensaje' => 'No se enviaron campos válidos para actualizar.',
+        ], 400);
+    }
 
-                if (
-                    in_array($campo, ['cedula', 'nombres', 'apellidos'], true)
-                    && $valor === ''
-                ) {
-                    return Http::json([
-                        'mensaje' => "El campo {$campo} no puede estar vacío.",
-                    ], 400);
-                }
+    $res = $this->supabase->update(
+        'docentes',
+        $campos,
+        ['id_docente' => "eq.{$id}"],
+        true
+    );
 
-                if (
-                    in_array($campo, ['cedula', 'telefono'], true)
-                    && $valor !== ''
-                    && preg_match('/^-\s*\d/', $valor) === 1
-                ) {
-                    return Http::json([
-                        'mensaje' => "El campo {$campo} no puede ser negativo.",
-                    ], 400);
-                }
-
-                if (
-                    $campo === 'correo'
-                    && $valor !== ''
-                    && !filter_var($valor, FILTER_VALIDATE_EMAIL)
-                ) {
-                    return Http::json([
-                        'mensaje' => 'El correo electrónico del docente no es válido.',
-                    ], 400);
-                }
-
-                $campos[$campo] = $valor;
-            }
-        }
-
+    if ($res['error'] !== null) {
+        // PostgREST devuelve 406/PGRST116 cuando no encuentra
+        // exactamente un registro para una respuesta singular.
         if (
-            array_key_exists('id_usuario', $body)
-            && $body['id_usuario'] !== null
-            && $body['id_usuario'] !== ''
+            (int) ($res['status'] ?? 0) === 406
+            && $this->codigoErrorPostgres($res) === 'PGRST116'
         ) {
-            $idUsuario = $this->enteroPositivo($body['id_usuario']);
-
-            if ($idUsuario === null) {
-                return Http::json([
-                    'mensaje' => 'El ID de usuario debe ser un entero positivo.',
-                ], 400);
-            }
-
-            $dupRes = $this->supabase->select(
-                'docentes',
-                'id_docente',
-                ['id_usuario' => "eq.{$idUsuario}"],
-                ['maybeSingle' => true]
-            );
-
-            if ($dupRes['error'] !== null) {
-                return $this->logAndRespondError(
-                    'DirectorController::actualizarDocente',
-                    $dupRes['error'],
-                    'No se pudo verificar el usuario del docente.',
-                    500
-                );
-            }
-
-            if (
-                is_array($dupRes['data'] ?? null)
-                && (int) ($dupRes['data']['id_docente'] ?? 0) !== $id
-            ) {
-                return Http::json([
-                    'mensaje' => 'Ese usuario ya está asignado a otro docente.',
-                ], 409);
-            }
-
-            $campos['id_usuario'] = $idUsuario;
-        }
-
-        if (array_key_exists('estado', $body) && $body['estado'] !== null) {
-            $estado = $this->normalizarEstadoBool($body['estado']);
-
-            if ($estado === null) {
-                return Http::json([
-                    'mensaje' => 'El estado debe ser activo o inactivo.',
-                ], 400);
-            }
-
-            $campos['estado'] = $estado;
-        }
-
-        if ($campos === []) {
             return Http::json([
-                'mensaje' => 'No se enviaron campos válidos para actualizar.',
-            ], 400);
+                'mensaje' => 'No se encontró el docente que se desea actualizar.',
+            ], 404);
         }
 
-        // Usa la sesión autenticada. Requiere policy RLS UPDATE para DIRECTOR.
-        $res = $this->supabase->update(
-            'docentes',
-            $campos,
-            ['id_docente' => "eq.{$id}"],
-            true
+        $estaDesactivando = (
+            array_key_exists('estado', $campos)
+            && $campos['estado'] === false
         );
 
-        if ($res['error'] !== null) {
-            return $this->logAndRespondError(
-                'DirectorController::actualizarDocente',
-                $res['error'],
-                'No se pudo actualizar el docente.',
-                400
-            );
+        $mensajeIntegridad = $estaDesactivando
+            ? 'No se puede desactivar el docente debido a una restricción de integridad.'
+            : 'No se pudo actualizar el docente debido a una restricción de integridad.';
+
+        $errorIntegridad = $this->responderErrorIntegridadPostgres(
+            'DirectorController::actualizarDocente',
+            $res,
+            'Ya existe un docente con alguno de los datos únicos proporcionados.',
+            $mensajeIntegridad
+        );
+
+        if ($errorIntegridad !== null) {
+            return $errorIntegridad;
         }
 
-        return Http::json([
-            'mensaje' => 'Docente actualizado correctamente.',
-            'docente' => $res['data'],
-        ], 200);
+        return $this->logAndRespondError(
+            'DirectorController::actualizarDocente',
+            $res['error'],
+            'No se pudo actualizar el docente.',
+            400
+        );
     }
+
+    if (empty($res['data'])) {
+        return Http::json([
+            'mensaje' => 'No se encontró el docente que se desea actualizar.',
+        ], 404);
+    }
+
+    return Http::json([
+        'mensaje' => 'Docente actualizado correctamente.',
+        'docente' => $res['data'],
+    ], 200);
+}
+
 
     /* =========================================================
      * CATÁLOGO ACADÉMICO
@@ -450,42 +744,117 @@ final class DirectorController extends BaseController
         );
     }
 
-    public function crearTurno(array $req): array
-    {
-        if ($err = $this->validarRangoHorario($req['body'] ?? [])) {
-            return $err;
-        }
+   public function crearTurno(array $req): array
+{
+    $body = $req['body'] ?? [];
 
-        return $this->crearItemCatalogo(
-            $req,
-            'turnos',
-            ['nombre_turno', 'hora_inicio', 'hora_fin'],
-            ['nombre_turno', 'hora_inicio', 'hora_fin', 'estado'],
-            'Turno registrado correctamente.'
-        );
+    if (!is_array($body)) {
+        return Http::json([
+            'mensaje' => 'Los datos del turno no son válidos.',
+        ], 400);
     }
 
-    public function actualizarTurno(array $req): array
-    {
-        $body = $req['body'] ?? [];
+    if ($err = $this->validarRangoHorario($body)) {
+        return $err;
+    }
 
-        if (
-            array_key_exists('hora_inicio', $body)
-            || array_key_exists('hora_fin', $body)
-        ) {
-            if ($err = $this->validarRangoHorario($body)) {
-                return $err;
-            }
-        }
+    return $this->crearItemCatalogo(
+        $req,
+        'turnos',
+        ['nombre_turno', 'hora_inicio', 'hora_fin'],
+        ['nombre_turno', 'hora_inicio', 'hora_fin', 'estado'],
+        'Turno registrado correctamente.'
+    );
+}
 
+   public function actualizarTurno(array $req): array
+{
+    if ($err = $this->asegurarDb()) {
+        return $err;
+    }
+
+    $id = $this->enteroPositivo($req['params']['id'] ?? null);
+    $body = $req['body'] ?? [];
+
+    if ($id === null) {
+        return Http::json([
+            'mensaje' => 'ID de turno inválido.',
+        ], 400);
+    }
+
+    if (!is_array($body)) {
+        return Http::json([
+            'mensaje' => 'Los datos del turno no son válidos.',
+        ], 400);
+    }
+
+    $camposPermitidos = [
+        'nombre_turno',
+        'hora_inicio',
+        'hora_fin',
+        'estado',
+    ];
+
+    if (array_diff(array_keys($body), $camposPermitidos) !== []) {
+        return Http::json([
+            'mensaje' => 'La petición contiene campos no permitidos.',
+        ], 400);
+    }
+
+    if (
+        !array_key_exists('hora_inicio', $body)
+        && !array_key_exists('hora_fin', $body)
+    ) {
         return $this->actualizarItemCatalogo(
             $req,
             'turnos',
             'id_turno',
-            ['nombre_turno', 'hora_inicio', 'hora_fin', 'estado'],
+            $camposPermitidos,
             'Turno actualizado correctamente.'
         );
     }
+
+    $actual = $this->supabase->select(
+        'turnos',
+        'id_turno,hora_inicio,hora_fin',
+        ['id_turno' => "eq.{$id}"],
+        ['maybeSingle' => true]
+    );
+
+    if ($actual['error'] !== null) {
+        return $this->logAndRespondError(
+            'DirectorController::actualizarTurno',
+            $actual['error'],
+            'No se pudo consultar el turno que se desea actualizar.',
+            500
+        );
+    }
+
+    if (!is_array($actual['data'])) {
+        return Http::json([
+            'mensaje' => 'El turno indicado no existe.',
+        ], 404);
+    }
+
+    $horarioFinal = [
+        'hora_inicio' => $body['hora_inicio']
+            ?? $actual['data']['hora_inicio'],
+        'hora_fin' => $body['hora_fin']
+            ?? $actual['data']['hora_fin'],
+    ];
+
+    if ($err = $this->validarRangoHorario($horarioFinal)) {
+        return $err;
+    }
+
+    return $this->actualizarItemCatalogo(
+        $req,
+        'turnos',
+        'id_turno',
+        $camposPermitidos,
+        'Turno actualizado correctamente.'
+    );
+}
 
     /* =========================================================
      * ASIGNACIONES DOCENTES
@@ -567,22 +936,23 @@ final class DirectorController extends BaseController
             'estado' => $estado,
         ];
 
-        $validacion = $this->validarEntidadesAsignacion(
-            $datos,
-            'DirectorController::crearAsignacion'
-        );
+        if ($estado === true) {
+            $validacion = $this->validarEntidadesAsignacion(
+                $datos,
+                'DirectorController::crearAsignacion'
+            );
 
-        if ($validacion !== null) {
-            return $validacion;
+            if ($validacion !== null) {
+                return $validacion;
+            }
+
+            $conflicto = $this->validarConflictosAsignacion($datos);
+
+            if ($conflicto !== null) {
+                return $conflicto;
+            }
         }
 
-        $conflicto = $this->validarConflictosAsignacion($datos);
-
-        if ($conflicto !== null) {
-            return $conflicto;
-        }
-
-        // Usa el JWT del Director y las políticas RLS de la tabla.
         $res = $this->supabase->insert(
             'asignaciones_docentes',
             $datos,
@@ -590,12 +960,15 @@ final class DirectorController extends BaseController
         );
 
         if ($res['error'] !== null) {
-            $codigo = $res['data']['code'] ?? null;
+            $errorIntegridad = $this->responderErrorIntegridadPostgres(
+                'DirectorController::crearAsignacion',
+                $res,
+                'La asignatura, sección y período ya tienen una asignación activa o existe un conflicto de docente.',
+                'No se pudo registrar la asignación debido a una restricción de integridad.'
+            );
 
-            if ($codigo === '23505') {
-                return Http::json([
-                    'mensaje' => 'La asignatura, sección y período ya tienen una asignación registrada.',
-                ], 409);
+            if ($errorIntegridad !== null) {
+                return $errorIntegridad;
             }
 
             return $this->logAndRespondError(
@@ -625,112 +998,116 @@ final class DirectorController extends BaseController
             'asignacion' => $asignacion,
         ], 201);
     }
+ 
+public function actualizarAsignacion(array $req): array
+{
+    if ($err = $this->asegurarDb()) {
+        return $err;
+    }
 
-    public function actualizarAsignacion(array $req): array
-    {
-        if ($err = $this->asegurarDb()) {
-            return $err;
-        }
+    $id = $this->enteroPositivo($req['params']['id'] ?? null);
+    $body = $req['body'] ?? [];
 
-        $id = $this->enteroPositivo($req['params']['id'] ?? null);
-        $body = $req['body'] ?? [];
+    if ($id === null || !is_array($body) || $body === []) {
+        return Http::json([
+            'mensaje' => 'El identificador y los datos de actualización son obligatorios.',
+        ], 400);
+    }
 
-        if ($id === null || !is_array($body) || $body === []) {
-            return Http::json([
-                'mensaje' => 'El identificador y los datos de actualización son obligatorios.',
-            ], 400);
-        }
+    $camposPermitidos = [
+        'id_docente',
+        'id_asignatura',
+        'id_seccion',
+        'id_periodo',
+        'es_docente_guia',
+        'estado',
+    ];
 
-        $camposPermitidos = [
-            'id_docente',
-            'id_asignatura',
-            'id_seccion',
-            'id_periodo',
-            'es_docente_guia',
-            'estado',
-        ];
+    if (array_diff(array_keys($body), $camposPermitidos) !== []) {
+        return Http::json([
+            'mensaje' => 'La petición contiene campos no permitidos.',
+        ], 400);
+    }
 
-        if (array_diff(array_keys($body), $camposPermitidos) !== []) {
-            return Http::json([
-                'mensaje' => 'La petición contiene campos no permitidos.',
-            ], 400);
-        }
+    $actual = $this->supabase->select(
+        'asignaciones_docentes',
+        'id_asignacion,id_docente,id_asignatura,id_seccion,id_periodo,es_docente_guia,estado',
+        ['id_asignacion' => 'eq.' . $id],
+        ['maybeSingle' => true]
+    );
 
-        $actual = $this->supabase->select(
-            'asignaciones_docentes',
-            'id_asignacion,id_docente,id_asignatura,id_seccion,id_periodo,es_docente_guia,estado',
-            ['id_asignacion' => 'eq.' . $id],
-            ['maybeSingle' => true]
+    if ($actual['error'] !== null) {
+        return $this->logAndRespondError(
+            'DirectorController::actualizarAsignacion',
+            is_string($actual['error'])
+                ? $actual['error']
+                : (json_encode(
+                    $actual['error'],
+                    JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+                ) ?: 'Error de Supabase.'),
+            'No se pudo consultar la asignación.',
+            500
         );
+    }
 
-        if ($actual['error'] !== null) {
-            return $this->logAndRespondError(
-                'DirectorController::actualizarAsignacion',
-                is_string($actual['error'])
-                    ? $actual['error']
-                    : (json_encode($actual['error'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: 'Error de Supabase.'),
-                'No se pudo consultar la asignación.',
-                500
-            );
+    if (!is_array($actual['data'])) {
+        return Http::json([
+            'mensaje' => 'La asignación indicada no existe.',
+        ], 404);
+    }
+
+    $registroActual = $actual['data'];
+    $datos = $registroActual;
+
+    foreach (
+        ['id_docente', 'id_asignatura', 'id_seccion', 'id_periodo']
+        as $campo
+    ) {
+        if (array_key_exists($campo, $body)) {
+            $valor = $this->enteroPositivo($body[$campo]);
+
+            if ($valor === null) {
+                return Http::json([
+                    'mensaje' => "El campo {$campo} debe ser un entero positivo.",
+                ], 400);
+            }
+
+            $datos[$campo] = $valor;
         }
+    }
 
-        if (!is_array($actual['data'])) {
-            return Http::json([
-                'mensaje' => 'La asignación indicada no existe.',
-            ], 404);
+    foreach (['es_docente_guia', 'estado'] as $campo) {
+        if (array_key_exists($campo, $body)) {
+            $valor = $this->normalizarEstadoBool($body[$campo]);
+
+            if ($valor === null) {
+                return Http::json([
+                    'mensaje' => "El campo {$campo} debe ser verdadero o falso.",
+                ], 400);
+            }
+
+            $datos[$campo] = $valor;
         }
+    }
 
-        $registroActual = $actual['data'];
-        $datos = $registroActual;
+    $cambios = [];
 
-        foreach (
-            ['id_docente', 'id_asignatura', 'id_seccion', 'id_periodo']
-            as $campo
+    foreach ($camposPermitidos as $campo) {
+        if (
+            array_key_exists($campo, $body)
+            && (string) $datos[$campo] !== (string) $registroActual[$campo]
         ) {
-            if (array_key_exists($campo, $body)) {
-                $valor = $this->enteroPositivo($body[$campo]);
-
-                if ($valor === null) {
-                    return Http::json([
-                        'mensaje' => "El campo {$campo} debe ser un entero positivo.",
-                    ], 400);
-                }
-
-                $datos[$campo] = $valor;
-            }
+            $cambios[$campo] = $datos[$campo];
         }
+    }
 
-        foreach (['es_docente_guia', 'estado'] as $campo) {
-            if (array_key_exists($campo, $body)) {
-                $valor = $this->normalizarEstadoBool($body[$campo]);
+    if ($cambios === []) {
+        return Http::json([
+            'mensaje' => 'No se detectaron cambios válidos en la asignación.',
+        ], 400);
+    }
 
-                if ($valor === null) {
-                    return Http::json([
-                        'mensaje' => "El campo {$campo} debe ser verdadero o falso.",
-                    ], 400);
-                }
-
-                $datos[$campo] = $valor;
-            }
-        }
-
-        $cambios = [];
-
-        foreach ($camposPermitidos as $campo) {
-            if (
-                array_key_exists($campo, $body)
-                && (string) $datos[$campo] !== (string) $registroActual[$campo]
-            ) {
-                $cambios[$campo] = $datos[$campo];
-            }
-        }
-
-        if ($cambios === []) {
-            return Http::json([
-                'mensaje' => 'No se detectaron cambios válidos en la asignación.',
-            ], 400);
-        }
-
+    if (($datos['estado'] ?? false) === true) {
         $validacion = $this->validarEntidadesAsignacion(
             $datos,
             'DirectorController::actualizarAsignacion'
@@ -745,171 +1122,229 @@ final class DirectorController extends BaseController
         if ($conflicto !== null) {
             return $conflicto;
         }
-
-        // Usa el JWT del Director y las políticas RLS de la tabla.
-        $res = $this->supabase->update(
-            'asignaciones_docentes',
-            $cambios,
-            ['id_asignacion' => 'eq.' . $id],
-            true
-        );
-
-        if ($res['error'] !== null) {
-            $codigo = $res['data']['code'] ?? null;
-
-            if ($codigo === '23505') {
-                return Http::json([
-                    'mensaje' => 'La modificación genera un conflicto con otra asignación existente.',
-                ], 409);
-            }
-
-            return $this->logAndRespondError(
-                'DirectorController::actualizarAsignacion',
-                is_string($res['error'])
-                    ? $res['error']
-                    : (json_encode($res['error'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: 'Error de Supabase.'),
-                'No se pudo actualizar la asignación docente.',
-                (int) ($res['status'] ?? 400)
-            );
-        }
-
-        if (empty($res['data'])) {
-            return Http::json([
-                'mensaje' => 'No se pudo actualizar la asignación.',
-            ], 404);
-        }
-
-        return Http::json([
-            'mensaje' => 'Asignación docente actualizada correctamente.',
-            'asignacion' => $res['data'],
-        ], 200);
     }
 
-    public function cambiarEstadoAsignacion(array $req): array
-    {
-        if ($err = $this->asegurarDb()) {
-            return $err;
-        }
+    $res = $this->supabase->update(
+        'asignaciones_docentes',
+        $cambios,
+        ['id_asignacion' => 'eq.' . $id],
+        true
+    );
 
-        $id = $this->enteroPositivo($req['params']['id'] ?? null);
-        $body = $req['body'] ?? [];
-
+    if ($res['error'] !== null) {
         if (
-            $id === null
-            || !is_array($body)
-            || !array_key_exists('estado', $body)
+            (int) ($res['status'] ?? 0) === 406
+            && $this->codigoErrorPostgres($res) === 'PGRST116'
         ) {
             return Http::json([
-                'mensaje' => 'El identificador y el nuevo estado son obligatorios.',
-            ], 400);
-        }
-
-        if (array_diff(array_keys($body), ['estado']) !== []) {
-            return Http::json([
-                'mensaje' => 'Solo se permite modificar el estado de la asignación.',
-            ], 400);
-        }
-
-        $estado = $this->normalizarEstadoBool($body['estado']);
-
-        if ($estado === null) {
-            return Http::json([
-                'mensaje' => 'El estado debe ser verdadero o falso.',
-            ], 400);
-        }
-
-        $actual = $this->supabase->select(
-            'asignaciones_docentes',
-            'id_asignacion,id_docente,id_asignatura,id_seccion,id_periodo,es_docente_guia,estado',
-            ['id_asignacion' => 'eq.' . $id],
-            ['maybeSingle' => true]
-        );
-
-        if ($actual['error'] !== null) {
-            return $this->logAndRespondError(
-                'DirectorController::cambiarEstadoAsignacion',
-                is_string($actual['error'])
-                    ? $actual['error']
-                    : (json_encode($actual['error'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: 'Error de Supabase.'),
-                'No se pudo consultar la asignación.',
-                500
-            );
-        }
-
-        if (!is_array($actual['data'])) {
-            return Http::json([
-                'mensaje' => 'La asignación indicada no existe.',
+                'mensaje' => 'La asignación indicada ya no existe o no está disponible.',
             ], 404);
         }
 
-        $registro = $actual['data'];
-
-        if ((bool) $registro['estado'] === $estado) {
-            return Http::json([
-                'mensaje' => 'La asignación ya tiene ese estado.',
-            ], 409);
-        }
-
-        $datos = $registro;
-        $datos['estado'] = $estado;
-
-        if ($estado === true) {
-            $validacion = $this->validarEntidadesAsignacion(
-                $datos,
-                'DirectorController::cambiarEstadoAsignacion'
-            );
-
-            if ($validacion !== null) {
-                return $validacion;
-            }
-
-            $conflicto = $this->validarConflictosAsignacion($datos, $id);
-
-            if ($conflicto !== null) {
-                return $conflicto;
-            }
-        }
-
-        // Usa el JWT del Director y las políticas RLS de la tabla.
-        $res = $this->supabase->update(
-            'asignaciones_docentes',
-            ['estado' => $estado],
-            ['id_asignacion' => 'eq.' . $id],
-            true
+        $estaActivando = (
+            ($datos['estado'] ?? false) === true
+            && $this->normalizarEstadoBool($registroActual['estado'] ?? false) === false
         );
 
-        if ($res['error'] !== null) {
-            $codigo = $res['data']['code'] ?? null;
+        $estaDesactivando = (
+            ($datos['estado'] ?? false) === false
+            && $this->normalizarEstadoBool($registroActual['estado'] ?? false) === true
+        );
 
-            if ($codigo === '23505') {
-                return Http::json([
-                    'mensaje' => 'No se puede activar la asignación porque existe un conflicto con otra asignación.',
-                ], 409);
-            }
+        $mensajeIntegridad = match (true) {
+            $estaActivando =>
+                'No se puede activar la asignación debido a una restricción de integridad.',
+            $estaDesactivando =>
+                'No se puede desactivar la asignación debido a una restricción de integridad.',
+            default =>
+                'No se pudo actualizar la asignación debido a una restricción de integridad.'
+        };
 
-            return $this->logAndRespondError(
-                'DirectorController::cambiarEstadoAsignacion',
-                is_string($res['error'])
-                    ? $res['error']
-                    : (json_encode($res['error'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: 'Error de Supabase.'),
-                'No se pudo cambiar el estado de la asignación.',
-                (int) ($res['status'] ?? 400)
-            );
+        $errorIntegridad = $this->responderErrorIntegridadPostgres(
+            'DirectorController::actualizarAsignacion',
+            $res,
+            'La modificación genera un conflicto con otra asignación activa.',
+            $mensajeIntegridad
+        );
+
+        if ($errorIntegridad !== null) {
+            return $errorIntegridad;
         }
 
-        if (empty($res['data'])) {
-            return Http::json([
-                'mensaje' => 'No se pudo actualizar el estado de la asignación.',
-            ], 404);
-        }
-
-        return Http::json([
-            'mensaje' => $estado
-                ? 'Asignación activada correctamente.'
-                : 'Asignación desactivada correctamente.',
-            'asignacion' => $res['data'],
-        ], 200);
+        return $this->logAndRespondError(
+            'DirectorController::actualizarAsignacion',
+            is_string($res['error'])
+                ? $res['error']
+                : (json_encode(
+                    $res['error'],
+                    JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+                ) ?: 'Error de Supabase.'),
+            'No se pudo actualizar la asignación docente.',
+            (int) ($res['status'] ?? 400)
+        );
     }
+
+    if (empty($res['data'])) {
+        return Http::json([
+            'mensaje' => 'No se pudo actualizar la asignación.',
+        ], 404);
+    }
+
+    return Http::json([
+        'mensaje' => 'Asignación docente actualizada correctamente.',
+        'asignacion' => $res['data'],
+    ], 200);
+}
+
+
+    
+public function cambiarEstadoAsignacion(array $req): array
+{
+    if ($err = $this->asegurarDb()) {
+        return $err;
+    }
+
+    $id = $this->enteroPositivo($req['params']['id'] ?? null);
+    $body = $req['body'] ?? [];
+
+    if (
+        $id === null
+        || !is_array($body)
+        || !array_key_exists('estado', $body)
+    ) {
+        return Http::json([
+            'mensaje' => 'El identificador y el nuevo estado son obligatorios.',
+        ], 400);
+    }
+
+    if (array_diff(array_keys($body), ['estado']) !== []) {
+        return Http::json([
+            'mensaje' => 'Solo se permite modificar el estado de la asignación.',
+        ], 400);
+    }
+
+    $estado = $this->normalizarEstadoBool($body['estado']);
+
+    if ($estado === null) {
+        return Http::json([
+            'mensaje' => 'El estado debe ser verdadero o falso.',
+        ], 400);
+    }
+
+    $actual = $this->supabase->select(
+        'asignaciones_docentes',
+        'id_asignacion,id_docente,id_asignatura,id_seccion,id_periodo,es_docente_guia,estado',
+        ['id_asignacion' => 'eq.' . $id],
+        ['maybeSingle' => true]
+    );
+
+    if ($actual['error'] !== null) {
+        return $this->logAndRespondError(
+            'DirectorController::cambiarEstadoAsignacion',
+            is_string($actual['error'])
+                ? $actual['error']
+                : (json_encode(
+                    $actual['error'],
+                    JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+                ) ?: 'Error de Supabase.'),
+            'No se pudo consultar la asignación.',
+            500
+        );
+    }
+
+    if (!is_array($actual['data'])) {
+        return Http::json([
+            'mensaje' => 'La asignación indicada no existe.',
+        ], 404);
+    }
+
+    $registro = $actual['data'];
+
+    if ($this->normalizarEstadoBool($registro['estado'] ?? false) === $estado) {
+        return Http::json([
+            'mensaje' => 'La asignación ya tiene ese estado.',
+        ], 409);
+    }
+
+    $datos = $registro;
+    $datos['estado'] = $estado;
+
+    if ($estado === true) {
+        $validacion = $this->validarEntidadesAsignacion(
+            $datos,
+            'DirectorController::cambiarEstadoAsignacion'
+        );
+
+        if ($validacion !== null) {
+            return $validacion;
+        }
+
+        $conflicto = $this->validarConflictosAsignacion($datos, $id);
+
+        if ($conflicto !== null) {
+            return $conflicto;
+        }
+    }
+
+    $res = $this->supabase->update(
+        'asignaciones_docentes',
+        ['estado' => $estado],
+        ['id_asignacion' => 'eq.' . $id],
+        true
+    );
+
+    if ($res['error'] !== null) {
+        if (
+            (int) ($res['status'] ?? 0) === 406
+            && $this->codigoErrorPostgres($res) === 'PGRST116'
+        ) {
+            return Http::json([
+                'mensaje' => 'La asignación indicada ya no existe o no está disponible.',
+            ], 404);
+        }
+
+        $mensajeIntegridad = $estado
+            ? 'No se puede activar la asignación debido a una restricción de integridad.'
+            : 'No se puede desactivar la asignación debido a una restricción de integridad.';
+
+        $errorIntegridad = $this->responderErrorIntegridadPostgres(
+            'DirectorController::cambiarEstadoAsignacion',
+            $res,
+            'No se puede activar la asignación porque existe un conflicto con otra asignación activa.',
+            $mensajeIntegridad
+        );
+
+        if ($errorIntegridad !== null) {
+            return $errorIntegridad;
+        }
+
+        return $this->logAndRespondError(
+            'DirectorController::cambiarEstadoAsignacion',
+            is_string($res['error'])
+                ? $res['error']
+                : (json_encode(
+                    $res['error'],
+                    JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+                ) ?: 'Error de Supabase.'),
+            'No se pudo cambiar el estado de la asignación.',
+            (int) ($res['status'] ?? 400)
+        );
+    }
+
+    if (empty($res['data'])) {
+        return Http::json([
+            'mensaje' => 'No se pudo actualizar el estado de la asignación.',
+        ], 404);
+    }
+
+    return Http::json([
+        'mensaje' => $estado
+            ? 'Asignación activada correctamente.'
+            : 'Asignación desactivada correctamente.',
+        'asignacion' => $res['data'],
+    ], 200);
+}
+
 
     private function validarEntidadesAsignacion(
         array $datos,
@@ -979,93 +1414,115 @@ final class DirectorController extends BaseController
         return null;
     }
 
-    private function validarConflictosAsignacion(
-        array $datos,
-        ?int $idExcluir = null
-    ): ?array {
-        $existente = $this->supabase->select(
+   private function validarConflictosAsignacion(
+    array $datos,
+    ?int $idExcluir = null
+): ?array {
+    /*
+     * Las asignaciones inactivas conservan el historial,
+     * pero no bloquean una nueva asignación activa.
+     */
+    if (($datos['estado'] ?? false) !== true) {
+        return null;
+    }
+
+    $existente = $this->supabase->select(
+        'asignaciones_docentes',
+        'id_asignacion,id_docente',
+        [
+            'id_asignatura' => 'eq.' . $datos['id_asignatura'],
+            'id_seccion' => 'eq.' . $datos['id_seccion'],
+            'id_periodo' => 'eq.' . $datos['id_periodo'],
+            'estado' => 'eq.true',
+        ],
+        ['limit' => 1]
+    );
+
+    if ($existente['error'] !== null) {
+        return $this->logAndRespondError(
+            'DirectorController::validarConflictosAsignacion',
+            is_string($existente['error'])
+                ? $existente['error']
+                : (
+                    json_encode(
+                        $existente['error'],
+                        JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+                    ) ?: 'Error de Supabase.'
+                ),
+            'No se pudieron verificar los conflictos de asignación.',
+            500
+        );
+    }
+
+    foreach (
+        is_array($existente['data'])
+            ? $existente['data']
+            : [] as $fila
+    ) {
+        if (
+            $idExcluir === null
+            || (int) $fila['id_asignacion'] !== $idExcluir
+        ) {
+            return Http::json([
+                'mensaje' => 'La asignatura ya tiene un docente activo en esa sección y período. Debes actualizar o desactivar la asignación existente antes de sustituirlo.',
+            ], 409);
+        }
+    }
+
+    /*
+     * Solo puede existir un docente guía activo
+     * por sección y período.
+     */
+    if (
+        ($datos['es_docente_guia'] ?? false) === true
+        && ($datos['estado'] ?? false) === true
+    ) {
+        $guias = $this->supabase->select(
             'asignaciones_docentes',
-            'id_asignacion,id_docente',
+            'id_asignacion',
             [
-                'id_asignatura' => 'eq.' . $datos['id_asignatura'],
                 'id_seccion' => 'eq.' . $datos['id_seccion'],
                 'id_periodo' => 'eq.' . $datos['id_periodo'],
+                'es_docente_guia' => 'eq.true',
+                'estado' => 'eq.true',
             ],
             ['limit' => 1]
         );
 
-        if ($existente['error'] !== null) {
+        if ($guias['error'] !== null) {
             return $this->logAndRespondError(
                 'DirectorController::validarConflictosAsignacion',
-                is_string($existente['error'])
-                    ? $existente['error']
-                    : (json_encode($existente['error'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: 'Error de Supabase.'),
-                'No se pudieron verificar los conflictos de asignación.',
+                is_string($guias['error'])
+                    ? $guias['error']
+                    : (
+                        json_encode(
+                            $guias['error'],
+                            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+                        ) ?: 'Error de Supabase.'
+                    ),
+                'No se pudo verificar el docente guía de la sección.',
                 500
             );
         }
 
         foreach (
-            is_array($existente['data'])
-                ? $existente['data']
-                : [] as $fila
+            is_array($guias['data'])
+                ? $guias['data']
+                : [] as $guia
         ) {
             if (
                 $idExcluir === null
-                || (int) $fila['id_asignacion'] !== $idExcluir
+                || (int) $guia['id_asignacion'] !== $idExcluir
             ) {
                 return Http::json([
-                    'mensaje' => 'La asignatura ya está asignada a esa sección y período. Debes actualizar la asignación existente para sustituir al docente.',
+                    'mensaje' => 'La sección ya tiene un docente guía activo para ese período.',
                 ], 409);
             }
         }
-
-        if (
-            $datos['es_docente_guia'] === true
-            && $datos['estado'] === true
-        ) {
-            $guias = $this->supabase->select(
-                'asignaciones_docentes',
-                'id_asignacion',
-                [
-                    'id_seccion' => 'eq.' . $datos['id_seccion'],
-                    'id_periodo' => 'eq.' . $datos['id_periodo'],
-                    'es_docente_guia' => 'eq.true',
-                    'estado' => 'eq.true',
-                ],
-                ['limit' => 1]
-            );
-
-            if ($guias['error'] !== null) {
-                return $this->logAndRespondError(
-                    'DirectorController::validarConflictosAsignacion',
-                    is_string($guias['error'])
-                        ? $guias['error']
-                        : (json_encode($guias['error'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: 'Error de Supabase.'),
-                    'No se pudo verificar el docente guía de la sección.',
-                    500
-                );
-            }
-
-            foreach (
-                is_array($guias['data'])
-                    ? $guias['data']
-                    : [] as $guia
-            ) {
-                if (
-                    $idExcluir === null
-                    || (int) $guia['id_asignacion'] !== $idExcluir
-                ) {
-                    return Http::json([
-                        'mensaje' => 'La sección ya tiene un docente guía activo para ese período.',
-                    ], 409);
-                }
-            }
-        }
-
-        return null;
     }
 
+    return null;
+}
     /* =========================================================
      * SOLICITUDES DE MODIFICACIÓN DE NOTAS
      * ========================================================= */
@@ -1100,112 +1557,107 @@ final class DirectorController extends BaseController
     }
 
     public function resolverSolicitudModificacion(array $req): array
-    {
-        if ($err = $this->asegurarDb()) {
-            return $err;
-        }
-
-        $id = $this->enteroPositivo($req['params']['id'] ?? null);
-
-        if ($id === null) {
-            return Http::json([
-                'mensaje' => 'ID de solicitud inválido.',
-            ], 400);
-        }
-
-        $decision = strtoupper(trim(
-            (string) ($req['body']['estado'] ?? '')
-        ));
-
-        if (!in_array($decision, ['APROBADA', 'RECHAZADA'], true)) {
-            return Http::json([
-                'mensaje' => 'El estado debe ser aprobada o rechazada.',
-            ], 400);
-        }
-
-        /*
-         * La RPC realiza dentro de una sola transacción:
-         * - Validación de sesión y rol DIRECTOR.
-         * - Bloqueo y comprobación de la solicitud pendiente.
-         * - Validación de la nota anterior.
-         * - Actualización de la calificación si se aprueba.
-         * - Actualización del estado de la solicitud.
-         *
-         * No se envían id_usuario_autorizador ni fecha_respuesta:
-         * la función y el trigger de PostgreSQL se encargan de ello.
-         */
-        $res = $this->supabase->rpc(
-            'resolver_solicitud_modificacion_nota',
-            [
-                'p_id_solicitud' => $id,
-                'p_decision' => $decision,
-            ]
-        );
-
-        if ($res['error'] !== null) {
-            $status = (int) ($res['status'] ?? 400);
-
-            $codigo = null;
-
-            if (is_array($res['data'] ?? null)) {
-                $codigo = $res['data']['code'] ?? null;
-            }
-
-            if ($codigo === null && is_array($res['error'])) {
-                $codigo = $res['error']['code'] ?? null;
-            }
-
-            if (is_string($res['error'])) {
-                $detalleInterno = $res['error'];
-            } else {
-                $detalleInterno = json_encode(
-                    $res['error'],
-                    JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
-                );
-
-                if ($detalleInterno === false) {
-                    $detalleInterno = 'Error no serializable devuelto por Supabase.';
-                }
-            }
-
-            if ($status < 400 || $status > 599) {
-                $status = 400;
-            }
-
-            if ($codigo === 'P0002') {
-                $status = 404;
-            } elseif ($codigo === '23505') {
-                $status = 409;
-            } elseif ($codigo === '42501') {
-                $status = 403;
-            }
-
-            return $this->logAndRespondError(
-                'DirectorController::resolverSolicitudModificacion',
-                $detalleInterno,
-                'No se pudo procesar la solicitud de modificación.',
-                $status
-            );
-        }
-
-        $resultado = $res['data'] ?? null;
-
-        if (is_array($resultado) && array_is_list($resultado)) {
-            $resultado = $resultado[0] ?? null;
-        }
-
-        if (!is_array($resultado)) {
-            return Http::json([
-                'mensaje' => 'La solicitud se procesó, pero no se recibió una respuesta válida.',
-            ], 500);
-        }
-
-        return Http::json([
-            'mensaje' => "Solicitud {$decision} correctamente.",
-            'resultado' => $resultado,
-        ], 200);
+{
+    if ($err = $this->asegurarDb()) {
+        return $err;
     }
 
+    $id = $this->enteroPositivo($req['params']['id'] ?? null);
+
+    if ($id === null) {
+        return Http::json([
+            'mensaje' => 'ID de solicitud inválido.',
+        ], 400);
+    }
+
+    $body = $req['body'] ?? [];
+
+    if (!is_array($body)) {
+        return Http::json([
+            'mensaje' => 'Los datos de resolución no son válidos.',
+        ], 400);
+    }
+
+    if (array_diff(array_keys($body), ['estado']) !== []) {
+        return Http::json([
+            'mensaje' => 'La petición contiene campos no permitidos.',
+        ], 400);
+    }
+
+   $estadoSolicitud = $body['estado'] ?? null;
+
+if (!is_string($estadoSolicitud)) {
+    return Http::json([
+        'mensaje' => 'El estado debe ser aprobada o rechazada.',
+    ], 400);
+}
+
+$decision = strtoupper(trim($estadoSolicitud));
+
+    if (!in_array($decision, ['APROBADA', 'RECHAZADA'], true)) {
+        return Http::json([
+            'mensaje' => 'El estado debe ser aprobada o rechazada.',
+        ], 400);
+    }
+
+    $res = $this->supabase->rpc(
+        'resolver_solicitud_modificacion_nota',
+        [
+            'p_id_solicitud' => $id,
+            'p_decision' => $decision,
+        ]
+    );
+
+    if ($res['error'] !== null) {
+        $status = (int) ($res['status'] ?? 400);
+        $codigo = $this->codigoErrorPostgres($res);
+
+        $detalleInterno = is_string($res['error'])
+            ? $res['error']
+            : (
+                json_encode(
+                    $res['error'],
+                    JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+                ) ?: 'Error no serializable devuelto por Supabase.'
+            );
+
+        if ($status < 400 || $status > 599) {
+            $status = 400;
+        }
+
+        if ($codigo === 'P0002') {
+            $status = 404;
+        } elseif (in_array($codigo, ['23505', '23514'], true)) {
+            $status = 409;
+        } elseif ($codigo === '42501') {
+            $status = 403;
+        }
+
+        return $this->logAndRespondError(
+            'DirectorController::resolverSolicitudModificacion',
+            $detalleInterno,
+            'No se pudo procesar la solicitud de modificación.',
+            $status
+        );
+    }
+
+    $resultado = $res['data'] ?? null;
+
+    if (is_array($resultado) && array_is_list($resultado)) {
+        $resultado = $resultado[0] ?? null;
+    }
+
+    if (!is_array($resultado)) {
+        return Http::json([
+            'mensaje' => 'La solicitud se procesó, pero no se recibió una respuesta válida.',
+        ], 500);
+    }
+
+    return Http::json([
+        'mensaje' => "Solicitud {$decision} correctamente.",
+        'resultado' => $resultado,
+    ], 200);
+}
     /* =========================================================
      * BITÁCORA
      * ========================================================= */
@@ -1247,197 +1699,360 @@ final class DirectorController extends BaseController
      * ========================================================= */
 
     private function validarRangoHorario(array $body): ?array
-    {
-        $horaInicio = trim((string) ($body['hora_inicio'] ?? ''));
-        $horaFin = trim((string) ($body['hora_fin'] ?? ''));
+{
+    $horaInicio = $body['hora_inicio'] ?? null;
+    $horaFin = $body['hora_fin'] ?? null;
 
+    if (
+        !is_string($horaInicio)
+        || !is_string($horaFin)
+    ) {
+        return Http::json([
+            'mensaje' => 'Indica horas de inicio y fin válidas (HH:MM o HH:MM:SS).',
+        ], 400);
+    }
+
+    $horaInicio = trim($horaInicio);
+    $horaFin = trim($horaFin);
+
+    if (
+        preg_match(self::PATRON_HORA, $horaInicio) !== 1
+        || preg_match(self::PATRON_HORA, $horaFin) !== 1
+    ) {
+        return Http::json([
+            'mensaje' => 'Indica horas de inicio y fin válidas (HH:MM o HH:MM:SS).',
+        ], 400);
+    }
+
+    $partesInicio = array_map('intval', explode(':', $horaInicio));
+    $partesFin = array_map('intval', explode(':', $horaFin));
+
+    $horaInicioSegundos =
+        ($partesInicio[0] * 3600)
+        + ($partesInicio[1] * 60)
+        + ($partesInicio[2] ?? 0);
+
+    $horaFinSegundos =
+        ($partesFin[0] * 3600)
+        + ($partesFin[1] * 60)
+        + ($partesFin[2] ?? 0);
+
+    if ($horaInicioSegundos >= $horaFinSegundos) {
+        return Http::json([
+            'mensaje' => 'La hora de fin debe ser posterior a la hora de inicio.',
+        ], 400);
+    }
+
+    return null;
+}
+                private function validarNombreGrado(mixed $valor): ?array
+{
+    // Se conserva la posibilidad de usar nombres no numéricos,
+    // pero los grados expresados numéricamente deben ser enteros del 1 al 6.
+    if (!is_string($valor) && !is_int($valor) && !is_float($valor)) {
+        return Http::json([
+            'mensaje' => 'El nombre del grado no es válido.',
+        ], 400);
+    }
+
+    $nombre = trim((string) $valor);
+
+    if ($nombre === '') {
+        return Http::json([
+            'mensaje' => 'El nombre del grado no puede estar vacío.',
+        ], 400);
+    }
+
+    if (is_numeric($nombre)) {
         if (
-            preg_match(self::PATRON_HORA, $horaInicio) !== 1
-            || preg_match(self::PATRON_HORA, $horaFin) !== 1
+            preg_match('/^[1-6]$/', $nombre) !== 1
         ) {
             return Http::json([
-                'mensaje' => 'Indica horas de inicio y fin válidas (HH:MM).',
+                'mensaje' => 'El grado debe ser un número entero entre 1 y 6.',
             ], 400);
         }
-
-        $inicioMin = (int) substr($horaInicio, 0, 2) * 60
-            + (int) substr($horaInicio, 3, 2);
-
-        $finMin = (int) substr($horaFin, 0, 2) * 60
-            + (int) substr($horaFin, 3, 2);
-
-        if ($inicioMin >= $finMin) {
-            return Http::json([
-                'mensaje' => 'La hora de fin debe ser posterior a la hora de inicio.',
-            ], 400);
-        }
-
-        return null;
     }
+
+    return null;
+}
 
     private function crearItemCatalogo(
-        array $req,
-        string $tabla,
-        array $camposRequeridos,
-        array $camposPermitidos,
-        string $mensajeExito
-    ): array {
-        if ($err = $this->asegurarDb()) {
-            return $err;
-        }
-
-        $body = $req['body'] ?? [];
-
-        foreach ($camposRequeridos as $campo) {
-            if (
-                !isset($body[$campo])
-                || trim((string) $body[$campo]) === ''
-            ) {
-                return Http::json([
-                    'mensaje' => "El campo {$campo} es obligatorio.",
-                ], 400);
-            }
-        }
-
-        $registro = [];
-
-        foreach ($camposPermitidos as $campo) {
-            if (!array_key_exists($campo, $body) || $body[$campo] === null) {
-                continue;
-            }
-
-            $valor = is_string($body[$campo])
-                ? trim($body[$campo])
-                : $body[$campo];
-
-            if ($campo === 'estado') {
-                $estado = $this->normalizarEstadoBool($valor);
-
-                if ($estado === null) {
-                    return Http::json([
-                        'mensaje' => 'El estado debe ser activo o inactivo.',
-                    ], 400);
-                }
-
-                $valor = $estado;
-            }
-
-            $registro[$campo] = $valor;
-        }
-
-        if (
-            $tabla === 'grados'
-            && isset($registro['nombre_grado'])
-            && is_numeric($registro['nombre_grado'])
-        ) {
-            $numGrado = (int) $registro['nombre_grado'];
-
-            if ($numGrado < 1 || $numGrado > 6) {
-                return Http::json([
-                    'mensaje' => 'El grado debe estar entre 1 y 6.',
-                ], 400);
-            }
-        }
-
-        $res = $this->supabase->insert($tabla, $registro, true);
-
-        if ($res['error'] !== null) {
-            return $this->logAndRespondError(
-                "DirectorController::{$tabla}",
-                is_string($res['error'])
-                    ? $res['error']
-                    : (json_encode($res['error'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: 'Error de Supabase.'),
-                "No se pudo guardar el registro en {$tabla}.",
-                400
-            );
-        }
-
-        return Http::json([
-            'mensaje' => $mensajeExito,
-            'registro' => $res['data'],
-        ], 201);
+    array $req,
+    string $tabla,
+    array $camposRequeridos,
+    array $camposPermitidos,
+    string $mensajeExito
+): array {
+    if ($err = $this->asegurarDb()) {
+        return $err;
     }
 
-    private function actualizarItemCatalogo(
-        array $req,
-        string $tabla,
-        string $clavePrimaria,
-        array $camposPermitidos,
-        string $mensajeExito
-    ): array {
-        if ($err = $this->asegurarDb()) {
-            return $err;
+    $body = $req['body'] ?? [];
+
+    if (!is_array($body)) {
+        return Http::json([
+            'mensaje' => 'Los datos del registro no son válidos.',
+        ], 400);
+    }
+
+    if (array_diff(array_keys($body), $camposPermitidos) !== []) {
+        return Http::json([
+            'mensaje' => 'La petición contiene campos no permitidos.',
+        ], 400);
+    }
+
+    foreach ($camposRequeridos as $campo) {
+        if (
+            !isset($body[$campo])
+            || !is_scalar($body[$campo])
+            || trim((string) $body[$campo]) === ''
+        ) {
+            return Http::json([
+                'mensaje' => "El campo {$campo} es obligatorio.",
+            ], 400);
+        }
+    }
+
+    $registro = [];
+
+    foreach ($camposPermitidos as $campo) {
+        if (!array_key_exists($campo, $body) || $body[$campo] === null) {
+            continue;
         }
 
-        $id = $this->enteroPositivo($req['params']['id'] ?? null);
-
-        if ($id === null) {
+        if (!is_scalar($body[$campo])) {
             return Http::json([
-                'mensaje' => "ID inválido para {$tabla}.",
+                'mensaje' => "El campo {$campo} no es válido.",
             ], 400);
         }
 
-        $body = $req['body'] ?? [];
-        $campos = [];
+        $valor = is_string($body[$campo])
+            ? trim($body[$campo])
+            : $body[$campo];
 
-        foreach ($camposPermitidos as $campo) {
-            if (!array_key_exists($campo, $body) || $body[$campo] === null) {
-                continue;
-            }
+        if ($campo === 'estado') {
+            $estado = $this->normalizarEstadoBool($valor);
 
-            $valor = is_string($body[$campo])
-                ? trim($body[$campo])
-                : $body[$campo];
-
-            if ($campo === 'estado') {
-                $estado = $this->normalizarEstadoBool($valor);
-
-                if ($estado === null) {
-                    return Http::json([
-                        'mensaje' => 'El estado debe ser activo o inactivo.',
-                    ], 400);
-                }
-
-                $valor = $estado;
-            } elseif (
-                str_starts_with($campo, 'nombre_')
-                && $valor === ''
-            ) {
+            if ($estado === null) {
                 return Http::json([
-                    'mensaje' => "El campo {$campo} no puede estar vacío.",
+                    'mensaje' => 'El estado debe ser activo o inactivo.',
                 ], 400);
             }
 
-            $campos[$campo] = $valor;
+            $valor = $estado;
         }
 
-        if ($campos === []) {
-            return Http::json([
-                'mensaje' => 'No se enviaron campos válidos para actualizar.',
-            ], 400);
-        }
+        $registro[$campo] = $valor;
+    }
 
-        $res = $this->supabase->update(
-            $tabla,
-            $campos,
-            [$clavePrimaria => "eq.{$id}"],
-            true
+    if ($tabla === 'grados' && isset($registro['nombre_grado'])) {
+        if ($err = $this->validarNombreGrado($registro['nombre_grado'])) {
+            return $err;
+        }
+    }
+
+    if ($tabla === 'turnos') {
+        if ($err = $this->validarRangoHorario($registro)) {
+            return $err;
+        }
+    }
+
+    $res = $this->supabase->insert($tabla, $registro, true);
+
+    if ($res['error'] !== null) {
+        $errorIntegridad = $this->responderErrorIntegridadPostgres(
+            "DirectorController::crearItemCatalogo:{$tabla}",
+            $res,
+            'Ya existe un registro con alguno de los valores únicos proporcionados.',
+            'No se pudo crear el registro debido a una restricción de integridad.'
         );
 
-        if ($res['error'] !== null) {
-            return $this->logAndRespondError(
-                "DirectorController::{$tabla}",
-                is_string($res['error'])
-                    ? $res['error']
-                    : (json_encode($res['error'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: 'Error de Supabase.'),
-                "No se pudo actualizar el registro en {$tabla}.",
-                400
-            );
+        if ($errorIntegridad !== null) {
+            return $errorIntegridad;
         }
 
-        return Http::json([
-            'mensaje' => $mensajeExito,
-            'registro' => $res['data'],
-        ], 200);
+        return $this->logAndRespondError(
+            "DirectorController::{$tabla}",
+            is_string($res['error'])
+                ? $res['error']
+                : (
+                    json_encode(
+                        $res['error'],
+                        JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+                    ) ?: 'Error de Supabase.'
+                ),
+            "No se pudo guardar el registro en {$tabla}.",
+            400
+        );
     }
+
+    return Http::json([
+        'mensaje' => $mensajeExito,
+        'registro' => $res['data'],
+    ], 201);
+}
+
+
+private function actualizarItemCatalogo(
+    array $req,
+    string $tabla,
+    string $clavePrimaria,
+    array $camposPermitidos,
+    string $mensajeExito
+): array {
+    if ($err = $this->asegurarDb()) {
+        return $err;
+    }
+
+    $id = $this->enteroPositivo($req['params']['id'] ?? null);
+
+    if ($id === null) {
+        return Http::json([
+            'mensaje' => "ID inválido para {$tabla}.",
+        ], 400);
+    }
+
+    $body = $req['body'] ?? [];
+
+    if (!is_array($body)) {
+        return Http::json([
+            'mensaje' => "Los datos de actualización de {$tabla} no son válidos.",
+        ], 400);
+    }
+
+    if (array_diff(array_keys($body), $camposPermitidos) !== []) {
+        return Http::json([
+            'mensaje' => 'La petición contiene campos no permitidos.',
+        ], 400);
+    }
+
+    $campos = [];
+
+    foreach ($camposPermitidos as $campo) {
+        if (!array_key_exists($campo, $body) || $body[$campo] === null) {
+            continue;
+        }
+
+        if ($campo === 'estado') {
+            $estado = $this->normalizarEstadoBool($body[$campo]);
+
+            if ($estado === null) {
+                return Http::json([
+                    'mensaje' => 'El estado debe ser activo o inactivo.',
+                ], 400);
+            }
+
+            $campos[$campo] = $estado;
+            continue;
+        }
+
+        // Los campos restantes del catálogo son textuales.
+        if (!is_string($body[$campo])) {
+            return Http::json([
+                'mensaje' => "El campo {$campo} debe ser una cadena de texto.",
+            ], 400);
+        }
+
+        $valor = trim($body[$campo]);
+
+        if (
+            str_starts_with($campo, 'nombre_')
+            && $valor === ''
+        ) {
+            return Http::json([
+                'mensaje' => "El campo {$campo} no puede estar vacío.",
+            ], 400);
+        }
+
+        $campos[$campo] = $valor;
+    }
+
+    if ($campos === []) {
+        return Http::json([
+            'mensaje' => 'No se enviaron campos válidos para actualizar.',
+        ], 400);
+    }
+
+    if ($tabla === 'grados' && isset($campos['nombre_grado'])) {
+        if ($err = $this->validarNombreGrado($campos['nombre_grado'])) {
+            return $err;
+        }
+    }
+
+    $res = $this->supabase->update(
+        $tabla,
+        $campos,
+        [$clavePrimaria => "eq.{$id}"],
+        true
+    );
+
+    if ($res['error'] !== null) {
+        if (
+            (int) ($res['status'] ?? 0) === 406
+            && $this->codigoErrorPostgres($res) === 'PGRST116'
+        ) {
+            return Http::json([
+                'mensaje' => "No se encontró el registro de {$tabla} que se desea actualizar.",
+            ], 404);
+        }
+
+        $estaDesactivando = (
+            array_key_exists('estado', $campos)
+            && $campos['estado'] === false
+        );
+
+        $mensajeIntegridad = 'No se pudo actualizar el registro debido a una restricción de integridad.';
+
+        if ($estaDesactivando) {
+            $mensajeIntegridad = match ($tabla) {
+                'asignaturas' =>
+                    'No se puede desactivar la asignatura debido a una restricción de integridad.',
+                'secciones' =>
+                    'No se puede desactivar la sección debido a una restricción de integridad.',
+                'grados' =>
+                    'No se puede desactivar el grado debido a una restricción de integridad.',
+                'aulas' =>
+                    'No se puede desactivar el aula debido a una restricción de integridad.',
+                'turnos' =>
+                    'No se puede desactivar el turno debido a una restricción de integridad.',
+                default =>
+                    'No se puede desactivar el registro debido a una restricción de integridad.'
+            };
+        }
+
+        $errorIntegridad = $this->responderErrorIntegridadPostgres(
+            "DirectorController::actualizarItemCatalogo:{$tabla}",
+            $res,
+            'Ya existe un registro con alguno de los valores únicos proporcionados.',
+            $mensajeIntegridad
+        );
+
+        if ($errorIntegridad !== null) {
+            return $errorIntegridad;
+        }
+
+        return $this->logAndRespondError(
+            "DirectorController::{$tabla}",
+            is_string($res['error'])
+                ? $res['error']
+                : (json_encode(
+                    $res['error'],
+                    JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+                ) ?: 'Error de Supabase.'),
+            "No se pudo actualizar el registro en {$tabla}.",
+            (int) ($res['status'] ?? 400)
+        );
+    }
+
+    if (empty($res['data'])) {
+        return Http::json([
+            'mensaje' => "No se encontró el registro de {$tabla} que se desea actualizar.",
+        ], 404);
+    }
+
+    return Http::json([
+        'mensaje' => $mensajeExito,
+        'registro' => $res['data'],
+    ], 200);
+}
 }
