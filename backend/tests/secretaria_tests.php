@@ -86,8 +86,9 @@ function crearArchivoTemporalSecretaria(int $bytes): string
 /**
  * Entorno simulado de Supabase.
  *
- * Permite probar cargas, reemplazos y eliminaciones
- * sin ejecutar operaciones reales en la base de datos.
+ * Permite probar cargas, reemplazos, eliminaciones, descargas
+ * y reglas de inscripción sin ejecutar operaciones reales
+ * en la base de datos.
  */
 function crearEntornoSecretaria(array $escenario = []): array
 {
@@ -102,15 +103,237 @@ function crearEntornoSecretaria(array $escenario = []): array
 
         $path = (string) parse_url($url, PHP_URL_PATH);
 
+        $query = [];
+        parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+
         $solicitudes[] = [
             'method' => $method,
             'url' => $url,
             'path' => $path,
+            'query' => $query,
             'body' => $body,
             'headers' => $headers,
         ];
 
-        // Consulta del recaudo existente.
+        /*
+         * ---------------------------------------------------------
+         * SECCIONES: validación de existencia y correspondencia
+         * entre sección y grado.
+         * ---------------------------------------------------------
+         */
+        if (
+            $method === 'GET'
+            && str_ends_with($path, '/secciones')
+        ) {
+            if (!empty($escenario['seccion_error'])) {
+                return [
+                    'data' => null,
+                    'error' => 'Error simulado consultando sección.',
+                    'status' => 500,
+                ];
+            }
+
+            if (!empty($escenario['seccion_inexistente'])) {
+                return [
+                    'data' => null,
+                    'error' => null,
+                    'status' => 200,
+                ];
+            }
+
+            return [
+    'data' => [[
+        'id_seccion' => $escenario['seccion_id'] ?? 5,
+        'id_grado' => $escenario['seccion_grado'] ?? 2,
+        'capacidad' => $escenario['capacidad'] ?? 30,
+    ]],
+    'error' => null,
+    'status' => 200,
+];
+        }
+
+        /*
+         * ---------------------------------------------------------
+         * INSCRIPCIONES: consulta de inscripción actual,
+         * duplicidad, capacidad e inserción/actualización.
+         * ---------------------------------------------------------
+         */
+
+        // Consulta de la inscripción actual para actualizarla.
+        if (
+            $method === 'GET'
+            && str_ends_with($path, '/inscripciones')
+            && isset($query['id_inscripcion'])
+        ) {
+            if (!empty($escenario['actual_error'])) {
+                return [
+                    'data' => null,
+                    'error' => 'Error simulado consultando inscripción.',
+                    'status' => 500,
+                ];
+            }
+
+            if (!empty($escenario['actual_inexistente'])) {
+                return [
+                    'data' => null,
+                    'error' => null,
+                    'status' => 200,
+                ];
+            }
+
+            return [
+    'data' => [$escenario['inscripcion_actual'] ?? [
+        'id_inscripcion' => 50,
+        'id_estudiante' => 7,
+        'id_periodo' => 2026,
+        'id_grado' => 2,
+        'id_seccion' => 5,
+        'fecha_inscripcion' => '2026-01-15',
+        'estado' => 'ACTIVA',
+    ]],
+    'error' => null,
+    'status' => 200,
+];
+        }
+
+        // Consulta de duplicidad: estudiante + período + ACTIVA.
+        if (
+            $method === 'GET'
+            && str_ends_with($path, '/inscripciones')
+            && isset($query['id_estudiante'])
+            && isset($query['id_periodo'])
+            && isset($query['estado'])
+        ) {
+            if (!empty($escenario['duplicidad_error'])) {
+                return [
+                    'data' => null,
+                    'error' => 'Error simulado comprobando duplicidad.',
+                    'status' => 500,
+                ];
+            }
+
+            return [
+                'data' => $escenario['duplicadas'] ?? (
+                    !empty($escenario['duplicada'])
+                        ? [['id_inscripcion' => 99]]
+                        : []
+                ),
+                'error' => null,
+                'status' => 200,
+            ];
+        }
+
+        // Consulta de capacidad: sección + período + ACTIVA.
+        if (
+            $method === 'GET'
+            && str_ends_with($path, '/inscripciones')
+            && isset($query['id_seccion'])
+            && isset($query['id_periodo'])
+            && isset($query['estado'])
+        ) {
+            if (!empty($escenario['capacidad_error'])) {
+                return [
+                    'data' => null,
+                    'error' => 'Error simulado comprobando capacidad.',
+                    'status' => 500,
+                ];
+            }
+
+            return [
+                'data' => $escenario['ocupadas'] ?? (
+                    !empty($escenario['seccion_llena'])
+                        ? [
+                            ['id_inscripcion' => 61],
+                            ['id_inscripcion' => 62],
+                            ['id_inscripcion' => 63],
+                        ]
+                        : []
+                ),
+                'error' => null,
+                'status' => 200,
+            ];
+        }
+
+        // Inserción de una inscripción.
+        if (
+            $method === 'POST'
+            && str_ends_with($path, '/inscripciones')
+        ) {
+            if (!empty($escenario['insert_error'])) {
+                return [
+                    'data' => null,
+                    'error' => 'Error simulado insertando inscripción.',
+                    'status' => 500,
+                ];
+            }
+
+            if (!empty($escenario['insert_empty'])) {
+                return [
+                    'data' => [],
+                    'error' => null,
+                    'status' => 201,
+                ];
+            }
+
+            $datos = json_decode($body ?? '{}', true);
+
+            return [
+                'data' => [[
+                    'id_inscripcion' => 80,
+                    ... (is_array($datos) ? $datos : []),
+                ]],
+                'error' => null,
+                'status' => 201,
+            ];
+        }
+
+        // Actualización de una inscripción.
+        if (
+            $method === 'PATCH'
+            && str_ends_with($path, '/inscripciones')
+        ) {
+            if (!empty($escenario['update_inscripcion_error'])) {
+                return [
+                    'data' => null,
+                    'error' => 'Error simulado actualizando inscripción.',
+                    'status' => 500,
+                ];
+            }
+
+            if (!empty($escenario['update_inscripcion_empty'])) {
+                return [
+                    'data' => [],
+                    'error' => null,
+                    'status' => 200,
+                ];
+            }
+
+            $datos = json_decode($body ?? '{}', true);
+            $actual = $escenario['inscripcion_actual'] ?? [
+                'id_inscripcion' => 50,
+                'id_estudiante' => 7,
+                'id_periodo' => 2026,
+                'id_grado' => 2,
+                'id_seccion' => 5,
+                'fecha_inscripcion' => '2026-01-15',
+                'estado' => 'ACTIVA',
+            ];
+
+            return [
+                'data' => [[
+                    ...$actual,
+                    ...(is_array($datos) ? $datos : []),
+                ]],
+                'error' => null,
+                'status' => 200,
+            ];
+        }
+
+        /*
+         * ---------------------------------------------------------
+         * RECAUDOS: consulta del registro existente.
+         * ---------------------------------------------------------
+         */
         if (
             $method === 'GET'
             && str_contains($path, '/inscripcion_documentos')
@@ -143,10 +366,49 @@ function crearEntornoSecretaria(array $escenario = []): array
             ];
         }
 
+        // Generación de enlaces firmados en Storage.
+        if (
+            $method === 'POST'
+            && str_contains(
+                $path,
+                '/storage/v1/object/sign/documentos-escolares/'
+            )
+        ) {
+            if (!empty($escenario['signed_error'])) {
+                return [
+                    'data' => null,
+                    'error' => 'Error simulado generando enlace firmado.',
+                    'status' => $escenario['signed_status'] ?? 500,
+                ];
+            }
+
+            if (!empty($escenario['signed_empty'])) {
+                return [
+                    'data' => [],
+                    'error' => null,
+                    'status' => 200,
+                ];
+            }
+
+            return [
+                'data' => [
+                    'signedURL' => '/storage/v1/object/sign/documentos-escolares/'
+                        . '25/'
+                        . str_repeat('a', 32)
+                        . '.pdf?token=test-signed-token',
+                ],
+                'error' => null,
+                'status' => 200,
+            ];
+        }
+
         // Carga de un archivo en Storage.
         if (
             $method === 'POST'
-            && str_contains($path, '/storage/v1/object/documentos-escolares/')
+            && str_contains(
+                $path,
+                '/storage/v1/object/documentos-escolares/'
+            )
         ) {
             if (!empty($escenario['upload_error'])) {
                 return [
@@ -203,7 +465,10 @@ function crearEntornoSecretaria(array $escenario = []): array
         // Eliminación de objetos en Storage.
         if (
             $method === 'DELETE'
-            && str_contains($path, '/storage/v1/object/documentos-escolares/')
+            && str_contains(
+                $path,
+                '/storage/v1/object/documentos-escolares/'
+            )
         ) {
             $rutasConError = $escenario['delete_error_paths'] ?? [];
 
@@ -316,6 +581,81 @@ function ejecutarEliminacionSecretaria(
 }
 
 /**
+ * Ejecuta la generación de un enlace de descarga.
+ */
+function ejecutarDescargaSecretaria(
+    array $escenario,
+    mixed $idRecaudo = 10
+): array {
+    $entorno = crearEntornoSecretaria($escenario);
+
+    $respuesta = $entorno['controller']->obtenerEnlaceArchivoRecaudo([
+        'params' => [
+            'idRecaudo' => $idRecaudo,
+        ],
+        'body' => [],
+        'files' => [],
+    ]);
+
+    return [
+        'respuesta' => $respuesta,
+        'solicitudes' => $entorno['solicitudes'],
+    ];
+}
+
+/**
+ * Ejecuta el registro de una inscripción.
+ */
+function ejecutarRegistroInscripcionSecretaria(
+    array $escenario = [],
+    array $body = []
+): array {
+    $entorno = crearEntornoSecretaria($escenario);
+
+    $respuesta = $entorno['controller']->registrarInscripcion([
+        'params' => [],
+        'body' => $body === [] ? [
+            'id_estudiante' => 7,
+            'id_periodo' => 2026,
+            'id_grado' => 2,
+            'id_seccion' => 5,
+            'fecha_inscripcion' => '2026-01-15',
+            'estado' => 'ACTIVA',
+        ] : $body,
+        'files' => [],
+    ]);
+
+    return [
+        'respuesta' => $respuesta,
+        'solicitudes' => $entorno['solicitudes'],
+    ];
+}
+
+/**
+ * Ejecuta la actualización de una inscripción.
+ */
+function ejecutarActualizacionInscripcionSecretaria(
+    array $escenario = [],
+    array $body = [],
+    mixed $id = 50
+): array {
+    $entorno = crearEntornoSecretaria($escenario);
+
+    $respuesta = $entorno['controller']->actualizarInscripcion([
+        'params' => [
+            'id' => $id,
+        ],
+        'body' => $body,
+        'files' => [],
+    ]);
+
+    return [
+        'respuesta' => $respuesta,
+        'solicitudes' => $entorno['solicitudes'],
+    ];
+}
+
+/**
  * Extrae los métodos HTTP ejecutados.
  */
 function metodosSolicitudesSecretaria(array $solicitudes): array
@@ -348,6 +688,50 @@ function existeEliminacionStorageSecretaria(
     }
 
     return false;
+}
+
+/**
+ * Cuenta las consultas de inscripción por tipo.
+ */
+function contarConsultasInscripcionSecretaria(
+    array $solicitudes,
+    string $tipo
+): int {
+    $total = 0;
+
+    foreach ($solicitudes as $solicitud) {
+        if (
+            $solicitud['method'] !== 'GET'
+            || !str_ends_with($solicitud['path'], '/inscripciones')
+        ) {
+            continue;
+        }
+
+        $query = $solicitud['query'] ?? [];
+
+        if (
+            $tipo === 'actual'
+            && isset($query['id_inscripcion'])
+        ) {
+            $total++;
+        } elseif (
+            $tipo === 'duplicidad'
+            && isset($query['id_estudiante'])
+            && isset($query['id_periodo'])
+            && isset($query['estado'])
+        ) {
+            $total++;
+        } elseif (
+            $tipo === 'capacidad'
+            && isset($query['id_seccion'])
+            && isset($query['id_periodo'])
+            && isset($query['estado'])
+        ) {
+            $total++;
+        }
+    }
+
+    return $total;
 }
 
 Http::enableTestMode();
@@ -519,7 +903,10 @@ try {
     foreach ($resultado['solicitudes'] as $solicitud) {
         if (
             $solicitud['method'] === 'POST'
-            && str_contains($solicitud['path'], '/storage/v1/object/documentos-escolares/')
+            && str_contains(
+                $solicitud['path'],
+                '/storage/v1/object/documentos-escolares/'
+            )
         ) {
             $huboCarga = true;
 
@@ -577,7 +964,10 @@ try {
     foreach ($resultado['solicitudes'] as $solicitud) {
         if (
             $solicitud['method'] === 'DELETE'
-            && str_contains($solicitud['path'], '/storage/v1/object/documentos-escolares/')
+            && str_contains(
+                $solicitud['path'],
+                '/storage/v1/object/documentos-escolares/'
+            )
         ) {
             $huboEliminacion = true;
         }
@@ -604,7 +994,10 @@ try {
     foreach ($resultado['solicitudes'] as $solicitud) {
         if (
             $solicitud['method'] === 'DELETE'
-            && str_contains($solicitud['path'], '/storage/v1/object/documentos-escolares/')
+            && str_contains(
+                $solicitud['path'],
+                '/storage/v1/object/documentos-escolares/'
+            )
         ) {
             $huboEliminacion = true;
         }
@@ -816,6 +1209,576 @@ try {
         'Una ruta insegura no provoca modificaciones en la base de datos ni en Storage.'
     );
 
+    echo "\n--- Descarga segura de archivos de recaudos ---\n";
+
+    $rutaDescarga = '25/' . str_repeat('a', 32) . '.pdf';
+
+    // 21. Identificador inválido.
+    $resultado = ejecutarDescargaSecretaria([], 0);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 400,
+        'Se rechaza un identificador inválido al solicitar una descarga.'
+    );
+
+    verificarSecretaria(
+        count($resultado['solicitudes']) === 0,
+        'Un identificador inválido no consulta la base de datos ni Storage.'
+    );
+
+    // 22. Recaudo inexistente o no autorizado por RLS.
+    $resultado = ejecutarDescargaSecretaria([
+        'recaudo_inexistente' => true,
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 404,
+        'Se rechaza la descarga de un recaudo inexistente o no autorizado.'
+    );
+
+    verificarSecretaria(
+        count($resultado['solicitudes']) === 1,
+        'Un recaudo no autorizado no genera una solicitud de firma en Storage.'
+    );
+
+    // 23. Error al consultar el recaudo.
+    $resultado = ejecutarDescargaSecretaria([
+        'select_error' => true,
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 500,
+        'Se informa el error al consultar el recaudo para descargarlo.'
+    );
+
+    verificarSecretaria(
+        count($resultado['solicitudes']) === 1,
+        'Un error de consulta impide generar el enlace firmado.'
+    );
+
+    // 24. Recaudo sin archivo asociado.
+    $resultado = ejecutarDescargaSecretaria([
+        'ruta_archivo' => null,
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 404,
+        'Se rechaza la descarga cuando el recaudo no tiene archivo.'
+    );
+
+    verificarSecretaria(
+        count($resultado['solicitudes']) === 1,
+        'Un recaudo sin archivo no solicita una firma a Storage.'
+    );
+
+    // 25. Ruta insegura.
+    $resultado = ejecutarDescargaSecretaria([
+        'ruta_archivo' => '25/../otra-inscripcion/archivo.pdf',
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 409,
+        'Se rechaza una ruta de descarga que no pertenece a la inscripción.'
+    );
+
+    verificarSecretaria(
+        count($resultado['solicitudes']) === 1,
+        'Una ruta insegura no llega al endpoint de firma de Storage.'
+    );
+
+    // 26. Descarga correcta.
+    $resultado = ejecutarDescargaSecretaria([
+        'ruta_archivo' => $rutaDescarga,
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 200,
+        'Se genera correctamente el enlace de descarga autorizado.'
+    );
+
+    $cuerpoRespuesta = $resultado['respuesta']['body'] ?? [];
+    $archivoRespuesta = $cuerpoRespuesta['archivo'] ?? [];
+
+    verificarSecretaria(
+        is_string($archivoRespuesta['url'] ?? null)
+            && str_contains(
+                $archivoRespuesta['url'],
+                'test-signed-token'
+            ),
+        'La respuesta contiene la URL firmada devuelta por Supabase.'
+    );
+
+    verificarSecretaria(
+        ($archivoRespuesta['expira_en_segundos'] ?? null) === 300,
+        'El enlace de descarga tiene una duración de cinco minutos.'
+    );
+
+    $consultaConJwt = false;
+    $firmaConClaveAdministrativa = false;
+
+    foreach ($resultado['solicitudes'] as $solicitud) {
+        if (
+            $solicitud['method'] === 'GET'
+            && str_contains(
+                $solicitud['path'],
+                '/inscripcion_documentos'
+            )
+        ) {
+            foreach ($solicitud['headers'] as $header) {
+                if (
+                    str_starts_with($header, 'Authorization: Bearer ')
+                    && str_contains($header, 'test_user_access_token')
+                ) {
+                    $consultaConJwt = true;
+                }
+            }
+        }
+
+        if (
+            $solicitud['method'] === 'POST'
+            && str_contains(
+                $solicitud['path'],
+                '/storage/v1/object/sign/'
+            )
+        ) {
+            foreach ($solicitud['headers'] as $header) {
+                if ($header === 'apikey: test_secret_key') {
+                    $firmaConClaveAdministrativa = true;
+                }
+            }
+        }
+    }
+
+    verificarSecretaria(
+        $consultaConJwt,
+        'La consulta de autorización utiliza el JWT del usuario autenticado.'
+    );
+
+    verificarSecretaria(
+        $firmaConClaveAdministrativa,
+        'La firma del enlace utiliza la clave administrativa del servidor.'
+    );
+
+    // 27. Error de Storage.
+    $resultado = ejecutarDescargaSecretaria([
+        'ruta_archivo' => $rutaDescarga,
+        'signed_error' => true,
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 502,
+        'Se informa el error de Storage al generar el enlace firmado.'
+    );
+
+    verificarSecretaria(
+        count($resultado['solicitudes']) === 2,
+        'El error de firma ocurre después de comprobar el acceso al recaudo.'
+    );
+
+    // 28. Servicio de Storage no disponible.
+    $resultado = ejecutarDescargaSecretaria([
+        'ruta_archivo' => $rutaDescarga,
+        'signed_error' => true,
+        'signed_status' => 503,
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 503,
+        'Se conserva el estado 503 cuando Storage no está disponible.'
+    );
+
+    // 29. Storage no devuelve signedURL.
+    $resultado = ejecutarDescargaSecretaria([
+        'ruta_archivo' => $rutaDescarga,
+        'signed_empty' => true,
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 502,
+        'Se rechaza una respuesta de Storage sin URL firmada válida.'
+    );
+
+    echo "\n--- Registro de inscripciones ---\n";
+
+    // 30. Registro de inscripción ACTIVA.
+    $resultado = ejecutarRegistroInscripcionSecretaria();
+
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 201,
+        'Se registra una inscripción ACTIVA válida.'
+    );
+
+    verificarSecretaria(
+        contarConsultasInscripcionSecretaria(
+            $resultado['solicitudes'],
+            'duplicidad'
+        ) === 1,
+        'El registro ACTIVO comprueba que el estudiante no tenga otra inscripción ACTIVA en el período.'
+    );
+
+    verificarSecretaria(
+        contarConsultasInscripcionSecretaria(
+            $resultado['solicitudes'],
+            'capacidad'
+        ) === 1,
+        'El registro ACTIVO comprueba la capacidad de la sección.'
+    );
+
+    // 31. Registro de inscripción INACTIVA.
+    $resultado = ejecutarRegistroInscripcionSecretaria(
+        [],
+        [
+            'id_estudiante' => 7,
+            'id_periodo' => 2026,
+            'id_grado' => 2,
+            'id_seccion' => 5,
+            'fecha_inscripcion' => '2026-01-15',
+            'estado' => 'INACTIVA',
+        ]
+    );
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 201,
+        'Se permite registrar una inscripción INACTIVA.'
+    );
+
+    verificarSecretaria(
+        contarConsultasInscripcionSecretaria(
+            $resultado['solicitudes'],
+            'duplicidad'
+        ) === 0
+        && contarConsultasInscripcionSecretaria(
+            $resultado['solicitudes'],
+            'capacidad'
+        ) === 0,
+        'Una inscripción INACTIVA no comprueba duplicidad ni consume capacidad.'
+    );
+
+    // 32. Sección inexistente.
+    $resultado = ejecutarRegistroInscripcionSecretaria(
+        ['seccion_inexistente' => true]
+    );
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 404,
+        'Se rechaza el registro cuando la sección no existe.'
+    );
+
+    // 33. Sección perteneciente a otro grado.
+    $resultado = ejecutarRegistroInscripcionSecretaria(
+        ['seccion_grado' => 3]
+    );
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 400,
+        'Se rechaza una sección que no pertenece al grado indicado.'
+    );
+
+    // 34. Estudiante con otra inscripción ACTIVA en el período.
+    $resultado = ejecutarRegistroInscripcionSecretaria(
+        ['duplicada' => true]
+    );
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 409,
+        'Se impide registrar otra inscripción ACTIVA del mismo estudiante en el período.'
+    );
+
+    verificarSecretaria(
+        contarConsultasInscripcionSecretaria(
+            $resultado['solicitudes'],
+            'capacidad'
+        ) === 0,
+        'Si existe duplicidad, no se continúa con la consulta de capacidad.'
+    );
+
+    // 35. Sección sin capacidad disponible.
+    $resultado = ejecutarRegistroInscripcionSecretaria(
+        [
+            'capacidad' => 2,
+            'ocupadas' => [
+                ['id_inscripcion' => 61],
+                ['id_inscripcion' => 62],
+            ],
+        ]
+    );
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 409,
+        'Se rechaza el registro cuando la sección alcanzó su capacidad.'
+    );
+
+    // 36. Error al consultar la sección.
+    $resultado = ejecutarRegistroInscripcionSecretaria(
+        ['seccion_error' => true]
+    );
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 500,
+        'Se informa el error al consultar la sección durante el registro.'
+    );
+
+    // 37. Error al comprobar duplicidad.
+    $resultado = ejecutarRegistroInscripcionSecretaria(
+        ['duplicidad_error' => true]
+    );
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 500,
+        'Se informa el error al comprobar duplicidad de inscripción.'
+    );
+
+    // 38. Error al comprobar capacidad.
+    $resultado = ejecutarRegistroInscripcionSecretaria(
+        [
+            'capacidad' => 2,
+            'capacidad_error' => true,
+        ]
+    );
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 500,
+        'Se informa el error al comprobar la capacidad de la sección.'
+    );
+
+    // 39. La base de datos no devuelve el registro insertado.
+    $resultado = ejecutarRegistroInscripcionSecretaria(
+        ['insert_empty' => true]
+    );
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 500,
+        'Se rechaza un registro que no devuelve la inscripción creada.'
+    );
+
+    echo "\n--- Actualización de inscripciones ---\n";
+
+    // 40. Desactivar una inscripción ACTIVA.
+    $resultado = ejecutarActualizacionInscripcionSecretaria(
+        [],
+        ['estado' => 'INACTIVA']
+    );
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 200,
+        'Se puede desactivar una inscripción ACTIVA.'
+    );
+
+    verificarSecretaria(
+        contarConsultasInscripcionSecretaria(
+            $resultado['solicitudes'],
+            'duplicidad'
+        ) === 0
+        && contarConsultasInscripcionSecretaria(
+            $resultado['solicitudes'],
+            'capacidad'
+        ) === 0,
+        'Desactivar una inscripción no vuelve a comprobar duplicidad ni capacidad.'
+    );
+
+    // 41. Cambiar únicamente la fecha.
+    $resultado = ejecutarActualizacionInscripcionSecretaria(
+        [],
+        ['fecha_inscripcion' => '2026-02-01']
+    );
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 200,
+        'Se puede actualizar únicamente la fecha de inscripción.'
+    );
+
+    verificarSecretaria(
+        contarConsultasInscripcionSecretaria(
+            $resultado['solicitudes'],
+            'duplicidad'
+        ) === 0
+        && contarConsultasInscripcionSecretaria(
+            $resultado['solicitudes'],
+            'capacidad'
+        ) === 0,
+        'Cambiar únicamente la fecha no comprueba disponibilidad.'
+    );
+
+    // 42. Reactivar una inscripción INACTIVA.
+    $resultado = ejecutarActualizacionInscripcionSecretaria(
+        [
+            'inscripcion_actual' => [
+                'id_inscripcion' => 50,
+                'id_estudiante' => 7,
+                'id_periodo' => 2026,
+                'id_grado' => 2,
+                'id_seccion' => 5,
+                'fecha_inscripcion' => '2026-01-15',
+                'estado' => 'INACTIVA',
+            ],
+        ],
+        ['estado' => 'ACTIVA']
+    );
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 200,
+        'Se puede reactivar una inscripción INACTIVA cuando hay disponibilidad.'
+    );
+
+    verificarSecretaria(
+        contarConsultasInscripcionSecretaria(
+            $resultado['solicitudes'],
+            'duplicidad'
+        ) === 1
+        && contarConsultasInscripcionSecretaria(
+            $resultado['solicitudes'],
+            'capacidad'
+        ) === 1,
+        'Reactivar una inscripción comprueba duplicidad y capacidad.'
+    );
+
+    // 43. Reactivar cuando existe otra inscripción ACTIVA.
+    $resultado = ejecutarActualizacionInscripcionSecretaria(
+        [
+            'inscripcion_actual' => [
+                'id_inscripcion' => 50,
+                'id_estudiante' => 7,
+                'id_periodo' => 2026,
+                'id_grado' => 2,
+                'id_seccion' => 5,
+                'fecha_inscripcion' => '2026-01-15',
+                'estado' => 'INACTIVA',
+            ],
+            'duplicadas' => [
+                ['id_inscripcion' => 99],
+            ],
+        ],
+        ['estado' => 'ACTIVA']
+    );
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 409,
+        'Se impide reactivar una inscripción si el estudiante ya tiene otra ACTIVA en el período.'
+    );
+
+    // 44. Cambiar ubicación de inscripción ACTIVA.
+    $resultado = ejecutarActualizacionInscripcionSecretaria(
+        [],
+        ['id_seccion' => 6]
+    );
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 200,
+        'Se permite cambiar la sección de una inscripción ACTIVA si cumple las reglas.'
+    );
+
+    verificarSecretaria(
+        contarConsultasInscripcionSecretaria(
+            $resultado['solicitudes'],
+            'duplicidad'
+        ) === 1
+        && contarConsultasInscripcionSecretaria(
+            $resultado['solicitudes'],
+            'capacidad'
+        ) === 1,
+        'Cambiar la ubicación de una inscripción ACTIVA comprueba duplicidad y capacidad.'
+    );
+
+    // 45. Cambiar ubicación de inscripción INACTIVA.
+    $resultado = ejecutarActualizacionInscripcionSecretaria(
+        [
+            'inscripcion_actual' => [
+                'id_inscripcion' => 50,
+                'id_estudiante' => 7,
+                'id_periodo' => 2026,
+                'id_grado' => 2,
+                'id_seccion' => 5,
+                'fecha_inscripcion' => '2026-01-15',
+                'estado' => 'INACTIVA',
+            ],
+        ],
+        ['id_seccion' => 6]
+    );
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 200,
+        'Se puede cambiar la ubicación de una inscripción INACTIVA.'
+    );
+
+    verificarSecretaria(
+        contarConsultasInscripcionSecretaria(
+            $resultado['solicitudes'],
+            'duplicidad'
+        ) === 0
+        && contarConsultasInscripcionSecretaria(
+            $resultado['solicitudes'],
+            'capacidad'
+        ) === 0,
+        'Cambiar la ubicación de una inscripción INACTIVA no comprueba disponibilidad.'
+    );
+
+    // 46. La nueva sección no existe.
+    $resultado = ejecutarActualizacionInscripcionSecretaria(
+        ['seccion_inexistente' => true],
+        ['id_seccion' => 6]
+    );
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 404,
+        'Se rechaza cambiar la ubicación hacia una sección inexistente.'
+    );
+
+    // 47. La nueva sección pertenece a otro grado.
+    $resultado = ejecutarActualizacionInscripcionSecretaria(
+        ['seccion_grado' => 3],
+        ['id_seccion' => 6]
+    );
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 400,
+        'Se rechaza cambiar la ubicación hacia una sección de otro grado.'
+    );
+
+    // 48. Inscripción que se intenta actualizar no existe.
+    $resultado = ejecutarActualizacionInscripcionSecretaria(
+        ['actual_inexistente' => true],
+        ['estado' => 'INACTIVA']
+    );
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 404,
+        'Se rechaza actualizar una inscripción inexistente.'
+    );
+
+    // 49. Error al consultar inscripción actual.
+    $resultado = ejecutarActualizacionInscripcionSecretaria(
+        ['actual_error' => true],
+        ['estado' => 'INACTIVA']
+    );
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 500,
+        'Se informa un error al consultar la inscripción que se desea actualizar.'
+    );
+
+    // 50. Error al actualizar la inscripción.
+    $resultado = ejecutarActualizacionInscripcionSecretaria(
+        ['update_inscripcion_error' => true],
+        ['estado' => 'INACTIVA']
+    );
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 400,
+        'Se informa el error de base de datos al actualizar una inscripción.'
+    );
+
+    // 51. Actualización sin fila devuelta.
+    $resultado = ejecutarActualizacionInscripcionSecretaria(
+        ['update_inscripcion_empty' => true],
+        ['estado' => 'INACTIVA']
+    );
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 404,
+        'Se rechaza una actualización que no devuelve la inscripción modificada.'
+    );
+
 } catch (Throwable $e) {
     $failures++;
     $checks++;
@@ -845,4 +1808,3 @@ if ($failures > 0) {
 }
 
 echo "OK: pruebas de Secretaría finalizadas correctamente.\n";
-

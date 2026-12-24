@@ -15,14 +15,10 @@ use App\Security\PasswordHasher;
  */
 final class SecretariaController extends BaseController
 {
-    private const ESTADOS_INSCRIPCION = [
-        'ACTIVA',
-        'INACTIVA',
-        'PENDIENTE',
-        'EN_REVISION',
-        'APROBADA',
-        'RECHAZADA',
-    ];
+   private const ESTADOS_INSCRIPCION = [
+    'ACTIVA',
+    'INACTIVA',
+];
 
     private const TIPOS_REPORTE_VALIDOS = [
         'academico',
@@ -479,214 +475,312 @@ final class SecretariaController extends BaseController
     }
 
     public function registrarInscripcion(array $req): array
-    {
-        if ($err = $this->asegurarDb()) {
-            return $err;
-        }
+{
+    if ($err = $this->asegurarDb()) {
+        return $err;
+    }
 
-        $body = $req['body'] ?? [];
+    $body = $req['body'] ?? [];
 
-        $idEstudiante = $this->enteroPositivo($body['id_estudiante'] ?? null);
-        $idPeriodo = $this->enteroPositivo($body['id_periodo'] ?? null);
-        $idGrado = $this->enteroPositivo($body['id_grado'] ?? null);
-        $idSeccion = $this->enteroPositivo($body['id_seccion'] ?? null);
+    $idEstudiante = $this->enteroPositivo($body['id_estudiante'] ?? null);
+    $idPeriodo = $this->enteroPositivo($body['id_periodo'] ?? null);
+    $idGrado = $this->enteroPositivo($body['id_grado'] ?? null);
+    $idSeccion = $this->enteroPositivo($body['id_seccion'] ?? null);
 
-        $fechaInscripcion = trim(
-            (string) ($body['fecha_inscripcion'] ?? gmdate('Y-m-d'))
+    $fechaInscripcion = trim(
+        (string) ($body['fecha_inscripcion'] ?? gmdate('Y-m-d'))
+    );
+
+    $estado = $this->normalizarEstadoInscripcion(
+        $body['estado'] ?? 'ACTIVA'
+    );
+
+    if (
+        $idEstudiante === null
+        || $idPeriodo === null
+        || $idGrado === null
+        || $idSeccion === null
+    ) {
+        return Http::json([
+            'mensaje' => 'Selecciona estudiante, período, grado y sección válidos.',
+        ], 400);
+    }
+
+    if (!$this->fechaValida($fechaInscripcion)) {
+        return Http::json([
+            'mensaje' => 'La fecha de inscripción debe tener formato válido (YYYY-MM-DD).',
+        ], 400);
+    }
+
+    if ($estado === null) {
+        return Http::json([
+            'mensaje' => 'Estado de inscripción inválido. Solo se permite ACTIVA o INACTIVA.',
+        ], 400);
+    }
+
+    // Ambas modalidades deben comprobar que la sección exista
+    // y pertenezca al grado indicado.
+    //
+    // Solo una inscripción ACTIVA debe comprobar duplicidad
+    // y capacidad disponible.
+    $validarDisponibilidad = $estado === 'ACTIVA';
+
+    if (
+        $errorRegla = $this->validarReglasInscripcion(
+            $idEstudiante,
+            $idPeriodo,
+            $idGrado,
+            $idSeccion,
+            null,
+            $validarDisponibilidad
+        )
+    ) {
+        return $errorRegla;
+    }
+
+    $res = $this->supabase->insert('inscripciones', [
+        'id_estudiante' => $idEstudiante,
+        'id_periodo' => $idPeriodo,
+        'id_grado' => $idGrado,
+        'id_seccion' => $idSeccion,
+        'fecha_inscripcion' => $fechaInscripcion,
+        'estado' => $estado,
+    ], true);
+
+    if ($res['error'] !== null) {
+        return $this->logAndRespondError(
+            'SecretariaController::registrarInscripcion',
+            $res['error'],
+            'No se pudo registrar la inscripción.',
+            400
         );
+    }
 
-        $estado = $this->normalizarEstadoInscripcion(
-            $body['estado'] ?? 'ACTIVA'
+    if (empty($res['data'])) {
+        return Http::json([
+            'mensaje' => 'No se pudo confirmar el registro de la inscripción.',
+        ], 500);
+    }
+
+    return Http::json([
+        'mensaje' => 'Inscripción registrada correctamente.',
+        'inscripcion' => $res['data'],
+    ], 201);
+}
+
+    public function actualizarInscripcion(array $req): array
+{
+    if ($err = $this->asegurarDb()) {
+        return $err;
+    }
+
+    $id = $this->enteroPositivo($req['params']['id'] ?? null);
+
+    if ($id === null) {
+        return Http::json([
+            'mensaje' => 'ID de inscripción inválido.',
+        ], 400);
+    }
+
+    $actualRes = $this->supabase->select(
+        'inscripciones',
+        'id_inscripcion,id_estudiante,id_periodo,id_grado,id_seccion,fecha_inscripcion,estado',
+        ['id_inscripcion' => "eq.{$id}"],
+        ['maybeSingle' => true]
+    );
+
+    if ($actualRes['error'] !== null) {
+        return $this->logAndRespondError(
+            'SecretariaController::actualizarInscripcion',
+            $actualRes['error'],
+            'No se pudo consultar la inscripción.',
+            500
         );
+    }
 
+    $actual = $actualRes['data'] ?? null;
+
+    if (!is_array($actual)) {
+        return Http::json([
+            'mensaje' => 'La inscripción indicada no existe.',
+        ], 404);
+    }
+
+    $body = $req['body'] ?? [];
+    $campos = [];
+
+    foreach (
+        ['id_estudiante', 'id_periodo', 'id_grado', 'id_seccion']
+        as $campoInt
+    ) {
         if (
-            $idEstudiante === null
-            || $idPeriodo === null
-            || $idGrado === null
-            || $idSeccion === null
+            array_key_exists($campoInt, $body)
+            && $body[$campoInt] !== null
         ) {
-            return Http::json([
-                'mensaje' => 'Selecciona estudiante, período, grado y sección válidos.',
-            ], 400);
-        }
+            $val = $this->enteroPositivo($body[$campoInt]);
 
-        if (!$this->fechaValida($fechaInscripcion)) {
+            if ($val === null) {
+                return Http::json([
+                    'mensaje' => "El campo {$campoInt} debe ser un entero positivo.",
+                ], 400);
+            }
+
+            $campos[$campoInt] = $val;
+        }
+    }
+
+    if (
+        array_key_exists('fecha_inscripcion', $body)
+        && $body['fecha_inscripcion'] !== null
+    ) {
+        $fecha = trim((string) $body['fecha_inscripcion']);
+
+        if (!$this->fechaValida($fecha)) {
             return Http::json([
                 'mensaje' => 'La fecha de inscripción debe tener formato válido (YYYY-MM-DD).',
             ], 400);
         }
 
+        $campos['fecha_inscripcion'] = $fecha;
+    }
+
+    if (
+        array_key_exists('estado', $body)
+        && $body['estado'] !== null
+    ) {
+        $estado = $this->normalizarEstadoInscripcion($body['estado']);
+
         if ($estado === null) {
             return Http::json([
-                'mensaje' => 'Estado de inscripción inválido.',
+                'mensaje' => 'Estado de inscripción inválido. Solo se permite ACTIVA o INACTIVA.',
             ], 400);
         }
 
+        $campos['estado'] = $estado;
+    }
+
+    if ($campos === []) {
+        return Http::json([
+            'mensaje' => 'No se enviaron campos válidos para actualizar.',
+        ], 400);
+    }
+
+    $idEstudiante = (int) (
+        $campos['id_estudiante']
+        ?? $actual['id_estudiante']
+    );
+
+    $idPeriodo = (int) (
+        $campos['id_periodo']
+        ?? $actual['id_periodo']
+    );
+
+    $idGrado = (int) (
+        $campos['id_grado']
+        ?? $actual['id_grado']
+    );
+
+    $idSeccion = (int) (
+        $campos['id_seccion']
+        ?? $actual['id_seccion']
+    );
+
+    $estadoActual = $this->normalizarEstadoInscripcion(
+        $actual['estado'] ?? null
+    );
+
+    $estadoDestino = $campos['estado'] ?? $estadoActual;
+
+    if ($estadoActual === null || $estadoDestino === null) {
+        return Http::json([
+            'mensaje' => 'La inscripción tiene un estado no válido. No se puede actualizar.',
+        ], 409);
+    }
+
+    // Determinar si cambió algún dato que afecta la ubicación
+    // académica de la inscripción.
+    $camposUbicacion = [
+        'id_estudiante',
+        'id_periodo',
+        'id_grado',
+        'id_seccion',
+    ];
+
+    $cambioUbicacion = false;
+
+    foreach ($camposUbicacion as $campo) {
+        if (
+            array_key_exists($campo, $campos)
+            && (int) $campos[$campo] !== (int) $actual[$campo]
+        ) {
+            $cambioUbicacion = true;
+            break;
+        }
+    }
+
+    $cambioEstado = $estadoDestino !== $estadoActual;
+
+    // Comprobar integridad de sección/grado cuando cambia
+    // la ubicación académica.
+    //
+    // Comprobar duplicidad y capacidad únicamente cuando:
+    // - se activa una inscripción inactiva;
+    // - se cambia la ubicación de una inscripción activa.
+    //
+    // No se comprueba capacidad al desactivar ni al cambiar
+    // exclusivamente la fecha.
+    $validarIntegridad = $cambioUbicacion;
+
+    $validarDisponibilidad = (
+        $estadoDestino === 'ACTIVA'
+        && (
+            $cambioEstado
+            || $cambioUbicacion
+        )
+    );
+
+    if ($validarIntegridad || $validarDisponibilidad) {
         if (
             $errorRegla = $this->validarReglasInscripcion(
                 $idEstudiante,
                 $idPeriodo,
                 $idGrado,
                 $idSeccion,
-                null
+                $id,
+                $validarDisponibilidad
             )
         ) {
             return $errorRegla;
         }
-
-        $res = $this->supabase->insert('inscripciones', [
-            'id_estudiante' => $idEstudiante,
-            'id_periodo' => $idPeriodo,
-            'id_grado' => $idGrado,
-            'id_seccion' => $idSeccion,
-            'fecha_inscripcion' => $fechaInscripcion,
-            'estado' => $estado,
-        ], true);
-
-        if ($res['error'] !== null) {
-            return $this->logAndRespondError(
-                'SecretariaController::registrarInscripcion',
-                $res['error'],
-                'No se pudo registrar la inscripción.',
-                400
-            );
-        }
-
-        return Http::json([
-            'mensaje' => 'Inscripción registrada correctamente.',
-            'inscripcion' => $res['data'],
-        ], 201);
     }
 
-    public function actualizarInscripcion(array $req): array
-    {
-        if ($err = $this->asegurarDb()) {
-            return $err;
-        }
+    $res = $this->supabase->update(
+        'inscripciones',
+        $campos,
+        ['id_inscripcion' => "eq.{$id}"],
+        true
+    );
 
-        $id = $this->enteroPositivo($req['params']['id'] ?? null);
-
-        if ($id === null) {
-            return Http::json([
-                'mensaje' => 'ID de inscripción inválido.',
-            ], 400);
-        }
-
-        $actualRes = $this->supabase->select(
-            'inscripciones',
-            'id_inscripcion,id_estudiante,id_periodo,id_grado,id_seccion,fecha_inscripcion,estado',
-            ['id_inscripcion' => "eq.{$id}"],
-            ['maybeSingle' => true]
+    if ($res['error'] !== null) {
+        return $this->logAndRespondError(
+            'SecretariaController::actualizarInscripcion',
+            $res['error'],
+            'No se pudo actualizar la inscripción.',
+            400
         );
-
-        if ($actualRes['error'] !== null) {
-            return $this->logAndRespondError(
-                'SecretariaController::actualizarInscripcion',
-                $actualRes['error'],
-                'No se pudo consultar la inscripción.',
-                500
-            );
-        }
-
-        $actual = $actualRes['data'] ?? null;
-
-        if (!is_array($actual)) {
-            return Http::json([
-                'mensaje' => 'La inscripción indicada no existe.',
-            ], 404);
-        }
-
-        $body = $req['body'] ?? [];
-        $campos = [];
-
-        foreach (
-            ['id_estudiante', 'id_periodo', 'id_grado', 'id_seccion']
-            as $campoInt
-        ) {
-            if (array_key_exists($campoInt, $body) && $body[$campoInt] !== null) {
-                $val = $this->enteroPositivo($body[$campoInt]);
-
-                if ($val === null) {
-                    return Http::json([
-                        'mensaje' => "El campo {$campoInt} debe ser un entero positivo.",
-                    ], 400);
-                }
-
-                $campos[$campoInt] = $val;
-            }
-        }
-
-        if (
-            array_key_exists('fecha_inscripcion', $body)
-            && $body['fecha_inscripcion'] !== null
-        ) {
-            $fecha = trim((string) $body['fecha_inscripcion']);
-
-            if (!$this->fechaValida($fecha)) {
-                return Http::json([
-                    'mensaje' => 'La fecha de inscripción debe tener formato válido (YYYY-MM-DD).',
-                ], 400);
-            }
-
-            $campos['fecha_inscripcion'] = $fecha;
-        }
-
-        if (array_key_exists('estado', $body) && $body['estado'] !== null) {
-            $estado = $this->normalizarEstadoInscripcion($body['estado']);
-
-            if ($estado === null) {
-                return Http::json([
-                    'mensaje' => 'Estado de inscripción inválido.',
-                ], 400);
-            }
-
-            $campos['estado'] = $estado;
-        }
-
-        if ($campos === []) {
-            return Http::json([
-                'mensaje' => 'No se enviaron campos válidos para actualizar.',
-            ], 400);
-        }
-
-        $idEstudiante = (int) ($campos['id_estudiante'] ?? $actual['id_estudiante']);
-        $idPeriodo = (int) ($campos['id_periodo'] ?? $actual['id_periodo']);
-        $idGrado = (int) ($campos['id_grado'] ?? $actual['id_grado']);
-        $idSeccion = (int) ($campos['id_seccion'] ?? $actual['id_seccion']);
-
-        if (
-            $errorRegla = $this->validarReglasInscripcion(
-                $idEstudiante,
-                $idPeriodo,
-                $idGrado,
-                $idSeccion,
-                $id
-            )
-        ) {
-            return $errorRegla;
-        }
-
-        $res = $this->supabase->update(
-            'inscripciones',
-            $campos,
-            ['id_inscripcion' => "eq.{$id}"],
-            true
-        );
-
-        if ($res['error'] !== null) {
-            return $this->logAndRespondError(
-                'SecretariaController::actualizarInscripcion',
-                $res['error'],
-                'No se pudo actualizar la inscripción.',
-                400
-            );
-        }
-
-        return Http::json([
-            'mensaje' => 'Inscripción actualizada correctamente.',
-            'inscripcion' => $res['data'],
-        ], 200);
     }
+
+    if (empty($res['data'])) {
+        return Http::json([
+            'mensaje' => 'La inscripción no pudo actualizarse o dejó de existir.',
+        ], 404);
+    }
+
+    return Http::json([
+        'mensaje' => 'Inscripción actualizada correctamente.',
+        'inscripcion' => $res['data'],
+    ], 200);
+}
 
     public function listarDocumentos(array $req): array
     {
@@ -1965,109 +2059,126 @@ final class SecretariaController extends BaseController
         ], 201);
     }
 
-    private function validarReglasInscripcion(
-        int $idEstudiante,
-        int $idPeriodo,
-        int $idGrado,
-        int $idSeccion,
-        ?int $idInscripcionActual
-    ): ?array {
-        $secRes = $this->supabase->select(
-            'secciones',
-            'id_seccion,id_grado,capacidad',
-            ['id_seccion' => "eq.{$idSeccion}"],
-            ['maybeSingle' => true]
+   private function validarReglasInscripcion(
+    int $idEstudiante,
+    int $idPeriodo,
+    int $idGrado,
+    int $idSeccion,
+    ?int $idInscripcionActual,
+    bool $validarDisponibilidad = true
+): ?array {
+    // 1. Comprobar que la sección exista.
+    $secRes = $this->supabase->select(
+        'secciones',
+        'id_seccion,id_grado,capacidad',
+        ['id_seccion' => "eq.{$idSeccion}"],
+        ['maybeSingle' => true]
+    );
+
+    if ($secRes['error'] !== null) {
+        return $this->logAndRespondError(
+            'SecretariaController::validarReglasInscripcion',
+            $secRes['error'],
+            'No se pudo validar la sección.',
+            500
         );
+    }
 
-        if ($secRes['error'] !== null) {
-            return $this->logAndRespondError(
-                'SecretariaController::validarReglasInscripcion',
-                $secRes['error'],
-                'No se pudo validar la sección.',
-                500
-            );
-        }
+    $seccion = $secRes['data'] ?? null;
 
-        $seccion = $secRes['data'] ?? null;
+    if (!is_array($seccion)) {
+        return Http::json([
+            'mensaje' => 'La sección indicada no existe.',
+        ], 404);
+    }
 
-        if (!is_array($seccion)) {
-            return Http::json([
-                'mensaje' => 'La sección indicada no existe.',
-            ], 404);
-        }
+    // 2. Comprobar correspondencia entre sección y grado.
+    if ((int) ($seccion['id_grado'] ?? 0) !== $idGrado) {
+        return Http::json([
+            'mensaje' => 'La sección seleccionada no pertenece al grado indicado.',
+        ], 400);
+    }
 
-        if ((int) ($seccion['id_grado'] ?? 0) !== $idGrado) {
-            return Http::json([
-                'mensaje' => 'La sección seleccionada no pertenece al grado indicado.',
-            ], 400);
-        }
+    // Una inscripción INACTIVA no consume capacidad
+    // ni bloquea otra inscripción.
+    if (!$validarDisponibilidad) {
+        return null;
+    }
 
-        $dupRes = $this->supabase->select(
+    // 3. Comprobar que el estudiante no tenga otra
+    // inscripción ACTIVA en el mismo período.
+    $dupRes = $this->supabase->select(
+        'inscripciones',
+        'id_inscripcion',
+        [
+            'id_estudiante' => "eq.{$idEstudiante}",
+            'id_periodo' => "eq.{$idPeriodo}",
+            'estado' => 'eq.ACTIVA',
+        ]
+    );
+
+    if ($dupRes['error'] !== null) {
+        return $this->logAndRespondError(
+            'SecretariaController::validarReglasInscripcion',
+            $dupRes['error'],
+            'No se pudo validar la duplicidad de inscripción.',
+            500
+        );
+    }
+
+    $duplicadas = array_filter(
+        is_array($dupRes['data']) ? $dupRes['data'] : [],
+        fn (array $row): bool =>
+            $idInscripcionActual === null
+            || (int) ($row['id_inscripcion'] ?? 0) !== $idInscripcionActual
+    );
+
+    if (count($duplicadas) > 0) {
+        return Http::json([
+            'mensaje' => 'El estudiante ya tiene una inscripción ACTIVA en este período académico.',
+        ], 409);
+    }
+
+    // 4. Comprobar capacidad. Solo las inscripciones
+    // ACTIVA ocupan un puesto.
+    $capacidad = (int) ($seccion['capacidad'] ?? 0);
+
+    // Una capacidad nula o cero se interpreta como ilimitada,
+    // conservando el comportamiento previo del controlador.
+    if ($capacidad > 0) {
+        $ocupRes = $this->supabase->select(
             'inscripciones',
             'id_inscripcion',
             [
-                'id_estudiante' => "eq.{$idEstudiante}",
+                'id_seccion' => "eq.{$idSeccion}",
                 'id_periodo' => "eq.{$idPeriodo}",
+                'estado' => 'eq.ACTIVA',
             ]
         );
 
-        if ($dupRes['error'] !== null) {
+        if ($ocupRes['error'] !== null) {
             return $this->logAndRespondError(
                 'SecretariaController::validarReglasInscripcion',
-                $dupRes['error'],
-                'No se pudo validar la duplicidad de inscripción.',
+                $ocupRes['error'],
+                'No se pudo validar la capacidad de la sección.',
                 500
             );
         }
 
-        $duplicadas = array_filter(
-            is_array($dupRes['data']) ? $dupRes['data'] : [],
+        $ocupadas = array_filter(
+            is_array($ocupRes['data']) ? $ocupRes['data'] : [],
             fn (array $row): bool =>
                 $idInscripcionActual === null
                 || (int) ($row['id_inscripcion'] ?? 0) !== $idInscripcionActual
         );
 
-        if (count($duplicadas) > 0) {
+        if (count($ocupadas) >= $capacidad) {
             return Http::json([
-                'mensaje' => 'El estudiante ya tiene una inscripción registrada en este período académico.',
+                'mensaje' => 'La sección alcanzó su capacidad máxima para este período.',
             ], 409);
         }
-
-        $cap = (int) ($seccion['capacidad'] ?? 0);
-
-        if ($cap > 0) {
-            $ocupRes = $this->supabase->select(
-                'inscripciones',
-                'id_inscripcion',
-                [
-                    'id_seccion' => "eq.{$idSeccion}",
-                    'id_periodo' => "eq.{$idPeriodo}",
-                ]
-            );
-
-            if ($ocupRes['error'] !== null) {
-                return $this->logAndRespondError(
-                    'SecretariaController::validarReglasInscripcion',
-                    $ocupRes['error'],
-                    'No se pudo validar la capacidad de la sección.',
-                    500
-                );
-            }
-
-            $ocupadas = array_filter(
-                is_array($ocupRes['data']) ? $ocupRes['data'] : [],
-                fn (array $row): bool =>
-                    $idInscripcionActual === null
-                    || (int) ($row['id_inscripcion'] ?? 0) !== $idInscripcionActual
-            );
-
-            if (count($ocupadas) >= $cap) {
-                return Http::json([
-                    'mensaje' => 'La sección alcanzó su capacidad máxima para este período.',
-                ], 409);
-            }
-        }
-
-        return null;
     }
+
+    return null;
+}
 }
