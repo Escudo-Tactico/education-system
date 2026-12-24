@@ -6,6 +6,7 @@ use App\Config\SupabaseClient;
 use App\Controllers\AuthController;
 use App\Controllers\AsistenciaController;
 use App\Controllers\DirectorController;
+use App\Controllers\HorarioController;
 use App\Controllers\DocenteController;
 use App\Controllers\PortalController;
 use App\Controllers\RepresentanteController;
@@ -25,6 +26,7 @@ function registrarRutasApi(Router $router, ?SupabaseClient $supabase): void
     $portal = new PortalController($supabase);
     $superadmin = new SuperadminController($supabase);
     $director = new DirectorController($supabase);
+    $horario = new HorarioController($supabase);
     $secretaria = new SecretariaController($supabase);
     $docente = new DocenteController($supabase);
     $asistencia = new AsistenciaController($supabase);
@@ -444,6 +446,56 @@ function registrarRutasApi(Router $router, ?SupabaseClient $supabase): void
                 'ACTUALIZAR_TURNO',
                 fn (array $r) => 'Actualización de turno #' .
                     ($r['params']['id'] ?? '')
+            )
+        )
+    );
+
+    // -----------------------------------------------------
+    // HORARIOS ACADÉMICOS
+    // -----------------------------------------------------
+
+    $router->get(
+        '/api/director/horarios',
+        [$horario, 'listarHorarios'],
+        $mwDirector
+    );
+
+    $router->post(
+        '/api/director/horarios',
+        [$horario, 'crearHorario'],
+        array_merge(
+            $mwDirector,
+            $auditar(
+                'CREAR_HORARIO',
+                fn (array $r) => 'Creación de horario para asignación #' .
+                    ($r['body']['id_asignacion'] ?? '')
+            )
+        )
+    );
+
+    $router->put(
+        '/api/director/horarios/:id',
+        [$horario, 'actualizarHorario'],
+        array_merge(
+            $mwDirector,
+            $auditar(
+                'ACTUALIZAR_HORARIO_ACADEMICO',
+                fn (array $r) => 'Actualización de horario #' .
+                    ($r['params']['id'] ?? '')
+            )
+        )
+    );
+
+    $router->put(
+        '/api/director/horarios/:id/estado',
+        [$horario, 'cambiarEstadoHorario'],
+        array_merge(
+            $mwDirector,
+            $auditar(
+                'CAMBIAR_ESTADO_HORARIO',
+                fn (array $r) => 'Cambio de estado del horario #' .
+                    ($r['params']['id'] ?? '') . ' -> ' .
+                    ($r['body']['estado'] ?? '')
             )
         )
     );
