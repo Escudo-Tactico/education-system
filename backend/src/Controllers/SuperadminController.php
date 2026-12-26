@@ -19,9 +19,6 @@ final class SuperadminController extends BaseController
     private const BUCKET_GALERIA = 'galeria-institucional';
     private const MAX_IMAGEN_GALERIA = 10485760;
 
-    /**
-     * Obtiene el ID de un rol a partir de su nombre.
-     */
     private function obtenerRolId(string $nombre): ?int
     {
         $res = $this->supabase->selectPrivileged(
@@ -31,15 +28,23 @@ final class SuperadminController extends BaseController
             ['maybeSingle' => true]
         );
 
-        return ($res['error'] === null && is_array($res['data']))
-            ? (int) $res['data']['id_rol']
-            : null;
+        if (
+            ($res['error'] ?? null) !== null
+            || !is_array($res['data'])
+            || !isset($res['data']['id_rol'])
+        ) {
+            return null;
+        }
+
+        return (int) $res['data']['id_rol'];
     }
 
     /**
-     * Comprueba si un ID corresponde al rol Superadministrador.
+     * true: es Superadministrador.
+     * false: consulta correcta y no es Superadministrador.
+     * null: no se pudo comprobar.
      */
-    private function esRolSuperadmin(int|string $idRol): bool
+    private function esRolSuperadmin(int|string $idRol): ?bool
     {
         $res = $this->supabase->selectPrivileged(
             'roles',
@@ -48,11 +53,24 @@ final class SuperadminController extends BaseController
             ['maybeSingle' => true]
         );
 
-        return $res['error'] === null
-            && is_array($res['data'])
-            && AuthMiddleware::normalizarRol(
-                (string) $res['data']['nombre_rol']
-            ) === 'superadmin';
+        if (($res['error'] ?? null) !== null) {
+            return null;
+        }
+
+        if ($res['data'] === null) {
+            return false;
+        }
+
+        if (
+            !is_array($res['data'])
+            || !isset($res['data']['nombre_rol'])
+        ) {
+            return null;
+        }
+
+        return AuthMiddleware::normalizarRol(
+            (string) $res['data']['nombre_rol']
+        ) === 'superadmin';
     }
 
     private function validarTexto(string $valor, int $minimo = 2): bool
@@ -74,10 +92,6 @@ final class SuperadminController extends BaseController
         return null;
     }
 
-    /**
-     * Determina la extensión a partir del MIME real del archivo.
-     * No confía en la extensión enviada por el navegador.
-     */
     private function extensionImagen(string $mime): ?string
     {
         return match (strtolower($mime)) {
@@ -88,16 +102,6 @@ final class SuperadminController extends BaseController
         };
     }
 
-    /**
-     * Valida la imagen recibida en multipart/form-data.
-     *
-     * Devuelve:
-     * - contents: contenido binario.
-     * - mime: MIME detectado.
-     * - extension: extensión segura.
-     *
-     * Si hay un error, devuelve una respuesta HTTP.
-     */
     private function validarArchivoGaleria(array $archivo): array
     {
         if (!isset($archivo['error']) || is_array($archivo['error'])) {
@@ -219,10 +223,6 @@ final class SuperadminController extends BaseController
         ];
     }
 
-    /**
-     * Comprueba que una ruta tenga el formato de los objetos de galería
-     * generados por este controlador: id_usuario/nombre_aleatorio.ext.
-     */
     private function rutaGaleriaValida(string $ruta): bool
     {
         return preg_match(
@@ -231,9 +231,6 @@ final class SuperadminController extends BaseController
         ) === 1;
     }
 
-    /**
-     * Sube una imagen al bucket privado y devuelve su ruta interna.
-     */
     private function subirImagenGaleria(
         int $idUsuario,
         array $archivoValidado
@@ -252,7 +249,7 @@ final class SuperadminController extends BaseController
             false
         );
 
-        if ($upload['error'] !== null) {
+        if (($upload['error'] ?? null) !== null) {
             error_log(
                 '[SuperadminController::subirImagenGaleria] '
                 . (string) $upload['error']
@@ -273,47 +270,156 @@ final class SuperadminController extends BaseController
     }
 
     /**
-     * Elimina un objeto de Storage utilizando la sesión del usuario.
+     * Elimina el archivo usando el JWT del usuario autenticado.
+     *
+     * Un 404 se considera éxito idempotente: el objeto ya no existe.
      */
-    
-    private function eliminarObjetoGaleria(string $ruta): bool  
+    private function eliminarObjetoGaleria(string $ruta): bool
     {
-    if (!$this->rutaGaleriaValida($ruta)) {
-        error_log(
-            '[SuperadminController::eliminarObjetoGaleria] '
-            . 'Se rechazó una ruta de galería con formato no válido.'
+        if (!$this->rutaGaleriaValida($ruta)) {
+            error_log(
+                '[SuperadminController::eliminarObjetoGaleria] '
+                . 'Se rechazó una ruta de galería con formato no válido.'
+            );
+
+            return false;
+        }
+
+        $res = $this->supabase->deleteStorageObject(
+            self::BUCKET_GALERIA,
+            $ruta,
+            false
         );
 
-        return false;
-    }
+        if (!is_array($res)) {
+            error_log(
+                '[SuperadminController::eliminarObjetoGaleria] '
+                . 'Storage devolvió una respuesta inesperada.'
+            );
 
-    $res = $this->supabase->deleteStorageObject(
-        self::BUCKET_GALERIA,
-        $ruta,
-        true
-    );
+            return false;
+        }
 
-    if (
-        !is_array($res)
-        || ($res['error'] ?? null) !== null
-        || !isset($res['status'])
-        || $res['status'] < 200
-        || $res['status'] >= 300
-    ) {
+        $status = (int) ($res['status'] ?? 0);
+
+        if (
+            ($res['error'] ?? null) === null
+            && $status >= 200
+            && $status < 300
+        ) {
+            return true;
+        }
+
+        // Permite reintentar operaciones cuyo archivo ya fue eliminado.
+        if ($status === 404) {
+            return true;
+        }
+
         error_log(
             '[SuperadminController::eliminarObjetoGaleria] '
             . (string) (
                 $res['error']
-                ?? 'Error eliminando el objeto de Storage.'
+                ?? 'Error eliminando el objeto de Storage mediante RLS.'
             )
         );
 
         return false;
     }
 
-    return true;
+    /**
+     * Compensación de Auth.
+     * Un 404 también significa que la identidad ya no existe.
+     */
+    private function eliminarIdentidadAuth(string $authUserId): bool
+    {
+        $res = $this->supabase->authAdminDeleteUser($authUserId);
+
+        if (!is_array($res)) {
+            error_log(
+                '[SuperadminController::eliminarIdentidadAuth] '
+                . 'Respuesta inesperada al eliminar identidad Auth: '
+                . $authUserId
+            );
+
+            return false;
+        }
+
+        $status = (int) ($res['status'] ?? 0);
+
+        if (
+            ($res['error'] ?? null) === null
+            && $status >= 200
+            && $status < 300
+        ) {
+            return true;
+        }
+
+        if ($status === 404) {
+            return true;
+        }
+
+        error_log(
+            '[SuperadminController::eliminarIdentidadAuth] '
+            . 'No se pudo eliminar la identidad '
+            . $authUserId
+            . '. HTTP '
+            . $status
+            . '. Error: '
+            . (string) ($res['error'] ?? 'sin detalle')
+        );
+
+        return false;
     }
 
+    private function estadoBooleano(mixed $valor): ?bool
+    {
+        if (is_bool($valor)) {
+            return $valor;
+        }
+
+        if (is_int($valor) && in_array($valor, [0, 1], true)) {
+            return $valor === 1;
+        }
+
+        if (!is_string($valor)) {
+            return null;
+        }
+
+        return match (strtolower(trim($valor))) {
+            '1', 'true', 'activo', 'si', 'sí', 'yes' => true,
+            '0', 'false', 'inactivo', 'no' => false,
+            default => null,
+        };
+    }
+
+    private function codigoDuplicado(mixed $error): bool
+    {
+        if (is_array($error)) {
+            if ((string) ($error['code'] ?? '') === '23505') {
+                return true;
+            }
+
+            $texto = json_encode($error);
+        } else {
+            $texto = (string) $error;
+        }
+
+        return is_string($texto)
+            && (
+                str_contains($texto, '23505')
+                || stripos($texto, 'duplicate key') !== false
+                || stripos($texto, 'unique constraint') !== false
+            );
+    }
+
+    private function segundosDesdeMedianoche(string $hora): int
+    {
+        $partes = array_map('intval', explode(':', $hora));
+
+        return ($partes[0] * 3600)
+            + ($partes[1] * 60)
+            + ($partes[2] ?? 0);
+    }
 
     public function listarUsuarios(array $req): array
     {
@@ -420,6 +526,19 @@ final class SuperadminController extends BaseController
             ], 400);
         }
 
+        // Validar URL antes de crear la identidad Auth.
+        if (
+            $fotoUrl !== ''
+            && (
+                filter_var($fotoUrl, FILTER_VALIDATE_URL) === false
+                || strtolower((string) parse_url($fotoUrl, PHP_URL_SCHEME)) !== 'https'
+            )
+        ) {
+            return Http::json([
+                'mensaje' => 'La URL de la fotografía debe ser una dirección HTTPS válida.',
+            ], 400);
+        }
+
         $rol = $this->supabase->selectPrivileged(
             'roles',
             'id_rol,nombre_rol',
@@ -427,7 +546,16 @@ final class SuperadminController extends BaseController
             ['maybeSingle' => true]
         );
 
-        if ($rol['error'] !== null || !is_array($rol['data'])) {
+        if ($rol['error'] !== null) {
+            return $this->logAndRespondError(
+                'SuperadminController::crearUsuario',
+                (string) $rol['error'],
+                'No se pudo validar el rol seleccionado.',
+                500
+            );
+        }
+
+        if (!is_array($rol['data'])) {
             return Http::json([
                 'mensaje' => 'El rol seleccionado no existe.',
             ], 400);
@@ -466,6 +594,7 @@ final class SuperadminController extends BaseController
         }
 
         $passwordAuth = PasswordHasher::toAuthPassword($password);
+
         $auth = $this->supabase->authAdminCreateUser(
             $correo,
             $passwordAuth,
@@ -496,11 +625,13 @@ final class SuperadminController extends BaseController
         )) {
             error_log(
                 '[SuperadminController::crearUsuario] '
-                . 'Supabase Auth no devolvió un UUID válido.'
+                . 'Supabase Auth respondió con una identidad sin UUID válido. '
+                . 'No se creó el perfil institucional. Correo para revisión: '
+                . $correo
             );
 
             return Http::json([
-                'mensaje' => 'Supabase creó una identidad, pero no devolvió un identificador válido. Requiere revisión administrativa.',
+                'mensaje' => 'Supabase respondió con una identidad sin identificador válido. No se creó el perfil institucional; se requiere revisión administrativa de Auth.',
             ], 502);
         }
 
@@ -515,17 +646,6 @@ final class SuperadminController extends BaseController
         ];
 
         if ($fotoUrl !== '') {
-            if (
-                filter_var($fotoUrl, FILTER_VALIDATE_URL) === false
-                || strtolower((string) parse_url($fotoUrl, PHP_URL_SCHEME)) !== 'https'
-            ) {
-                $this->supabase->authAdminDeleteUser($authUserId);
-
-                return Http::json([
-                    'mensaje' => 'La URL de la fotografía debe ser una dirección HTTPS válida.',
-                ], 400);
-            }
-
             $perfil['foto_url'] = $fotoUrl;
         }
 
@@ -539,25 +659,25 @@ final class SuperadminController extends BaseController
             || !is_array($insert['data'])
             || empty($insert['data'][0])
         ) {
-            $rollback = $this->supabase->authAdminDeleteUser($authUserId);
+            $rollbackCorrecto = $this->eliminarIdentidadAuth($authUserId);
 
-            if ($rollback['error'] !== null) {
+            if (!$rollbackCorrecto) {
                 error_log(
                     '[SuperadminController::crearUsuario] '
-                    . 'Falló compensación al borrar identidad '
+                    . 'La identidad Auth requiere limpieza manual: '
                     . $authUserId
-                    . ': '
-                    . $rollback['error']
+                    . ' / '
+                    . $correo
                 );
             }
 
             return $this->logAndRespondError(
-                'SuperadminController::crearUsuario',
-                (string) ($insert['error'] ?? 'Respuesta vacía al insertar perfil'),
-                'No se pudo guardar el perfil institucional. La operación fue revertida cuando fue posible.',
-                400
-            );
-        }
+    'SuperadminController::crearUsuario',
+    (string) ($insert['error'] ?? 'Respuesta vacía al insertar perfil'),
+    'No se pudo guardar el perfil institucional. La operación fue revertida cuando fue posible.',
+    500
+    );
+    }
 
         $usuario = $insert['data'][0];
 
@@ -593,17 +713,48 @@ final class SuperadminController extends BaseController
             ['maybeSingle' => true]
         );
 
-        if ($actual['error'] !== null || !is_array($actual['data'])) {
+        if (($actual['error'] ?? null) !== null) {
+            return $this->logAndRespondError(
+                'SuperadminController::actualizarUsuario',
+                (string) $actual['error'],
+                'No se pudo consultar el usuario antes de actualizarlo.',
+                500
+            );
+        }
+
+        if (!is_array($actual['data'])) {
             return Http::json([
                 'mensaje' => 'No se encontró el usuario solicitado.',
             ], 404);
         }
 
-        $solicitanteId = (int) ($req['usuario']['id_usuario'] ?? 0);
+        if (!isset($actual['data']['id_rol'])) {
+            return $this->logAndRespondError(
+                'SuperadminController::actualizarUsuario',
+                'La consulta del usuario no devolvió un id_rol válido.',
+                'No se pudo verificar el rol del usuario.',
+                500
+            );
+        }
+
+        $solicitanteId = $this->enteroPositivo(
+            $req['usuario']['id_usuario'] ?? null
+        ) ?? 0;
+
         $esPropiaCuenta = $solicitanteId === $id;
+
         $esSuperadminActual = $this->esRolSuperadmin(
             (int) $actual['data']['id_rol']
         );
+
+        if ($esSuperadminActual === null) {
+            return $this->logAndRespondError(
+                'SuperadminController::actualizarUsuario',
+                'No se pudo comprobar si el usuario actual tiene el rol Superadministrador.',
+                'No se pudo verificar el rol del usuario. La operación fue bloqueada.',
+                503
+            );
+        }
 
         $campos = [];
 
@@ -640,32 +791,54 @@ final class SuperadminController extends BaseController
         }
 
         if (array_key_exists('id_rol', $body)) {
-            if ($esPropiaCuenta || $esSuperadminActual) {
+            if ($esPropiaCuenta || $esSuperadminActual === true) {
                 return Http::json([
                     'mensaje' => 'No puedes cambiar el rol de tu propia cuenta ni modificar el rol de la cuenta Superadministrador.',
                 ], 403);
             }
 
-            $idRol = filter_var($body['id_rol'], FILTER_VALIDATE_INT);
+            $idRol = $this->enteroPositivo($body['id_rol']);
 
-            if (
-                $idRol === false
-                || $idRol < 1
-                || $this->esRolSuperadmin($idRol)
-            ) {
+            if ($idRol === null) {
                 return Http::json([
-                    'mensaje' => 'El rol seleccionado no es válido o está reservado al proceso de configuración inicial.',
+                    'mensaje' => 'El identificador del rol no es válido.',
+                ], 400);
+            }
+
+            $esSuperadminDestino = $this->esRolSuperadmin($idRol);
+
+            if ($esSuperadminDestino === null) {
+                return $this->logAndRespondError(
+                    'SuperadminController::actualizarUsuario',
+                    'No se pudo comprobar si el rol de destino es Superadministrador.',
+                    'No se pudo verificar el rol seleccionado. La operación fue bloqueada.',
+                    503
+                );
+            }
+
+            if ($esSuperadminDestino === true) {
+                return Http::json([
+                    'mensaje' => 'El rol Superadministrador está reservado al proceso de configuración inicial.',
                 ], 403);
             }
 
             $rol = $this->supabase->selectPrivileged(
                 'roles',
-                'id_rol',
+                'id_rol,nombre_rol',
                 ['id_rol' => 'eq.' . $idRol],
                 ['maybeSingle' => true]
             );
 
-            if ($rol['error'] !== null || !is_array($rol['data'])) {
+            if (($rol['error'] ?? null) !== null) {
+                return $this->logAndRespondError(
+                    'SuperadminController::actualizarUsuario',
+                    (string) $rol['error'],
+                    'No se pudo validar el rol seleccionado.',
+                    500
+                );
+            }
+
+            if (!is_array($rol['data'])) {
                 return Http::json([
                     'mensaje' => 'El rol seleccionado no existe.',
                 ], 400);
@@ -689,7 +862,7 @@ final class SuperadminController extends BaseController
                 ], 400);
             }
 
-            if ($esSuperadminActual && $estado !== 1) {
+            if ($esSuperadminActual === true && $estado !== 1) {
                 $rolId = $this->obtenerRolId('SUPERADMINISTRADOR');
 
                 $activos = $rolId === null
@@ -742,7 +915,13 @@ final class SuperadminController extends BaseController
             );
         }
 
-        $usuario = is_array($res['data']) ? $res['data'] : [];
+        if (!is_array($res['data']) || $res['data'] === []) {
+            return Http::json([
+                'mensaje' => 'No se encontró el usuario para actualizar.',
+            ], 404);
+        }
+
+        $usuario = $res['data'];
 
         unset($usuario['auth_user_id']);
 
@@ -821,7 +1000,7 @@ final class SuperadminController extends BaseController
 
         if (
             $id === null
-            || $nombre === ''
+            || !$this->validarTexto($nombre)
             || preg_match(self::PATRON_HORA, $horaInicio) !== 1
             || preg_match(self::PATRON_HORA, $horaFin) !== 1
         ) {
@@ -830,13 +1009,10 @@ final class SuperadminController extends BaseController
             ], 400);
         }
 
-        $inicioMinutos = (int) substr($horaInicio, 0, 2) * 60
-            + (int) substr($horaInicio, 3, 2);
+        $inicioSegundos = $this->segundosDesdeMedianoche($horaInicio);
+        $finSegundos = $this->segundosDesdeMedianoche($horaFin);
 
-        $finMinutos = (int) substr($horaFin, 0, 2) * 60
-            + (int) substr($horaFin, 3, 2);
-
-        if ($inicioMinutos >= $finMinutos) {
+        if ($inicioSegundos >= $finSegundos) {
             return Http::json([
                 'mensaje' => 'La hora de fin debe ser posterior a la hora de inicio.',
             ], 400);
@@ -860,6 +1036,12 @@ final class SuperadminController extends BaseController
                 'No se pudo actualizar el horario.',
                 400
             );
+        }
+
+        if (!is_array($res['data']) || $res['data'] === []) {
+            return Http::json([
+                'mensaje' => 'No se encontró el turno solicitado.',
+            ], 404);
         }
 
         return Http::json([
@@ -900,23 +1082,20 @@ final class SuperadminController extends BaseController
         $body = $req['body'] ?? [];
 
         $nombre = trim((string) ($body['nombre_periodo'] ?? ''));
-        $inicio = (string) ($body['fecha_inicio'] ?? '');
-        $fin = (string) ($body['fecha_fin'] ?? '');
+        $inicio = trim((string) ($body['fecha_inicio'] ?? ''));
+        $fin = trim((string) ($body['fecha_fin'] ?? ''));
 
-        $estado = in_array(
-            strtolower((string) ($body['estado'] ?? 'true')),
-            ['1', 'true', 'activo', 'si', 'yes'],
-            true
-        );
+        $estado = $this->estadoBooleano($body['estado'] ?? true);
 
         if (
-            $nombre === ''
+            !$this->validarTexto($nombre)
             || !$this->fechaValida($inicio)
             || !$this->fechaValida($fin)
             || $fin <= $inicio
+            || $estado === null
         ) {
             return Http::json([
-                'mensaje' => 'Completa un nombre y un rango válido de fechas; la fecha final debe ser posterior a la inicial.',
+                'mensaje' => 'Completa un nombre, un estado válido y un rango correcto de fechas; la fecha final debe ser posterior a la inicial.',
             ], 400);
         }
 
@@ -931,9 +1110,15 @@ final class SuperadminController extends BaseController
         );
 
         if ($res['error'] !== null) {
+            if ($this->codigoDuplicado($res['error'])) {
+                return Http::json([
+                    'mensaje' => 'Ya existe un período académico con ese nombre.',
+                ], 409);
+            }
+
             return $this->logAndRespondError(
                 'SuperadminController::crearPeriodo',
-                $res['error'],
+                (string) $res['error'],
                 'No se pudo guardar el período académico.',
                 400
             );
@@ -945,20 +1130,6 @@ final class SuperadminController extends BaseController
         ], 201);
     }
 
-    /**
-     * Crea o actualiza una fotografía de la galería institucional.
-     *
-     * Formato:
-     * multipart/form-data
-     * - imagen: archivo JPEG, PNG o WebP.
-     * - titulo: texto obligatorio.
-     * - descripcion: texto opcional.
-     * - estado: true/false.
-     * - id_foto: obligatorio solamente al actualizar.
-     *
-     * El bucket permanece privado. La base de datos almacena la ruta
-     * del objeto y PortalController genera los enlaces temporales.
-     */
     public function guardarFotoGaleria(array $req): array
     {
         if ($err = $this->asegurarDb()) return $err;
@@ -1035,10 +1206,7 @@ final class SuperadminController extends BaseController
                 return $validacion['error'];
             }
 
-            $upload = $this->subirImagenGaleria(
-                $idUsuario,
-                $validacion
-            );
+            $upload = $this->subirImagenGaleria($idUsuario, $validacion);
 
             if ($upload['error']) {
                 return Http::json([
@@ -1060,7 +1228,6 @@ final class SuperadminController extends BaseController
             : '';
 
         $registro = [
-            'id_usuario' => $idUsuario,
             'titulo' => $titulo,
             'descripcion' => $descripcion,
             'fecha_publicacion' => gmdate('Y-m-d'),
@@ -1082,6 +1249,8 @@ final class SuperadminController extends BaseController
                 true
             );
         } else {
+            $registro['id_usuario'] = $idUsuario;
+
             $res = $this->supabase->insertPrivileged(
                 'galeria',
                 $registro
@@ -1089,56 +1258,68 @@ final class SuperadminController extends BaseController
         }
 
         if ($res['error'] !== null) {
+            $archivoNuevoEliminado = true;
+
             if ($nuevaRuta !== null) {
-                $this->eliminarObjetoGaleria($nuevaRuta);
+                $archivoNuevoEliminado = $this->eliminarObjetoGaleria($nuevaRuta);
             }
 
             return $this->logAndRespondError(
                 'SuperadminController::guardarFotoGaleria',
-                $res['error'],
-                'No se pudo guardar la fotografía en la galería.',
-                400
+                (string) $res['error']
+                    . (!$archivoNuevoEliminado
+                        ? ' Además, no se pudo eliminar el archivo nuevo de Storage: ' . $nuevaRuta
+                        : ''),
+                $archivoNuevoEliminado
+                    ? 'No se pudo guardar la fotografía en la galería.'
+                    : 'No se pudo guardar la fotografía y el archivo nuevo requiere limpieza administrativa.',
+                500
             );
         }
 
-        /*
-         * La imagen anterior se elimina únicamente después de que
-         * la actualización de la fila haya sido confirmada.
-         */
+        if (!is_array($res['data']) || $res['data'] === []) {
+            $archivoNuevoEliminado = true;
+
+            if ($nuevaRuta !== null) {
+                $archivoNuevoEliminado = $this->eliminarObjetoGaleria($nuevaRuta);
+            }
+
+            return Http::json([
+                'mensaje' => $archivoNuevoEliminado
+                    ? 'La base de datos no confirmó el registro de la fotografía.'
+                    : 'La base de datos no confirmó el registro y el archivo nuevo requiere limpieza administrativa.',
+            ], 500);
+        }
+
+        $archivoAnteriorEliminado = true;
+
         if (
             $nuevaRuta !== null
             && $rutaAnterior !== ''
             && $rutaAnterior !== $nuevaRuta
-            && $this->rutaGaleriaValida($rutaAnterior)
         ) {
-            $this->eliminarObjetoGaleria($rutaAnterior);
-        }
-
-        $foto = $res['data'];
-
-        if (is_array($foto) && isset($foto['ruta_imagen'])) {
-            $foto['ruta_imagen'] = $foto['ruta_imagen'];
+            $archivoAnteriorEliminado = $this->eliminarObjetoGaleria($rutaAnterior);
         }
 
         return Http::json([
             'mensaje' => $idFoto !== null
-                ? 'Fotografía de galería actualizada correctamente.'
+                ? (
+                    $archivoAnteriorEliminado
+                        ? 'Fotografía de galería actualizada correctamente.'
+                        : 'Fotografía actualizada, pero el archivo anterior requiere limpieza administrativa.'
+                )
                 : 'Fotografía agregada a la galería correctamente.',
-            'foto' => $foto,
+            'foto' => $res['data'],
+            'archivo_anterior_eliminado' => $archivoAnteriorEliminado,
         ], $idFoto !== null ? 200 : 201);
     }
 
-    /**
-     * Elimina una fotografía de la galería y su objeto de Storage.
-     */
     public function eliminarFotoGaleria(array $req): array
     {
         if ($err = $this->asegurarDb()) return $err;
         if ($err = $this->asegurarClaveAdministrativa()) return $err;
 
-        $idFoto = $this->enteroPositivo(
-            $req['params']['id'] ?? null
-        );
+        $idFoto = $this->enteroPositivo($req['params']['id'] ?? null);
 
         if ($idFoto === null) {
             return Http::json([
@@ -1170,6 +1351,26 @@ final class SuperadminController extends BaseController
 
         $ruta = trim((string) ($consulta['data']['ruta_imagen'] ?? ''));
 
+        if ($ruta !== '' && !$this->rutaGaleriaValida($ruta)) {
+            return $this->logAndRespondError(
+                'SuperadminController::eliminarFotoGaleria',
+                'La fotografía contiene una ruta de Storage con formato inválido.',
+                'La ruta del archivo no es válida. El registro se conservó para revisión administrativa.',
+                409
+            );
+        }
+
+        /*
+         * Primero se elimina el archivo.
+         * Si Storage falla, la fila se conserva y puede reintentarse.
+         */
+        if ($ruta !== '' && !$this->eliminarObjetoGaleria($ruta)) {
+            return Http::json([
+                'mensaje' => 'No se pudo eliminar el archivo de almacenamiento. El registro se conservó para que puedas reintentar la operación.',
+                'archivo_eliminado' => false,
+            ], 502);
+        }
+
         $eliminacion = $this->supabase->deletePrivileged(
             'galeria',
             ['id_foto' => 'eq.' . $idFoto]
@@ -1178,23 +1379,16 @@ final class SuperadminController extends BaseController
         if ($eliminacion['error'] !== null) {
             return $this->logAndRespondError(
                 'SuperadminController::eliminarFotoGaleria',
-                $eliminacion['error'],
-                'No se pudo eliminar el registro de la galería.',
-                400
+                (string) $eliminacion['error']
+                    . ' El objeto de Storage ya fue eliminado o no existía; el registro permanece para reintentar.',
+                'El archivo fue eliminado, pero no se pudo eliminar el registro. Puedes reintentar la operación.',
+                500
             );
         }
 
-        $archivoEliminado = true;
-
-        if ($ruta !== '' && $this->rutaGaleriaValida($ruta)) {
-            $archivoEliminado = $this->eliminarObjetoGaleria($ruta);
-        }
-
         return Http::json([
-            'mensaje' => $archivoEliminado
-                ? 'Fotografía eliminada correctamente.'
-                : 'El registro fue eliminado, pero el archivo de almacenamiento requiere limpieza administrativa.',
-            'archivo_eliminado' => $archivoEliminado,
+            'mensaje' => 'Fotografía eliminada correctamente.',
+            'archivo_eliminado' => true,
         ], 200);
     }
 
@@ -1205,7 +1399,18 @@ final class SuperadminController extends BaseController
 
         $body = $req['body'] ?? [];
 
-        $idInfo = $body['id_informacion'] ?? null;
+        $idInfo = null;
+
+        if (array_key_exists('id_informacion', $body)) {
+            $idInfo = $this->enteroPositivo($body['id_informacion']);
+
+            if ($idInfo === null) {
+                return Http::json([
+                    'mensaje' => 'El identificador de la información institucional no es válido.',
+                ], 400);
+            }
+        }
+
         $mision = trim((string) ($body['mision'] ?? ''));
         $vision = trim((string) ($body['vision'] ?? ''));
 
@@ -1215,8 +1420,7 @@ final class SuperadminController extends BaseController
             ], 400);
         }
 
-        $registro = [
-            'id_usuario' => $req['usuario']['id_usuario'] ?? null,
+        $campos = [
             'mision' => $mision,
             'vision' => $vision,
             'objetivos' => (string) ($body['objetivos'] ?? ''),
@@ -1224,31 +1428,70 @@ final class SuperadminController extends BaseController
             'fecha_actualizacion' => gmdate('Y-m-d'),
         ];
 
-        $res = $idInfo
-            ? $this->supabase->updatePrivileged(
+        if ($idInfo !== null) {
+            /*
+             * No se envía id_usuario en una actualización.
+             * El propietario original se conserva.
+             */
+            $res = $this->supabase->updatePrivileged(
                 'informacion_institucional',
-                $registro,
-                ['id_informacion' => "eq.{$idInfo}"],
+                $campos,
+                ['id_informacion' => 'eq.' . $idInfo],
                 true
-            )
-            : $this->supabase->insertPrivileged(
-                'informacion_institucional',
-                $registro
             );
+
+            if ($res['error'] !== null) {
+                return $this->logAndRespondError(
+                    'SuperadminController::guardarInformacionInstitucional',
+                    (string) $res['error'],
+                    'No se pudo actualizar la información institucional.',
+                    500
+                );
+            }
+
+            if (!is_array($res['data']) || $res['data'] === []) {
+                return Http::json([
+                    'mensaje' => 'No se encontró el registro de información institucional.',
+                ], 404);
+            }
+
+            return Http::json([
+                'mensaje' => 'Información institucional actualizada.',
+                'informacion' => $res['data'],
+            ], 200);
+        }
+
+        $idUsuario = $this->enteroPositivo(
+            $req['usuario']['id_usuario'] ?? null
+        );
+
+        if ($idUsuario === null) {
+            return Http::json([
+                'mensaje' => 'No se pudo identificar al Superadministrador autenticado.',
+            ], 401);
+        }
+
+        // El propietario solo se establece al crear un registro.
+        $campos['id_usuario'] = $idUsuario;
+
+        $res = $this->supabase->insertPrivileged(
+            'informacion_institucional',
+            $campos
+        );
 
         if ($res['error'] !== null) {
             return $this->logAndRespondError(
                 'SuperadminController::guardarInformacionInstitucional',
-                $res['error'],
-                'No se pudo actualizar la información institucional.',
-                400
+                (string) $res['error'],
+                'No se pudo crear la información institucional.',
+                500
             );
         }
 
         return Http::json([
-            'mensaje' => 'Información institucional actualizada.',
+            'mensaje' => 'Información institucional creada.',
             'informacion' => $res['data'],
-        ], 200);
+        ], 201);
     }
 
     public function consultarBitacora(array $req): array

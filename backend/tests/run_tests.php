@@ -29,6 +29,7 @@ $tests = [
     __DIR__ . '/director_tests.php',
     __DIR__ . '/supabase_client_tests.php',
     __DIR__ . '/secretaria_tests.php',
+    __DIR__ . '/recaudos_descarga_tests.php',
     __DIR__ . '/horario_tests.php',
 ];
 

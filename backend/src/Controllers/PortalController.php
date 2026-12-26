@@ -101,8 +101,12 @@ final class PortalController extends BaseController
     /**
      * Obtiene las fotografías publicadas de la galería institucional.
      *
-     * Las filas se consultan mediante el cliente público.
+     * La consulta se realiza en el servidor con la clave administrativa,
+     * limitando los resultados a fotografías activas y seleccionando
+     * exclusivamente los campos necesarios.
+     *
      * Las imágenes se entregan mediante URLs firmadas temporales.
+     * Nunca se expone la ruta interna del almacenamiento.
      */
     public function obtenerGaleriaPublica(array $req): array
     {
@@ -115,7 +119,7 @@ final class PortalController extends BaseController
             ], 200);
         }
 
-        $res = $this->supabase->select(
+        $res = $this->supabase->selectPrivileged(
             'galeria',
             'id_foto,titulo,descripcion,ruta_imagen,fecha_publicacion,estado',
             ['estado' => 'eq.true'],
@@ -143,11 +147,7 @@ final class PortalController extends BaseController
 
             $ruta = trim((string) ($foto['ruta_imagen'] ?? ''));
 
-            /*
-             * No exponer nunca la ruta interna del bucket.
-             * Si la URL firmada falla, la fotografía conserva
-             * ruta_imagen = null.
-             */
+            // Nunca entregar la ruta interna del bucket.
             $foto['ruta_imagen'] = null;
 
             if ($ruta !== '') {

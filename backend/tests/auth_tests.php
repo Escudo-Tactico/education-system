@@ -58,12 +58,23 @@ $transport = function (
         ];
     }
 
-    if ($url === 'https://project.supabase.co/auth/v1/user' && $method === 'GET') {
+    if (
+        $url === 'https://project.supabase.co/auth/v1/user'
+        && $method === 'GET'
+    ) {
         if ($scenario === 'invalid_token') {
             return [
                 'data' => null,
                 'error' => 'Invalid JWT',
                 'status' => 401,
+            ];
+        }
+
+        if ($scenario === 'auth_unavailable') {
+            return [
+                'data' => null,
+                'error' => 'Auth service unavailable',
+                'status' => 503,
             ];
         }
 
@@ -77,7 +88,10 @@ $transport = function (
         ];
     }
 
-    if (str_contains($url, '/auth/v1/user') && $method === 'PUT') {
+    if (
+        str_contains($url, '/auth/v1/user')
+        && $method === 'PUT'
+    ) {
         if ($scenario === 'password_update_error') {
             return [
                 'data' => null,
@@ -118,7 +132,13 @@ $transport = function (
             ];
         }
 
-        if (in_array($scenario, ['profile_missing', 'reset_profile_missing'], true)) {
+        if (
+            in_array(
+                $scenario,
+                ['profile_missing', 'reset_profile_missing'],
+                true
+            )
+        ) {
             return [
                 'data' => [],
                 'error' => null,
@@ -146,6 +166,14 @@ $transport = function (
     }
 
     if (str_contains($url, '/rest/v1/roles')) {
+        if ($scenario === 'role_error') {
+            return [
+                'data' => null,
+                'error' => 'Database unavailable',
+                'status' => 500,
+            ];
+        }
+
         $nombre = $scenario === 'unknown_role'
             ? 'ROL_DESCONOCIDO'
             : 'SUPERADMINISTRADOR';
@@ -181,22 +209,33 @@ $client = new SupabaseClient(
     $transport
 );
 
-check($client->isConfigured(), 'Cliente configurado con URL y publishable key.');
+check(
+    $client->isConfigured(),
+    'Cliente configurado con URL y publishable key.'
+);
 
 $login = $client->authSignInWithPassword(
     'usuario@escuela.test',
     'ClaveDePrueba'
 );
 
-check($login['error'] === null, 'Login delegado a Supabase Auth.');
+check(
+    $login['error'] === null,
+    'Login delegado a Supabase Auth.'
+);
 
 check(
-    ($requests[0]['url'] ?? '') === 'https://project.supabase.co/auth/v1/token?grant_type=password',
+    ($requests[0]['url'] ?? '') ===
+        'https://project.supabase.co/auth/v1/token?grant_type=password',
     'Login usa el endpoint oficial de Auth.'
 );
 
 check(
-    in_array('apikey: sb_publishable_test_key', $requests[0]['headers'] ?? [], true),
+    in_array(
+        'apikey: sb_publishable_test_key',
+        $requests[0]['headers'] ?? [],
+        true
+    ),
     'La petición usa publishable key como apikey.'
 );
 
@@ -212,12 +251,17 @@ $profile = $client->select(
 $lastRequest = $requests[array_key_last($requests)];
 
 check(
-    $profile['error'] === null && ($profile['data']['id_usuario'] ?? null) === 8,
+    $profile['error'] === null
+        && ($profile['data']['id_usuario'] ?? null) === 8,
     'La consulta de perfil institucional se procesa.'
 );
 
 check(
-    in_array('Authorization: Bearer signed-user-access-token', $lastRequest['headers'], true),
+    in_array(
+        'Authorization: Bearer signed-user-access-token',
+        $lastRequest['headers'],
+        true
+    ),
     'PostgREST recibe el JWT del usuario para aplicar RLS.'
 );
 
@@ -238,12 +282,14 @@ check(
 );
 
 check(
-    ($loginResponse['body']['usuario']['Nombre_rol'] ?? '') === 'SUPERADMINISTRADOR',
+    ($loginResponse['body']['usuario']['Nombre_rol'] ?? '') ===
+        'SUPERADMINISTRADOR',
     'Devuelve el rol consultado en la base de datos.'
 );
 
 check(
-    ($loginResponse['body']['token'] ?? '') === 'signed-user-access-token',
+    ($loginResponse['body']['token'] ?? '') ===
+        'signed-user-access-token',
     'Devuelve el JWT emitido por Supabase Auth.'
 );
 
@@ -255,20 +301,34 @@ check(
 $loginAuthRequest = null;
 
 foreach ($requests as $request) {
-    if (str_contains($request['url'], '/auth/v1/token?grant_type=password')) {
-        $loginAuthRequest = json_decode((string) $request['body'], true);
+    if (
+        str_contains(
+            $request['url'],
+            '/auth/v1/token?grant_type=password'
+        )
+    ) {
+        $loginAuthRequest = json_decode(
+            (string) $request['body'],
+            true
+        );
     }
 }
 
 check(
-    ($loginAuthRequest['password'] ?? '') === PasswordHasher::toAuthPassword('ClaveDePrueba'),
+    ($loginAuthRequest['password'] ?? '') ===
+        PasswordHasher::toAuthPassword('ClaveDePrueba'),
     'El login envía MD5 doble a Supabase Auth.'
 );
 
 check(
-    PasswordHasher::toAuthPassword('ClaveDePrueba') === md5(md5('ClaveDePrueba')),
+    PasswordHasher::toAuthPassword('ClaveDePrueba') ===
+        md5(md5('ClaveDePrueba')),
     'El helper calcula MD5 dos veces.'
 );
+
+// ---------------------------------------------------------
+// Perfil institucional inexistente.
+// ---------------------------------------------------------
 
 $scenario = 'profile_missing';
 $before = count($requests);
@@ -290,10 +350,18 @@ $cleanupRequests = array_slice($requests, $before);
 check(
     (bool) array_filter(
         $cleanupRequests,
-        static fn (array $r): bool => str_contains($r['url'], '/auth/v1/logout?scope=local')
+        static fn (array $r): bool =>
+            str_contains(
+                $r['url'],
+                '/auth/v1/logout?scope=local'
+            )
     ),
     'Revoca la sesión creada cuando no existe perfil institucional.'
 );
+
+// ---------------------------------------------------------
+// Cuenta institucional inactiva.
+// ---------------------------------------------------------
 
 $scenario = 'inactive';
 $before = count($requests);
@@ -313,10 +381,18 @@ check(
 check(
     (bool) array_filter(
         array_slice($requests, $before),
-        static fn (array $r): bool => str_contains($r['url'], '/auth/v1/logout?scope=local')
+        static fn (array $r): bool =>
+            str_contains(
+                $r['url'],
+                '/auth/v1/logout?scope=local'
+            )
     ),
     'Revoca la sesión creada para una cuenta inactiva.'
 );
+
+// ---------------------------------------------------------
+// Rol institucional inexistente.
+// ---------------------------------------------------------
 
 $scenario = 'role_missing';
 $before = count($requests);
@@ -336,10 +412,18 @@ check(
 check(
     (bool) array_filter(
         array_slice($requests, $before),
-        static fn (array $r): bool => str_contains($r['url'], '/auth/v1/logout?scope=local')
+        static fn (array $r): bool =>
+            str_contains(
+                $r['url'],
+                '/auth/v1/logout?scope=local'
+            )
     ),
     'Revoca la sesión si el rol no está configurado.'
 );
+
+// ---------------------------------------------------------
+// Rol desconocido.
+// ---------------------------------------------------------
 
 $scenario = 'unknown_role';
 
@@ -354,6 +438,10 @@ check(
     ($unknownRole['status'] ?? 0) === 403,
     'Rechaza roles que no pertenecen al catálogo institucional.'
 );
+
+// ---------------------------------------------------------
+// Error al consultar perfil institucional.
+// ---------------------------------------------------------
 
 $scenario = 'profile_error';
 $before = count($requests);
@@ -373,10 +461,18 @@ check(
 check(
     (bool) array_filter(
         array_slice($requests, $before),
-        static fn (array $r): bool => str_contains($r['url'], '/auth/v1/logout?scope=local')
+        static fn (array $r): bool =>
+            str_contains(
+                $r['url'],
+                '/auth/v1/logout?scope=local'
+            )
     ),
     'Revoca la sesión si no se puede verificar el perfil.'
 );
+
+// ---------------------------------------------------------
+// Credenciales incorrectas.
+// ---------------------------------------------------------
 
 $scenario = 'bad_credentials';
 
@@ -391,6 +487,10 @@ check(
     ($badLogin['status'] ?? 0) === 401,
     'Devuelve 401 para credenciales incorrectas.'
 );
+
+// ---------------------------------------------------------
+// Restablecimiento de contraseña.
+// ---------------------------------------------------------
 
 $scenario = 'success';
 
@@ -421,16 +521,25 @@ foreach ($requests as $request) {
         ($request['method'] ?? '') === 'PUT'
         && str_contains($request['url'], '/auth/v1/user')
     ) {
-        $resetRequest = json_decode((string) $request['body'], true);
+        $resetRequest = json_decode(
+            (string) $request['body'],
+            true
+        );
     }
 
-    if (str_contains($request['url'], '/auth/v1/logout?scope=global')) {
+    if (
+        str_contains(
+            $request['url'],
+            '/auth/v1/logout?scope=global'
+        )
+    ) {
         $globalLogoutFound = true;
     }
 }
 
 check(
-    ($resetRequest['password'] ?? '') === PasswordHasher::toAuthPassword('NuevaClaveSegura2026!'),
+    ($resetRequest['password'] ?? '') ===
+        PasswordHasher::toAuthPassword('NuevaClaveSegura2026!'),
     'El restablecimiento envía MD5 doble a Supabase Auth.'
 );
 
@@ -438,6 +547,10 @@ check(
     $globalLogoutFound,
     'El restablecimiento solicita cierre global de sesiones.'
 );
+
+// ---------------------------------------------------------
+// Restablecimiento sin perfil institucional.
+// ---------------------------------------------------------
 
 $scenario = 'reset_profile_missing';
 $before = count($requests);
@@ -459,11 +572,16 @@ check(
 check(
     !array_filter(
         array_slice($requests, $before),
-        static fn (array $r): bool => ($r['method'] ?? '') === 'PUT'
+        static fn (array $r): bool =>
+            ($r['method'] ?? '') === 'PUT'
             && str_contains($r['url'], '/auth/v1/user')
     ),
     'No actualiza la contraseña cuando falta el perfil.'
 );
+
+// ---------------------------------------------------------
+// Restablecimiento de cuenta inactiva.
+// ---------------------------------------------------------
 
 $scenario = 'inactive';
 
@@ -481,6 +599,10 @@ check(
     'Impide restablecer contraseñas de usuarios inactivos.'
 );
 
+// ---------------------------------------------------------
+// Restablecimiento con JWT inválido.
+// ---------------------------------------------------------
+
 $scenario = 'invalid_token';
 
 $resetInvalid = $controller->restablecerPassword([
@@ -497,6 +619,10 @@ check(
     'Rechaza tokens de recuperación inválidos.'
 );
 
+// ---------------------------------------------------------
+// Validación de longitud de contraseña.
+// ---------------------------------------------------------
+
 $shortPassword = $controller->restablecerPassword([
     'headers' => [
         'Authorization' => 'Bearer recovery-access-token',
@@ -511,14 +637,27 @@ check(
     'Exige al menos 12 caracteres al restablecer contraseña.'
 );
 
+// ---------------------------------------------------------
+// Middleware de autenticación.
+// ---------------------------------------------------------
+
 $middleware = AuthMiddleware::verificarToken($client);
 
-$next = static fn (array $request): array => [
-    'status' => 200,
-    'body' => [
-        'usuario' => $request['usuario'] ?? null,
-    ],
-];
+/*
+ * El controlador simulado realiza una consulta PostgREST.
+ * Esto permite verificar que el JWT sigue disponible durante
+ * la ejecución de la ruta protegida.
+ */
+$next = static function (array $request) use ($client): array {
+    $client->select('usuarios', 'id_usuario');
+
+    return [
+        'status' => 200,
+        'body' => [
+            'usuario' => $request['usuario'] ?? null,
+        ],
+    ];
+};
 
 $scenario = 'success';
 
@@ -538,13 +677,51 @@ check(
     'Middleware resuelve el rol real SUPERADMINISTRADOR.'
 );
 
+// ---------------------------------------------------------
+// El JWT debe mantenerse durante las consultas del controlador.
+// ---------------------------------------------------------
+
+$lastRequest = $requests[array_key_last($requests)];
+
 check(
-    AuthMiddleware::normalizarRol('SUPERADMINISTRADOR') === 'superadmin',
+    in_array(
+        'Authorization: Bearer signed-user-access-token',
+        $lastRequest['headers'] ?? [],
+        true
+    ),
+    'Las consultas del controlador utilizan el JWT de la solicitud actual.'
+);
+
+// ---------------------------------------------------------
+// El JWT debe eliminarse después de una respuesta correcta.
+// ---------------------------------------------------------
+
+$client->select('usuarios', 'id_usuario');
+
+$lastRequest = $requests[array_key_last($requests)];
+
+check(
+    !array_filter(
+        $lastRequest['headers'] ?? [],
+        static fn (string $header): bool =>
+            str_starts_with($header, 'Authorization:')
+    ),
+    'El JWT se elimina del cliente después de una respuesta correcta.'
+);
+
+// ---------------------------------------------------------
+// Normalización y validación de roles.
+// ---------------------------------------------------------
+
+check(
+    AuthMiddleware::normalizarRol('SUPERADMINISTRADOR') ===
+        'superadmin',
     'Normaliza SUPERADMINISTRADOR.'
 );
 
 check(
-    AuthMiddleware::normalizarRol('Dirección') === 'direccion',
+    AuthMiddleware::normalizarRol('Dirección') ===
+        'direccion',
     'Normaliza el rol Dirección.'
 );
 
@@ -557,6 +734,10 @@ check(
     !AuthMiddleware::esRolValido('ADMIN_DESCONOCIDO'),
     'No reconoce roles ajenos al catálogo.'
 );
+
+// ---------------------------------------------------------
+// Rol desconocido rechazado por el middleware.
+// ---------------------------------------------------------
 
 $scenario = 'unknown_role';
 
@@ -571,6 +752,24 @@ check(
     'Middleware bloquea roles no reconocidos.'
 );
 
+// El token no debe permanecer después del rechazo.
+$client->select('usuarios', 'id_usuario');
+
+$lastRequest = $requests[array_key_last($requests)];
+
+check(
+    !array_filter(
+        $lastRequest['headers'] ?? [],
+        static fn (string $header): bool =>
+            str_starts_with($header, 'Authorization:')
+    ),
+    'El JWT se elimina después de rechazar un rol no autorizado.'
+);
+
+// ---------------------------------------------------------
+// JWT inválido.
+// ---------------------------------------------------------
+
 $scenario = 'invalid_token';
 
 $invalidTokenResponse = $middleware([
@@ -584,6 +783,99 @@ check(
     'Middleware rechaza tokens inválidos.'
 );
 
+// ---------------------------------------------------------
+// Supabase Auth no disponible.
+// ---------------------------------------------------------
+
+$scenario = 'auth_unavailable';
+
+$authUnavailableResponse = $middleware([
+    'headers' => [
+        'Authorization' => 'Bearer signed-user-access-token',
+    ],
+], $next);
+
+check(
+    ($authUnavailableResponse['status'] ?? 0) === 503,
+    'Devuelve 503 cuando Supabase Auth no está disponible.'
+);
+
+// ---------------------------------------------------------
+// Error al consultar perfil desde el middleware.
+// ---------------------------------------------------------
+
+$scenario = 'profile_error';
+
+$middlewareProfileError = $middleware([
+    'headers' => [
+        'Authorization' => 'Bearer signed-user-access-token',
+    ],
+], $next);
+
+check(
+    ($middlewareProfileError['status'] ?? 0) === 502,
+    'Devuelve 502 cuando falla la consulta del perfil institucional.'
+);
+
+// ---------------------------------------------------------
+// Error al consultar el rol desde el middleware.
+// ---------------------------------------------------------
+
+$scenario = 'role_error';
+
+$roleErrorResponse = $middleware([
+    'headers' => [
+        'Authorization' => 'Bearer signed-user-access-token',
+    ],
+], $next);
+
+check(
+    ($roleErrorResponse['status'] ?? 0) === 502,
+    'Devuelve 502 cuando falla el servicio de base de datos al consultar el rol.'
+);
+
+// ---------------------------------------------------------
+// Perfil inactivo rechazado por el middleware.
+// ---------------------------------------------------------
+
+$scenario = 'inactive';
+
+$inactiveProfileResponse = $middleware([
+    'headers' => [
+        'Authorization' => 'Bearer signed-user-access-token',
+    ],
+], $next);
+
+check(
+    ($inactiveProfileResponse['status'] ?? 0) === 403,
+    'Middleware rechaza perfiles institucionales inactivos.'
+);
+
+// ---------------------------------------------------------
+// Rol inexistente rechazado por el middleware.
+// ---------------------------------------------------------
+
+$scenario = 'role_missing';
+
+$missingRoleResponse = $middleware([
+    'headers' => [
+        'Authorization' => 'Bearer signed-user-access-token',
+    ],
+], $next);
+
+check(
+    ($missingRoleResponse['status'] ?? 0) === 403,
+    'Middleware rechaza perfiles sin rol institucional configurado.'
+);
+
+// ---------------------------------------------------------
+// Token residual eliminado antes de una nueva solicitud.
+// ---------------------------------------------------------
+
+$scenario = 'success';
+
+$client->setAccessToken('token-residual-anterior');
+
 $denied = $middleware([
     'headers' => [],
 ], $next);
@@ -591,6 +883,60 @@ $denied = $middleware([
 check(
     ($denied['status'] ?? 0) === 401,
     'Rechaza solicitudes sin Bearer token.'
+);
+
+$client->select('usuarios', 'id_usuario');
+
+$lastRequest = $requests[array_key_last($requests)];
+
+check(
+    !array_filter(
+        $lastRequest['headers'] ?? [],
+        static fn (string $header): bool =>
+            str_starts_with($header, 'Authorization:')
+    ),
+    'Elimina el token residual antes de validar una nueva solicitud.'
+);
+
+// ---------------------------------------------------------
+// El JWT debe limpiarse cuando el controlador lanza excepción.
+// ---------------------------------------------------------
+
+$throwingNext = static function (array $request): array {
+    throw new RuntimeException(
+        'Excepción simulada del controlador.'
+    );
+};
+
+$exceptionCaught = false;
+
+try {
+    $middleware([
+        'headers' => [
+            'Authorization' => 'Bearer signed-user-access-token',
+        ],
+    ], $throwingNext);
+} catch (RuntimeException $e) {
+    $exceptionCaught = $e->getMessage() ===
+        'Excepción simulada del controlador.';
+}
+
+check(
+    $exceptionCaught,
+    'La excepción del controlador se propaga sin ser ocultada por el middleware.'
+);
+
+$client->select('usuarios', 'id_usuario');
+
+$lastRequest = $requests[array_key_last($requests)];
+
+check(
+    !array_filter(
+        $lastRequest['headers'] ?? [],
+        static fn (string $header): bool =>
+            str_starts_with($header, 'Authorization:')
+    ),
+    'El JWT se elimina incluso cuando el controlador lanza una excepción.'
 );
 
 // ---------------------------------------------------------
@@ -626,34 +972,56 @@ $nextPermisos = static fn (array $request): array => [
 ];
 
 check(
-    ($permitirSuperadmin($usuarioSuperadmin, $nextPermisos)['status'] ?? 0) === 200,
+    ($permitirSuperadmin(
+        $usuarioSuperadmin,
+        $nextPermisos
+    )['status'] ?? 0) === 200,
     'Superadministrador accede a su propio módulo.'
 );
 
 check(
-    ($permitirDirector($usuarioSuperadmin, $nextPermisos)['status'] ?? 0) === 403,
+    ($permitirDirector(
+        $usuarioSuperadmin,
+        $nextPermisos
+    )['status'] ?? 0) === 403,
     'Superadministrador no accede al módulo de Dirección.'
 );
 
 check(
-    ($permitirSecretaria($usuarioSuperadmin, $nextPermisos)['status'] ?? 0) === 403,
+    ($permitirSecretaria(
+        $usuarioSuperadmin,
+        $nextPermisos
+    )['status'] ?? 0) === 403,
     'Superadministrador no accede al módulo de Secretaría.'
 );
 
 check(
-    ($permitirDocente($usuarioSuperadmin, $nextPermisos)['status'] ?? 0) === 403,
+    ($permitirDocente(
+        $usuarioSuperadmin,
+        $nextPermisos
+    )['status'] ?? 0) === 403,
     'Superadministrador no accede al módulo Docente.'
 );
 
 check(
-    ($permitirRepresentante($usuarioSuperadmin, $nextPermisos)['status'] ?? 0) === 403,
+    ($permitirRepresentante(
+        $usuarioSuperadmin,
+        $nextPermisos
+    )['status'] ?? 0) === 403,
     'Superadministrador no accede al módulo Representante.'
 );
 
 check(
-    ($permitirDirector($usuarioDirector, $nextPermisos)['status'] ?? 0) === 200,
+    ($permitirDirector(
+        $usuarioDirector,
+        $nextPermisos
+    )['status'] ?? 0) === 200,
     'Director conserva el acceso a su propio módulo.'
 );
+
+// ---------------------------------------------------------
+// Logout.
+// ---------------------------------------------------------
 
 $scenario = 'success';
 
@@ -680,10 +1048,18 @@ check(
 check(
     (bool) array_filter(
         $requests,
-        static fn (array $r): bool => str_contains($r['url'], '/auth/v1/logout?scope=local')
+        static fn (array $r): bool =>
+            str_contains(
+                $r['url'],
+                '/auth/v1/logout?scope=local'
+            )
     ),
     'Logout utiliza el alcance local.'
 );
+
+// ---------------------------------------------------------
+// Validación del alcance de logout.
+// ---------------------------------------------------------
 
 $invalidScope = $client->authSignOut(
     'signed-user-access-token',
@@ -694,6 +1070,10 @@ check(
     ($invalidScope['status'] ?? 0) === 400,
     'El cliente rechaza alcances de cierre de sesión no permitidos.'
 );
+
+// ---------------------------------------------------------
+// Resultado de las pruebas.
+// ---------------------------------------------------------
 
 Http::disableTestMode();
 
