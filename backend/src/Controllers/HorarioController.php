@@ -221,161 +221,192 @@ final class HorarioController extends BaseController
      * Comprueba que todas las entidades asociadas estén activas.
      */
     private function validarEntidades(
-        array $datos,
-        string $contexto
-    ): ?array {
-        $consultas = [
-            [
-                'tabla' => 'asignaciones_docentes',
-                'campo' => 'id_asignacion',
-                'id' => $datos['id_asignacion'],
-                'columnas' => 'id_asignacion,id_docente,id_asignatura,id_seccion,id_periodo,estado',
-                'nombre' => 'La asignación docente',
-            ],
-            [
-                'tabla' => 'aulas',
-                'campo' => 'id_aula',
-                'id' => $datos['id_aula'],
-                'columnas' => 'id_aula,nombre_aula,estado',
-                'nombre' => 'El aula',
-            ],
-            [
-                'tabla' => 'turnos',
-                'campo' => 'id_turno',
-                'id' => $datos['id_turno'],
-                'columnas' => 'id_turno,nombre_turno,hora_inicio,hora_fin,estado',
-                'nombre' => 'El turno',
-            ],
-        ];
+    array &$datos,
+    string $contexto
+): ?array {
+    $consultas = [
+        [
+            'tabla' => 'asignaciones_docentes',
+            'campo' => 'id_asignacion',
+            'id' => $datos['id_asignacion'],
+            'columnas' => 'id_asignacion,id_docente,id_asignatura,id_seccion,id_periodo,estado',
+            'nombre' => 'La asignación docente',
+        ],
+        [
+            'tabla' => 'turnos',
+            'campo' => 'id_turno',
+            'id' => $datos['id_turno'],
+            'columnas' => 'id_turno,nombre_turno,hora_inicio,hora_fin,estado',
+            'nombre' => 'El turno',
+        ],
+    ];
 
-        $registros = [];
+    $registros = [];
 
-        foreach ($consultas as $consulta) {
-            $resultado = $this->obtenerUno(
-                $consulta['tabla'],
-                $consulta['columnas'],
-                $consulta['campo'],
-                (int) $consulta['id'],
-                $contexto
-            );
-
-            if (isset($resultado['errorResponse'])) {
-                return $resultado['errorResponse'];
-            }
-
-            if (!isset($resultado['data'])) {
-                return Http::json([
-                    'mensaje' => $consulta['nombre']
-                        . ' indicada no existe.',
-                ], 404);
-            }
-
-            $registro = $resultado['data'];
-
-            if (
-                $this->normalizarEstado(
-                    $registro['estado'] ?? false
-                ) !== true
-            ) {
-                return Http::json([
-                    'mensaje' => $consulta['nombre']
-                        . ' no está activa.',
-                ], 409);
-            }
-
-            $registros[$consulta['tabla']] = $registro;
-        }
-
-        $asignacion = $registros['asignaciones_docentes'];
-
-        $relaciones = [
-            [
-                'tabla' => 'docentes',
-                'campo' => 'id_docente',
-                'id' => $asignacion['id_docente'],
-                'columnas' => 'id_docente,estado',
-                'nombre' => 'El docente',
-            ],
-            [
-                'tabla' => 'asignaturas',
-                'campo' => 'id_asignatura',
-                'id' => $asignacion['id_asignatura'],
-                'columnas' => 'id_asignatura,estado',
-                'nombre' => 'La asignatura',
-            ],
-            [
-                'tabla' => 'secciones',
-                'campo' => 'id_seccion',
-                'id' => $asignacion['id_seccion'],
-                'columnas' => 'id_seccion,estado',
-                'nombre' => 'La sección',
-            ],
-            [
-                'tabla' => 'periodos_academicos',
-                'campo' => 'id_periodo',
-                'id' => $asignacion['id_periodo'],
-                'columnas' => 'id_periodo,fecha_inicio,fecha_fin,estado',
-                'nombre' => 'El período académico',
-            ],
-        ];
-
-        foreach ($relaciones as $relacion) {
-            $resultado = $this->obtenerUno(
-                $relacion['tabla'],
-                $relacion['columnas'],
-                $relacion['campo'],
-                (int) $relacion['id'],
-                $contexto
-            );
-
-            if (isset($resultado['errorResponse'])) {
-                return $resultado['errorResponse'];
-            }
-
-            if (!isset($resultado['data'])) {
-                return Http::json([
-                    'mensaje' => $relacion['nombre']
-                        . ' asociada no existe.',
-                ], 404);
-            }
-
-            $registro = $resultado['data'];
-
-            if (
-                $this->normalizarEstado(
-                    $registro['estado'] ?? false
-                ) !== true
-            ) {
-                return Http::json([
-                    'mensaje' => $relacion['nombre']
-                        . ' no está activa.',
-                ], 409);
-            }
-
-            $registros[$relacion['tabla']] = $registro;
-        }
-
-        $horaInicioTurno = $this->normalizarHora(
-            $registros['turnos']['hora_inicio'] ?? null
+    foreach ($consultas as $consulta) {
+        $resultado = $this->obtenerUno(
+            $consulta['tabla'],
+            $consulta['columnas'],
+            $consulta['campo'],
+            (int) $consulta['id'],
+            $contexto
         );
 
-        $horaFinTurno = $this->normalizarHora(
-            $registros['turnos']['hora_fin'] ?? null
-        );
+        if (isset($resultado['errorResponse'])) {
+            return $resultado['errorResponse'];
+        }
+
+        if (!isset($resultado['data'])) {
+            return Http::json([
+                'mensaje' => $consulta['nombre'] . ' indicada no existe.',
+            ], 404);
+        }
+
+        $registro = $resultado['data'];
 
         if (
-            $horaInicioTurno === null
-            || $horaFinTurno === null
-            || $datos['hora_inicio'] < $horaInicioTurno
-            || $datos['hora_fin'] > $horaFinTurno
+            $this->normalizarEstado(
+                $registro['estado'] ?? false
+            ) !== true
         ) {
             return Http::json([
-                'mensaje' => 'El horario debe estar comprendido dentro del turno seleccionado.',
+                'mensaje' => $consulta['nombre'] . ' no está activa.',
             ], 409);
         }
 
-        return null;
+        $registros[$consulta['tabla']] = $registro;
     }
+
+    $asignacion = $registros['asignaciones_docentes'];
+
+    $relaciones = [
+        [
+            'tabla' => 'docentes',
+            'campo' => 'id_docente',
+            'id' => $asignacion['id_docente'],
+            'columnas' => 'id_docente,estado',
+            'nombre' => 'El docente',
+        ],
+        [
+            'tabla' => 'asignaturas',
+            'campo' => 'id_asignatura',
+            'id' => $asignacion['id_asignatura'],
+            'columnas' => 'id_asignatura,estado',
+            'nombre' => 'La asignatura',
+        ],
+        [
+            'tabla' => 'secciones',
+            'campo' => 'id_seccion',
+            'id' => $asignacion['id_seccion'],
+            'columnas' => 'id_seccion,id_aula,estado',
+            'nombre' => 'La sección',
+        ],
+        [
+            'tabla' => 'periodos_academicos',
+            'campo' => 'id_periodo',
+            'id' => $asignacion['id_periodo'],
+            'columnas' => 'id_periodo,fecha_inicio,fecha_fin,estado',
+            'nombre' => 'El período académico',
+        ],
+    ];
+
+    foreach ($relaciones as $relacion) {
+        $resultado = $this->obtenerUno(
+            $relacion['tabla'],
+            $relacion['columnas'],
+            $relacion['campo'],
+            (int) $relacion['id'],
+            $contexto
+        );
+
+        if (isset($resultado['errorResponse'])) {
+            return $resultado['errorResponse'];
+        }
+
+        if (!isset($resultado['data'])) {
+            return Http::json([
+                'mensaje' => $relacion['nombre'] . ' asociada no existe.',
+            ], 404);
+        }
+
+        $registro = $resultado['data'];
+
+        if (
+            $this->normalizarEstado(
+                $registro['estado'] ?? false
+            ) !== true
+        ) {
+            return Http::json([
+                'mensaje' => $relacion['nombre'] . ' no está activa.',
+            ], 409);
+        }
+
+        $registros[$relacion['tabla']] = $registro;
+    }
+
+    // El aula se obtiene exclusivamente de la sección.
+    $idAula = $this->enteroPositivo(
+        $registros['secciones']['id_aula'] ?? null
+    );
+
+    if ($idAula === null) {
+        return Http::json([
+            'mensaje' => 'La sección de la asignación no tiene un aula válida.',
+        ], 409);
+    }
+
+    $aula = $this->obtenerUno(
+        'aulas',
+        'id_aula,nombre_aula,estado',
+        'id_aula',
+        $idAula,
+        $contexto
+    );
+
+    if (isset($aula['errorResponse'])) {
+        return $aula['errorResponse'];
+    }
+
+    if (!isset($aula['data'])) {
+        return Http::json([
+            'mensaje' => 'El aula asignada a la sección no existe.',
+        ], 409);
+    }
+
+    if (
+        $this->normalizarEstado(
+            $aula['data']['estado'] ?? false
+        ) !== true
+    ) {
+        return Http::json([
+            'mensaje' => 'El aula asignada a la sección no está activa.',
+        ], 409);
+    }
+
+    // Este valor se utiliza para detectar conflictos de aula.
+    $datos['id_aula'] = $idAula;
+
+    $horaInicioTurno = $this->normalizarHora(
+        $registros['turnos']['hora_inicio'] ?? null
+    );
+
+    $horaFinTurno = $this->normalizarHora(
+        $registros['turnos']['hora_fin'] ?? null
+    );
+
+    if (
+        $horaInicioTurno === null
+        || $horaFinTurno === null
+        || $datos['hora_inicio'] < $horaInicioTurno
+        || $datos['hora_fin'] > $horaFinTurno
+    ) {
+        return Http::json([
+            'mensaje' => 'El horario debe estar comprendido dentro del turno seleccionado.',
+        ], 409);
+    }
+
+    return null;
+}
 
     /**
      * Comprueba si dos períodos académicos tienen fechas coincidentes.
@@ -950,7 +981,7 @@ final class HorarioController extends BaseController
 
         $secciones = $this->consultarIndice(
             'secciones',
-            'id_seccion,nombre_seccion,id_grado,estado',
+            'id_seccion,nombre_seccion,id_grado,id_aula,estado',
             'id_seccion',
             $idsSecciones,
             self::CONTEXTO . '::listarHorarios'
@@ -1072,12 +1103,14 @@ final class HorarioController extends BaseController
             ], 400);
         }
 
+        if (array_key_exists('id_aula', $body)) {
+        return Http::json([
+        'mensaje' => 'El aula no se selecciona en el horario. Se utiliza automáticamente el aula asignada a la sección.',
+        ], 400);
+        }
+
         $idAsignacion = $this->enteroPositivo(
             $body['id_asignacion'] ?? null
-        );
-
-        $idAula = $this->enteroPositivo(
-            $body['id_aula'] ?? null
         );
 
         $idTurno = $this->enteroPositivo(
@@ -1102,7 +1135,6 @@ final class HorarioController extends BaseController
 
         if (
             $idAsignacion === null
-            || $idAula === null
             || $idTurno === null
             || $dia === null
             || $horaInicio === null
@@ -1110,7 +1142,7 @@ final class HorarioController extends BaseController
             || $estado === null
         ) {
             return Http::json([
-                'mensaje' => 'Asignación, aula, turno, día, horas y estado deben contener valores válidos.',
+                'mensaje' => 'Asignación, turno, día, horas y estado deben contener valores válidos.',
             ], 400);
         }
 
@@ -1122,7 +1154,6 @@ final class HorarioController extends BaseController
 
         $datos = [
             'id_asignacion' => $idAsignacion,
-            'id_aula' => $idAula,
             'id_turno' => $idTurno,
             'dia_semana' => $dia,
             'hora_inicio' => $horaInicio,
@@ -1232,7 +1263,7 @@ final class HorarioController extends BaseController
 
         $permitidos = [
             'id_asignacion',
-            'id_aula',
+
             'id_turno',
             'dia_semana',
             'hora_inicio',
@@ -1268,10 +1299,9 @@ final class HorarioController extends BaseController
         $datos = $registro;
 
         foreach ([
-            'id_asignacion',
-            'id_aula',
-            'id_turno',
-        ] as $campo) {
+    'id_asignacion',
+    'id_turno',
+    ] as $campo) {
             if (!array_key_exists($campo, $body)) {
                 continue;
             }

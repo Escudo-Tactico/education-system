@@ -15,8 +15,8 @@ final class DirectorController extends BaseController
 {
     private const PATRON_HORA = '/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/';
 
-   private function normalizarEstadoBool(mixed $valor): ?bool
-{
+    private function normalizarEstadoBool(mixed $valor): ?bool
+    {
     if (is_bool($valor)) {
         return $valor;
     }
@@ -35,13 +35,14 @@ final class DirectorController extends BaseController
         return false;
     }
 
-    return null;
-}
-/**
- * Extrae el código SQLSTATE o PostgREST de una respuesta de Supabase.
- */
-private function codigoErrorPostgres(array $res): ?string
-{
+        return null;
+    }
+
+    /**
+     * Extrae el código SQLSTATE o PostgREST de una respuesta de Supabase.
+     */
+    private function codigoErrorPostgres(array $res): ?string
+    {
     $esCodigoValido = static function (string $codigo): bool {
         return preg_match(
             '/^(?:[0-9A-Z]{5}|PGRST[0-9]{3})$/i',
@@ -232,11 +233,16 @@ private function responderErrorIntegridadPostgres(
                 $mensaje = 'No se puede desactivar esta entidad porque todavía tiene asignaciones docentes activas.';
                 break;
 
+            case 'ck_aula_sin_secciones_asignadas':
+                $mensaje = 'No se puede desactivar el aula porque está asignada a una sección. Primero debe asignarse otra aula libre y activa a esa sección.';
+                break;
+
             default:
                 $mensaje = $mensajeIntegridad;
                 break;
         }
     }
+
 
     return $this->logAndRespondError(
         $contexto,
@@ -290,22 +296,41 @@ private function responderErrorIntegridadPostgres(
         ], 400);
     }
 
-    $cedula = trim((string) ($body['cedula'] ?? ''));
+    $camposTextualesObligatorios = ['cedula', 'nombres', 'apellidos'];
+
+    foreach ($camposTextualesObligatorios as $campo) {
+        if (!isset($body[$campo]) || !is_string($body[$campo])) {
+            return Http::json([
+                'mensaje' => "El campo {$campo} es obligatorio y debe ser una cadena de texto.",
+            ], 400);
+        }
+    }
+
+    $camposTextualesOpcionales = ['telefono', 'correo', 'direccion'];
+    $valoresOpcionales = [];
+
+    foreach ($camposTextualesOpcionales as $campo) {
+        if (!array_key_exists($campo, $body) || $body[$campo] === null) {
+            $valoresOpcionales[$campo] = null;
+            continue;
+        }
+
+        if (!is_string($body[$campo])) {
+            return Http::json([
+                'mensaje' => "El campo {$campo} debe ser una cadena de texto.",
+            ], 400);
+        }
+
+        $valoresOpcionales[$campo] = trim($body[$campo]);
+    }
+
+    $cedula = trim($body['cedula']);
     $idUsuario = $this->enteroPositivo($body['id_usuario'] ?? null);
-    $nombres = trim((string) ($body['nombres'] ?? ''));
-    $apellidos = trim((string) ($body['apellidos'] ?? ''));
-
-    $telefono = isset($body['telefono'])
-        ? trim((string) $body['telefono'])
-        : null;
-
-    $correo = isset($body['correo'])
-        ? trim((string) $body['correo'])
-        : null;
-
-    $direccion = isset($body['direccion'])
-        ? trim((string) $body['direccion'])
-        : null;
+    $nombres = trim($body['nombres']);
+    $apellidos = trim($body['apellidos']);
+    $telefono = $valoresOpcionales['telefono'];
+    $correo = $valoresOpcionales['correo'];
+    $direccion = $valoresOpcionales['direccion'];
 
     $estado = $this->normalizarEstadoBool($body['estado'] ?? true);
 
@@ -998,7 +1023,7 @@ public function actualizarDocente(array $req): array
             'asignacion' => $asignacion,
         ], 201);
     }
- 
+
 public function actualizarAsignacion(array $req): array
 {
     if ($err = $this->asegurarDb()) {
@@ -1197,7 +1222,7 @@ public function actualizarAsignacion(array $req): array
 }
 
 
-    
+
 public function cambiarEstadoAsignacion(array $req): array
 {
     if ($err = $this->asegurarDb()) {
@@ -1802,13 +1827,16 @@ $decision = strtoupper(trim($estadoSolicitud));
     }
 
     foreach ($camposRequeridos as $campo) {
-        if (
-            !isset($body[$campo])
-            || !is_scalar($body[$campo])
-            || trim((string) $body[$campo]) === ''
-        ) {
+        $esNombreGrado = $tabla === 'grados' && $campo === 'nombre_grado';
+        $valor = $body[$campo] ?? null;
+
+        $tipoValido = $esNombreGrado
+            ? (is_string($valor) || is_int($valor) || is_float($valor))
+            : is_string($valor);
+
+        if (!$tipoValido || trim((string) $valor) === '') {
             return Http::json([
-                'mensaje' => "El campo {$campo} es obligatorio.",
+                'mensaje' => "El campo {$campo} es obligatorio y no tiene un formato válido.",
             ], 400);
         }
     }
@@ -1820,18 +1848,8 @@ $decision = strtoupper(trim($estadoSolicitud));
             continue;
         }
 
-        if (!is_scalar($body[$campo])) {
-            return Http::json([
-                'mensaje' => "El campo {$campo} no es válido.",
-            ], 400);
-        }
-
-        $valor = is_string($body[$campo])
-            ? trim($body[$campo])
-            : $body[$campo];
-
         if ($campo === 'estado') {
-            $estado = $this->normalizarEstadoBool($valor);
+            $estado = $this->normalizarEstadoBool($body[$campo]);
 
             if ($estado === null) {
                 return Http::json([
@@ -1839,8 +1857,25 @@ $decision = strtoupper(trim($estadoSolicitud));
                 ], 400);
             }
 
-            $valor = $estado;
+            $registro[$campo] = $estado;
+            continue;
         }
+
+        // El nombre del grado admite valores numéricos para validar 1 a 6.
+        $esNombreGrado = $tabla === 'grados' && $campo === 'nombre_grado';
+        $tipoValido = $esNombreGrado
+            ? (is_string($body[$campo]) || is_int($body[$campo]) || is_float($body[$campo]))
+            : is_string($body[$campo]);
+
+        if (!$tipoValido) {
+            return Http::json([
+                'mensaje' => "El campo {$campo} debe tener un tipo de dato válido.",
+            ], 400);
+        }
+
+        $valor = is_string($body[$campo])
+            ? trim($body[$campo])
+            : $body[$campo];
 
         $registro[$campo] = $valor;
     }

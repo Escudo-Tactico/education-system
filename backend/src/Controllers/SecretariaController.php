@@ -30,7 +30,23 @@ final class SecretariaController extends BaseController
 
     private function normalizarEstadoBool(mixed $valor): ?bool
     {
-        $texto = strtolower(trim((string) $valor));
+        if (is_bool($valor)) {
+            return $valor;
+        }
+
+        if (is_int($valor)) {
+            return match ($valor) {
+                1 => true,
+                0 => false,
+                default => null,
+            };
+        }
+
+        if (!is_string($valor)) {
+            return null;
+        }
+
+        $texto = strtolower(trim($valor));
 
         if (in_array($texto, ['1', 'true', 'activo', 'activa', 'si', 'yes'], true)) {
             return true;
@@ -41,6 +57,210 @@ final class SecretariaController extends BaseController
         }
 
         return null;
+    }
+
+    private function normalizarCapacidadSeccion(mixed $valor): ?int
+    {
+        if (is_int($valor)) {
+            return $valor >= 0 && $valor <= 30 ? $valor : null;
+        }
+
+        if (
+            !is_string($valor)
+            || !preg_match('/^(0|[1-9]\d*)$/', trim($valor))
+        ) {
+            return null;
+        }
+
+        $capacidad = (int) trim($valor);
+
+        return $capacidad >= 0 && $capacidad <= 30
+            ? $capacidad
+            : null;
+    }
+
+    /**
+     * Extrae el SQLSTATE, la restricción y la columna del error de PostgREST.
+     * PostgREST no siempre incluye constraint/column como propiedades; por eso
+     * también se inspeccionan message, details y hint cuando están disponibles.
+     *
+     * @return array{codigo:?string, restriccion:?string, columna:?string, texto:string}
+     */
+    private function codigoErrorSeccion(array $res): array
+    {
+        $fuentes = [];
+        $pendientes = [$res['error'] ?? ($res['data'] ?? null)];
+
+        while ($pendientes !== []) {
+            $fuente = array_pop($pendientes);
+
+            if (is_array($fuente)) {
+                foreach (['code', 'constraint', 'constraint_name', 'column', 'column_name', 'message', 'details', 'hint'] as $clave) {
+                    if (isset($fuente[$clave]) && (is_string($fuente[$clave]) || is_numeric($fuente[$clave]))) {
+                        $fuentes[] = (string) $fuente[$clave];
+                    }
+                }
+
+                foreach ($fuente as $valor) {
+                    if (is_array($valor)) {
+                        $pendientes[] = $valor;
+                    } elseif (is_string($valor)) {
+                        $json = json_decode($valor, true);
+                        if (is_array($json)) {
+                            $pendientes[] = $json;
+                        } else {
+                            $fuentes[] = $valor;
+                        }
+                    }
+                }
+
+                continue;
+            }
+
+            if (is_string($fuente)) {
+                $json = json_decode($fuente, true);
+                if (is_array($json)) {
+                    $pendientes[] = $json;
+                } else {
+                    $fuentes[] = $fuente;
+                }
+            }
+        }
+
+        $texto = implode(' ', array_unique($fuentes));
+        $codigo = null;
+        $restriccion = null;
+        $columna = null;
+
+        if (preg_match('/\b(23505|23514|23503|23502)\b/', $texto, $coincidencia)) {
+            $codigo = $coincidencia[1];
+        }
+
+        if (preg_match('/\b(?:constraint|constraint_name)\s*[=:]\s*["\']?([a-zA-Z0-9_]+)["\']?/i', $texto, $coincidencia)) {
+            $restriccion = $coincidencia[1];
+        }
+
+        $restriccionesConocidas = [
+            'uq_secciones_aula_exclusiva',
+            'ck_seccion_aula_activa',
+            'fk_secciones_aula',
+            'Secciones_id_grado_fkey',
+            'ck_secciones_capacidad_no_menor_que_activas',
+            'ck_aula_sin_secciones_asignadas',
+            'ck_entidad_sin_asignaciones_activas',
+        ];
+
+        if ($restriccion === null) {
+            foreach ($restriccionesConocidas as $nombre) {
+                if (stripos($texto, $nombre) !== false) {
+                    $restriccion = $nombre;
+                    break;
+                }
+            }
+        }
+
+        if (preg_match('/\b(?:column|column_name)\s*[=:]\s*["\']?([a-zA-Z0-9_]+)["\']?/i', $texto, $coincidencia)) {
+            $columna = $coincidencia[1];
+        } elseif (preg_match('/\bcolumn\s+["\']?([a-zA-Z0-9_]+)["\']?\s+.*\bnull/i', $texto, $coincidencia)) {
+            $columna = $coincidencia[1];
+        }
+
+        return [
+            'codigo' => $codigo,
+            'restriccion' => $restriccion,
+            'columna' => $columna,
+            'texto' => $texto,
+        ];
+    }
+
+    private function responderErrorSeccion(
+        string $contexto,
+        array $res,
+        string $mensaje
+    ): array {
+        $detalle = $this->codigoErrorSeccion($res);
+        $codigo = $detalle['codigo'];
+        $restriccion = $detalle['restriccion'];
+        $columna = $detalle['columna'];
+
+        if ($restriccion === 'uq_secciones_aula_exclusiva') {
+            return Http::json([
+                'mensaje' => 'El aula seleccionada ya está asignada a otra sección. Selecciona un aula libre.',
+            ], 409);
+        }
+
+        if ($codigo === '23505') {
+            return Http::json([
+                'mensaje' => 'La operación genera un registro duplicado. Verifica los datos e inténtalo nuevamente.',
+            ], 409);
+        }
+
+        if ($restriccion === 'ck_seccion_aula_activa') {
+            return Http::json([
+                'mensaje' => 'No se puede asignar una sección a un aula inactiva. Selecciona un aula activa.',
+            ], 409);
+        }
+
+        if ($restriccion === 'ck_secciones_capacidad_no_menor_que_activas') {
+            return Http::json([
+                'mensaje' => 'No se puede reducir la capacidad por debajo de la cantidad de inscripciones activas.',
+            ], 409);
+        }
+
+        if ($restriccion === 'ck_aula_sin_secciones_asignadas') {
+            return Http::json([
+                'mensaje' => 'No se puede desactivar un aula mientras esté asignada a una sección. Primero asigna otra aula libre y activa.',
+            ], 409);
+        }
+
+        if ($restriccion === 'ck_entidad_sin_asignaciones_activas') {
+            return Http::json([
+                'mensaje' => 'No se puede desactivar la sección porque todavía tiene asignaciones docentes activas.',
+            ], 409);
+        }
+
+        if ($restriccion === 'fk_secciones_aula') {
+            return Http::json([
+                'mensaje' => 'El aula indicada no existe. Selecciona un aula válida.',
+            ], 400);
+        }
+
+        if ($restriccion === 'Secciones_id_grado_fkey') {
+            return Http::json([
+                'mensaje' => 'El grado indicado no existe. Selecciona un grado válido.',
+            ], 400);
+        }
+
+        if ($codigo === '23502' && ($columna === 'id_aula' || stripos($detalle['texto'], 'id_aula') !== false)) {
+            return Http::json([
+                'mensaje' => 'Toda sección debe tener un aula asignada.',
+            ], 400);
+        }
+
+        if ($codigo === '23503') {
+            return Http::json([
+                'mensaje' => 'El grado o el aula indicados no existen. Verifica los datos seleccionados.',
+            ], 400);
+        }
+
+        if ($codigo === '23502') {
+            return Http::json([
+                'mensaje' => 'Falta un dato obligatorio para registrar o actualizar la sección.',
+            ], 400);
+        }
+
+        if ($codigo === '23514') {
+            return Http::json([
+                'mensaje' => 'La operación no cumple una regla de integridad de la sección. Verifica el aula, el estado y la capacidad.',
+            ], 409);
+        }
+
+        return $this->logAndRespondError(
+            $contexto,
+            $res['error'] ?? 'Error desconocido al guardar la sección.',
+            'No se pudo completar la operación de la sección por un error interno.',
+            500
+        );
     }
 
     private function normalizarEstadoInscripcion(mixed $valor): ?string
@@ -288,28 +508,197 @@ final class SecretariaController extends BaseController
         ], 200);
     }
 
-    public function crearSeccion(array $req): array
-    {
-        if ($err = $this->asegurarDb()) {
-            return $err;
+ public function crearSeccion(array $req): array
+{
+    if ($err = $this->asegurarDb()) {
+        return $err;
+    }
+
+    $body = $req['body'] ?? [];
+
+    if (!is_array($body)) {
+        return Http::json([
+            'mensaje' => 'Los datos de la sección no son válidos.',
+        ], 400);
+    }
+
+    $idGrado = $this->enteroPositivo($body['id_grado'] ?? null);
+    $idAula = $this->enteroPositivo($body['id_aula'] ?? null);
+
+    $nombreSeccion = isset($body['nombre_seccion'])
+        && is_string($body['nombre_seccion'])
+        ? trim($body['nombre_seccion'])
+        : '';
+
+    if (!array_key_exists('capacidad', $body)) {
+        return Http::json([
+            'mensaje' => 'La capacidad de la sección es obligatoria y debe estar entre 0 y 30.',
+        ], 400);
+    }
+
+    $capacidad = $this->normalizarCapacidadSeccion(
+        $body['capacidad']
+    );
+
+    $estado = $this->normalizarEstadoBool($body['estado'] ?? true);
+
+    if (
+        $idGrado === null
+        || $idAula === null
+        || $nombreSeccion === ''
+        || $capacidad === null
+    ) {
+        return Http::json([
+            'mensaje' => 'Grado, aula, nombre de sección y una capacidad entre 0 y 30 son obligatorios.',
+        ], 400);
+    }
+
+    if ($estado === null) {
+        return Http::json([
+            'mensaje' => 'El estado debe ser activo o inactivo.',
+        ], 400);
+    }
+
+    $payload = [
+        'id_grado' => $idGrado,
+        'id_aula' => $idAula,
+        'nombre_seccion' => $nombreSeccion,
+        'capacidad' => $capacidad,
+        'estado' => $estado,
+    ];
+
+    $res = $this->supabase->insert(
+        'secciones',
+        $payload,
+        true
+    );
+
+    if ($res['error'] !== null) {
+        return $this->responderErrorSeccion(
+            'SecretariaController::crearSeccion',
+            $res,
+            'No se pudo registrar la sección. Comprueba que el aula exista, esté activa y no esté asignada a otra sección.'
+        );
+    }
+
+    return Http::json([
+        'mensaje' => 'Sección registrada correctamente.',
+        'seccion' => $res['data'],
+    ], 201);
+}
+
+public function actualizarSeccion(array $req): array
+{
+    if ($err = $this->asegurarDb()) {
+        return $err;
+    }
+
+    $id = $this->enteroPositivo(
+        $req['params']['id'] ?? null
+    );
+
+    if ($id === null) {
+        return Http::json([
+            'mensaje' => 'ID de sección inválido.',
+        ], 400);
+    }
+
+    $body = $req['body'] ?? [];
+
+    if (!is_array($body) || $body === []) {
+        return Http::json([
+            'mensaje' => 'Los datos de actualización de la sección no son válidos.',
+        ], 400);
+    }
+
+    $camposPermitidos = [
+        'id_grado',
+        'capacidad',
+        'id_aula',
+        'nombre_seccion',
+        'estado',
+    ];
+
+    if (array_diff(array_keys($body), $camposPermitidos) !== []) {
+        return Http::json([
+            'mensaje' => 'La petición contiene campos no permitidos.',
+        ], 400);
+    }
+
+    $campos = [];
+
+    /*
+     * Identificadores que deben ser enteros positivos.
+     */
+    foreach (['id_grado', 'id_aula'] as $campo) {
+        if (!array_key_exists($campo, $body)) {
+            continue;
         }
-
-        $body = $req['body'] ?? [];
-
-        $idGrado = $this->enteroPositivo($body['id_grado'] ?? null);
-        $nombreSeccion = trim((string) ($body['nombre_seccion'] ?? ''));
-        $capacidad = $this->enteroPositivo($body['capacidad'] ?? null);
-        $estado = $this->normalizarEstadoBool($body['estado'] ?? true);
 
         if (
-            $idGrado === null
-            || $nombreSeccion === ''
-            || $capacidad === null
+            $campo === 'id_aula'
+            && ($body[$campo] === null || $body[$campo] === '')
         ) {
             return Http::json([
-                'mensaje' => 'Grado, nombre de sección y capacidad positiva son obligatorios.',
+                'mensaje' => 'No se puede quitar el aula de una sección. Debes asignar otra aula disponible.',
             ], 400);
         }
+
+        if ($body[$campo] === null || $body[$campo] === '') {
+            return Http::json([
+                'mensaje' => "El campo {$campo} no puede estar vacío.",
+            ], 400);
+        }
+
+        $valor = $this->enteroPositivo($body[$campo]);
+
+        if ($valor === null) {
+            return Http::json([
+                'mensaje' => "El campo {$campo} debe ser un entero positivo.",
+            ], 400);
+        }
+
+        $campos[$campo] = $valor;
+    }
+
+    /*
+     * Capacidad: admite 0 a 30.
+     * El valor 0 representa capacidad ilimitada.
+     */
+    if (array_key_exists('capacidad', $body)) {
+        $capacidad = $this->normalizarCapacidadSeccion(
+            $body['capacidad']
+        );
+
+        if ($capacidad === null) {
+            return Http::json([
+                'mensaje' => 'La capacidad debe ser un número entero entre 0 y 30. El valor 0 representa capacidad ilimitada.',
+            ], 400);
+        }
+
+        $campos['capacidad'] = $capacidad;
+    }
+
+    if (array_key_exists('nombre_seccion', $body)) {
+        if (!is_string($body['nombre_seccion'])) {
+            return Http::json([
+                'mensaje' => 'El nombre de la sección debe ser una cadena de texto.',
+            ], 400);
+        }
+
+        $nombre = trim($body['nombre_seccion']);
+
+        if ($nombre === '') {
+            return Http::json([
+                'mensaje' => 'El nombre de la sección no puede estar vacío.',
+            ], 400);
+        }
+
+        $campos['nombre_seccion'] = $nombre;
+    }
+
+    if (array_key_exists('estado', $body)) {
+        $estado = $this->normalizarEstadoBool($body['estado']);
 
         if ($estado === null) {
             return Http::json([
@@ -317,136 +706,41 @@ final class SecretariaController extends BaseController
             ], 400);
         }
 
-        $payload = [
-            'id_grado' => $idGrado,
-            'nombre_seccion' => $nombreSeccion,
-            'capacidad' => $capacidad,
-            'estado' => $estado,
-        ];
-
-        if (
-            isset($body['id_aula'])
-            && $body['id_aula'] !== ''
-            && $body['id_aula'] !== null
-        ) {
-            $idAula = $this->enteroPositivo($body['id_aula']);
-
-            if ($idAula === null) {
-                return Http::json([
-                    'mensaje' => 'El aula asignada debe ser un entero positivo.',
-                ], 400);
-            }
-
-            $payload['id_aula'] = $idAula;
-        }
-
-        $res = $this->supabase->insert('secciones', $payload, true);
-
-        if ($res['error'] !== null) {
-            return $this->logAndRespondError(
-                'SecretariaController::crearSeccion',
-                $res['error'],
-                'No se pudo registrar la sección.',
-                400
-            );
-        }
-
-        return Http::json([
-            'mensaje' => 'Sección registrada correctamente.',
-            'seccion' => $res['data'],
-        ], 201);
+        $campos['estado'] = $estado;
     }
 
-    public function actualizarSeccion(array $req): array
-    {
-        if ($err = $this->asegurarDb()) {
-            return $err;
-        }
+    if ($campos === []) {
+        return Http::json([
+            'mensaje' => 'No se enviaron campos válidos para actualizar.',
+        ], 400);
+    }
 
-        $id = $this->enteroPositivo($req['params']['id'] ?? null);
+    $res = $this->supabase->update(
+        'secciones',
+        $campos,
+        ['id_seccion' => "eq.{$id}"],
+        true
+    );
 
-        if ($id === null) {
-            return Http::json([
-                'mensaje' => 'ID de sección inválido.',
-            ], 400);
-        }
-
-        $body = $req['body'] ?? [];
-        $campos = [];
-
-        foreach (['id_grado', 'capacidad', 'id_aula'] as $campoInt) {
-            if (
-                array_key_exists($campoInt, $body)
-                && $body[$campoInt] !== null
-                && $body[$campoInt] !== ''
-            ) {
-                $val = $this->enteroPositivo($body[$campoInt]);
-
-                if ($val === null) {
-                    return Http::json([
-                        'mensaje' => "El campo {$campoInt} debe ser un entero positivo.",
-                    ], 400);
-                }
-
-                $campos[$campoInt] = $val;
-            }
-        }
-
-        if (
-            array_key_exists('nombre_seccion', $body)
-            && $body['nombre_seccion'] !== null
-        ) {
-            $nombre = trim((string) $body['nombre_seccion']);
-
-            if ($nombre === '') {
-                return Http::json([
-                    'mensaje' => 'El nombre de la sección no puede estar vacío.',
-                ], 400);
-            }
-
-            $campos['nombre_seccion'] = $nombre;
-        }
-
-        if (array_key_exists('estado', $body) && $body['estado'] !== null) {
-            $estado = $this->normalizarEstadoBool($body['estado']);
-
-            if ($estado === null) {
-                return Http::json([
-                    'mensaje' => 'El estado debe ser activo o inactivo.',
-                ], 400);
-            }
-
-            $campos['estado'] = $estado;
-        }
-
-        if ($campos === []) {
-            return Http::json([
-                'mensaje' => 'No se enviaron campos válidos para actualizar.',
-            ], 400);
-        }
-
-        $res = $this->supabase->update(
-            'secciones',
-            $campos,
-            ['id_seccion' => "eq.{$id}"],
-            true
+    if ($res['error'] !== null) {
+        return $this->responderErrorSeccion(
+            'SecretariaController::actualizarSeccion',
+            $res,
+            'No se pudo actualizar la sección. Comprueba que el aula nueva exista, esté activa y esté libre, y que la capacidad no sea inferior a las inscripciones activas.'
         );
-
-        if ($res['error'] !== null) {
-            return $this->logAndRespondError(
-                'SecretariaController::actualizarSeccion',
-                $res['error'],
-                'No se pudo actualizar la sección.',
-                400
-            );
-        }
-
-        return Http::json([
-            'mensaje' => 'Sección actualizada correctamente.',
-            'seccion' => $res['data'],
-        ], 200);
     }
 
+    if (empty($res['data'])) {
+        return Http::json([
+            'mensaje' => 'No se encontró la sección que se desea actualizar.',
+        ], 404);
+    }
+
+    return Http::json([
+        'mensaje' => 'Sección actualizada correctamente. Los horarios conservarán automáticamente el aula asignada a la sección.',
+        'seccion' => $res['data'],
+    ], 200);
+}
     public function listarInscripciones(array $req): array
     {
         if ($err = $this->asegurarDb()) {
@@ -2099,13 +2393,27 @@ final class SecretariaController extends BaseController
         ], 400);
     }
 
+    // 3. Comprobar integridad de capacidad.
+    $capacidad = $this->normalizarCapacidadSeccion(
+        $seccion['capacidad'] ?? null
+    );
+
+    if ($capacidad === null) {
+        return $this->logAndRespondError(
+            'SecretariaController::validarReglasInscripcion',
+            'La sección tiene una capacidad nula o fuera del rango permitido de 0 a 30.',
+            'La capacidad configurada para esta sección no es válida. Debe corregirse antes de registrar inscripciones.',
+            500
+        );
+    }
+
     // Una inscripción INACTIVA no consume capacidad
     // ni bloquea otra inscripción.
     if (!$validarDisponibilidad) {
         return null;
     }
 
-    // 3. Comprobar que el estudiante no tenga otra
+    // 4. Comprobar que el estudiante no tenga otra
     // inscripción ACTIVA en el mismo período.
     $dupRes = $this->supabase->select(
         'inscripciones',
@@ -2139,12 +2447,9 @@ final class SecretariaController extends BaseController
         ], 409);
     }
 
-    // 4. Comprobar capacidad. Solo las inscripciones
-    // ACTIVA ocupan un puesto.
-    $capacidad = (int) ($seccion['capacidad'] ?? 0);
-
-    // Una capacidad nula o cero se interpreta como ilimitada,
-    // conservando el comportamiento previo del controlador.
+    // 5. Comprobar capacidad.
+    // Solo las inscripciones ACTIVA ocupan un puesto.
+    // Una capacidad 0 significa ilimitada.
     if ($capacidad > 0) {
         $ocupRes = $this->supabase->select(
             'inscripciones',

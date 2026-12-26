@@ -125,6 +125,31 @@ function crearEntornoSecretaria(array $escenario = []): array
             $method === 'GET'
             && str_ends_with($path, '/secciones')
         ) {
+            // Listado general de secciones (GET /secciones?order=...).
+            // La consulta de inscripción no lleva el parámetro order.
+            if (isset($query['order'])) {
+                if (!empty($escenario['listar_secciones_error'])) {
+                    return [
+                        'data' => null,
+                        'error' => 'Error simulado consultando el listado de secciones.',
+                        'status' => 500,
+                    ];
+                }
+
+                return [
+                    'data' => $escenario['secciones_lista'] ?? [[
+                        'id_seccion' => 5,
+                        'id_grado' => 2,
+                        'nombre_seccion' => 'A',
+                        'capacidad' => 30,
+                        'id_aula' => 1,
+                        'estado' => true,
+                    ]],
+                    'error' => null,
+                    'status' => 200,
+                ];
+            }
+
             if (!empty($escenario['seccion_error'])) {
                 return [
                     'data' => null,
@@ -141,15 +166,101 @@ function crearEntornoSecretaria(array $escenario = []): array
                 ];
             }
 
+            $seccion = [
+                'id_seccion' => $escenario['seccion_id'] ?? 5,
+                'id_grado' => $escenario['seccion_grado'] ?? 2,
+            ];
+
+            // Permite distinguir capacidad NULL de capacidad omitida.
+            // No usar ?? aquí: convertiría NULL en el valor predeterminado 30.
+            if (empty($escenario['capacidad_omitida'])) {
+                $seccion['capacidad'] = array_key_exists(
+                    'capacidad',
+                    $escenario
+                )
+                    ? $escenario['capacidad']
+                    : 30;
+            }
+
             return [
-    'data' => [[
-        'id_seccion' => $escenario['seccion_id'] ?? 5,
-        'id_grado' => $escenario['seccion_grado'] ?? 2,
-        'capacidad' => $escenario['capacidad'] ?? 30,
-    ]],
-    'error' => null,
-    'status' => 200,
-];
+                'data' => [$seccion],
+                'error' => null,
+                'status' => 200,
+            ];
+        }
+
+        /*
+         * ---------------------------------------------------------
+         * CRUD DE SECCIONES: creación y actualización con aula.
+         * ---------------------------------------------------------
+         */
+        if (
+            $method === 'POST'
+            && str_ends_with($path, '/secciones')
+        ) {
+            if (!empty($escenario['crear_seccion_error'])) {
+                return [
+                    'data' => null,
+                    'error' => $escenario['crear_seccion_error'],
+                    'status' => $escenario['crear_seccion_status'] ?? 409,
+                ];
+            }
+
+            if (!empty($escenario['crear_seccion_empty'])) {
+                return [
+                    'data' => [],
+                    'error' => null,
+                    'status' => 201,
+                ];
+            }
+
+            $datos = json_decode($body ?? '{}', true);
+
+            return [
+                'data' => [[
+                    'id_seccion' => 15,
+                    ...(is_array($datos) ? $datos : []),
+                ]],
+                'error' => null,
+                'status' => 201,
+            ];
+        }
+
+        if (
+            $method === 'PATCH'
+            && str_ends_with($path, '/secciones')
+        ) {
+            if (!empty($escenario['actualizar_seccion_error'])) {
+                return [
+                    'data' => null,
+                    'error' => $escenario['actualizar_seccion_error'],
+                    'status' => $escenario['actualizar_seccion_status'] ?? 409,
+                ];
+            }
+
+            if (!empty($escenario['actualizar_seccion_empty'])) {
+                return [
+                    'data' => [],
+                    'error' => null,
+                    'status' => 200,
+                ];
+            }
+
+            $datos = json_decode($body ?? '{}', true);
+
+            return [
+                'data' => [[
+                    'id_seccion' => 5,
+                    'id_grado' => 2,
+                    'nombre_seccion' => 'A',
+                    'capacidad' => 30,
+                    'id_aula' => 1,
+                    'estado' => true,
+                    ...(is_array($datos) ? $datos : []),
+                ]],
+                'error' => null,
+                'status' => 200,
+            ];
         }
 
         /*
@@ -530,6 +641,105 @@ function crearEntornoSecretaria(array $escenario = []): array
 }
 
 /**
+ * Ejecuta el listado de secciones.
+ */
+function ejecutarListadoSeccionesSecretaria(array $escenario = []): array
+{
+    $entorno = crearEntornoSecretaria($escenario);
+
+    $respuesta = $entorno['controller']->listarSecciones([
+        'params' => [],
+        'body' => [],
+        'files' => [],
+    ]);
+
+    return [
+        'respuesta' => $respuesta,
+        'solicitudes' => $entorno['solicitudes'],
+    ];
+}
+
+/**
+ * Ejecuta la creación de una sección.
+ */
+function ejecutarCrearSeccionSecretaria(
+    array $escenario = [],
+    array $body = []
+): array {
+    $entorno = crearEntornoSecretaria($escenario);
+
+    $respuesta = $entorno['controller']->crearSeccion([
+        'params' => [],
+        'body' => $body,
+        'files' => [],
+    ]);
+
+    return [
+        'respuesta' => $respuesta,
+        'solicitudes' => $entorno['solicitudes'],
+    ];
+}
+
+/**
+ * Ejecuta la actualización de una sección.
+ */
+function ejecutarActualizarSeccionSecretaria(
+    array $escenario = [],
+    array $body = [],
+    mixed $id = 5
+): array {
+    $entorno = crearEntornoSecretaria($escenario);
+
+    $respuesta = $entorno['controller']->actualizarSeccion([
+        'params' => ['id' => $id],
+        'body' => $body,
+        'files' => [],
+    ]);
+
+    return [
+        'respuesta' => $respuesta,
+        'solicitudes' => $entorno['solicitudes'],
+    ];
+}
+
+/**
+ * Obtiene el cuerpo JSON enviado en la primera solicitud
+ * de un método y ruta determinados.
+ */
+function cuerpoSolicitudSecretaria(
+    array $solicitudes,
+    string $method,
+    string $sufijoRuta
+): ?array {
+    foreach ($solicitudes as $solicitud) {
+        if (
+            $solicitud['method'] === $method
+            && str_ends_with($solicitud['path'], $sufijoRuta)
+        ) {
+            $datos = json_decode($solicitud['body'] ?? '{}', true);
+
+            if (!is_array($datos)) {
+                return null;
+            }
+
+            /*
+             * SupabaseClient::insert() envuelve cada fila en un arreglo,
+             * incluso cuando se inserta un único registro:
+             * [{"campo": "valor"}]. Para las aserciones del test
+             * necesitamos inspeccionar el primer registro enviado.
+             */
+            if (array_is_list($datos) && isset($datos[0]) && is_array($datos[0])) {
+                return $datos[0];
+            }
+
+            return $datos;
+        }
+    }
+
+    return null;
+}
+
+/**
  * Ejecuta una carga o reemplazo.
  */
 function ejecutarCargaSecretaria(
@@ -739,6 +949,245 @@ Http::enableTestMode();
 $archivosTemporales = [];
 
 try {
+    echo "\n--- Gestión de secciones y asignación obligatoria de aulas ---\n";
+
+    // 1. Listado de secciones.
+    $resultado = ejecutarListadoSeccionesSecretaria();
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 200,
+        'Se pueden listar las secciones con su aula asignada.'
+    );
+
+    $solicitudListado = $resultado['solicitudes'][0] ?? null;
+
+    verificarSecretaria(
+        is_array($solicitudListado)
+            && $solicitudListado['method'] === 'GET'
+            && str_ends_with($solicitudListado['path'], '/secciones'),
+        'El listado consulta la tabla secciones mediante GET.'
+    );
+
+    // 2. Error al consultar el listado.
+    $resultado = ejecutarListadoSeccionesSecretaria([
+        'listar_secciones_error' => true,
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 500,
+        'Se informa el error cuando no se pueden consultar las secciones.'
+    );
+
+    $seccionValida = [
+        'id_grado' => 2,
+        'id_aula' => 1,
+        'nombre_seccion' => 'B',
+        'capacidad' => 30,
+    ];
+
+    // 3. Creación válida con aula obligatoria.
+    $resultado = ejecutarCrearSeccionSecretaria([], $seccionValida);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 201,
+        'Se crea una sección cuando recibe grado, aula, nombre y capacidad válidos.'
+    );
+
+    $payloadSeccion = cuerpoSolicitudSecretaria(
+        $resultado['solicitudes'],
+        'POST',
+        '/secciones'
+    );
+
+    verificarSecretaria(
+        is_array($payloadSeccion)
+            && ($payloadSeccion['id_aula'] ?? null) === 1,
+        'La creación envía obligatoriamente el id_aula seleccionado.'
+    );
+
+    verificarSecretaria(
+        is_array($payloadSeccion)
+            && ($payloadSeccion['capacidad'] ?? null) === 30
+            && ($payloadSeccion['estado'] ?? null) === true,
+        'La creación normaliza capacidad y aplica estado activo por defecto.'
+    );
+
+    // 4. No se permite crear sin id_aula.
+    $sinAula = $seccionValida;
+    unset($sinAula['id_aula']);
+    $resultado = ejecutarCrearSeccionSecretaria([], $sinAula);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 400
+            && $resultado['solicitudes'] === [],
+        'Se rechaza crear una sección sin aula y no se consulta la base de datos.'
+    );
+
+    // 5. Capacidad obligatoria y dentro del rango 0–30.
+    $sinCapacidad = $seccionValida;
+    unset($sinCapacidad['capacidad']);
+    $resultado = ejecutarCrearSeccionSecretaria([], $sinCapacidad);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 400,
+        'Se rechaza crear una sección sin capacidad explícita.'
+    );
+
+    foreach ([null, -1, 31, 1.5, '01', 'abc'] as $capacidadInvalida) {
+        $datos = $seccionValida;
+        $datos['capacidad'] = $capacidadInvalida;
+        $resultado = ejecutarCrearSeccionSecretaria([], $datos);
+
+        verificarSecretaria(
+            estadoRespuestaSecretaria($resultado['respuesta']) === 400
+                && $resultado['solicitudes'] === [],
+            'Se rechaza una capacidad de sección inválida.'
+        );
+    }
+
+    // 6. El valor cero representa capacidad ilimitada.
+    $datosCapacidadIlimitada = $seccionValida;
+    $datosCapacidadIlimitada['capacidad'] = 0;
+    $resultado = ejecutarCrearSeccionSecretaria([], $datosCapacidadIlimitada);
+    $payloadSeccion = cuerpoSolicitudSecretaria(
+        $resultado['solicitudes'],
+        'POST',
+        '/secciones'
+    );
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 201
+            && ($payloadSeccion['capacidad'] ?? null) === 0,
+        'Se permite capacidad 0 como valor ilimitado.'
+    );
+
+    // 7. El motor de base de datos rechaza aula inexistente o inactiva.
+        // 7. El motor de base de datos rechaza aula inexistente o inactiva.
+    $erroresAula = [
+        [
+            'error' => '23503: aula inexistente',
+            'status' => 400,
+            'descripcion' => 'Se rechaza la creación cuando el aula indicada no existe.',
+        ],
+        [
+            'error' => '23514: aula inactiva',
+            'status' => 409,
+            'descripcion' => 'Se rechaza la creación cuando el aula indicada está inactiva.',
+        ],
+    ];
+
+    foreach ($erroresAula as $caso) {
+        $resultado = ejecutarCrearSeccionSecretaria([
+            'crear_seccion_error' => $caso['error'],
+        ], $seccionValida);
+
+        verificarSecretaria(
+            estadoRespuestaSecretaria($resultado['respuesta']) === $caso['status'],
+            $caso['descripcion']
+        );
+    }
+
+    // 8. El índice único impide asignar un aula ya ocupada.
+    $resultado = ejecutarCrearSeccionSecretaria([
+        'crear_seccion_error' => '23505: aula asignada a otra sección',
+    ], $seccionValida);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 409,
+        'Se rechaza crear una sección con un aula que ya pertenece a otra sección.'
+    );
+
+    // 9. Actualización válida para cambiar a un aula libre.
+    $resultado = ejecutarActualizarSeccionSecretaria(
+        [],
+        ['id_aula' => 2]
+    );
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 200,
+        'Se permite cambiar la sección a otra aula libre.'
+    );
+
+    $payloadActualizacion = cuerpoSolicitudSecretaria(
+        $resultado['solicitudes'],
+        'PATCH',
+        '/secciones'
+    );
+
+    verificarSecretaria(
+        is_array($payloadActualizacion)
+            && ($payloadActualizacion['id_aula'] ?? null) === 2,
+        'El cambio de aula envía el nuevo id_aula a la actualización.'
+    );
+
+    // 10. No se puede dejar una sección sin aula.
+    foreach ([null, ''] as $aulaVacia) {
+        $resultado = ejecutarActualizarSeccionSecretaria(
+            [],
+            ['id_aula' => $aulaVacia]
+        );
+
+        verificarSecretaria(
+            estadoRespuestaSecretaria($resultado['respuesta']) === 400
+                && $resultado['solicitudes'] === [],
+            'Se rechaza quitar el aula de una sección.'
+        );
+    }
+
+    // 11. Rechazo de aula ocupada e inactiva al actualizar.
+    foreach ([
+        '23505: aula ocupada',
+        '23514: aula inactiva',
+    ] as $errorAula) {
+        $resultado = ejecutarActualizarSeccionSecretaria(
+            ['actualizar_seccion_error' => $errorAula],
+            ['id_aula' => 3]
+        );
+
+        verificarSecretaria(
+            estadoRespuestaSecretaria($resultado['respuesta']) === 409,
+            'Se rechaza cambiar a un aula ocupada o inactiva.'
+        );
+    }
+
+    // 12. Rechazo de capacidad fuera de rango al actualizar.
+    foreach ([null, -1, 31, 1.5, '01', 'abc'] as $capacidadInvalida) {
+        $resultado = ejecutarActualizarSeccionSecretaria(
+            [],
+            ['capacidad' => $capacidadInvalida]
+        );
+
+        verificarSecretaria(
+            estadoRespuestaSecretaria($resultado['respuesta']) === 400
+                && $resultado['solicitudes'] === [],
+            'Se rechaza actualizar con una capacidad fuera del rango 0–30.'
+        );
+    }
+
+    // 13. El ID de sección debe ser positivo.
+    $resultado = ejecutarActualizarSeccionSecretaria(
+        [],
+        ['id_aula' => 2],
+        0
+    );
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 400
+            && $resultado['solicitudes'] === [],
+        'Se rechaza actualizar una sección con identificador inválido.'
+    );
+
+    // 14. Una actualización válida sin fila devuelta responde 404.
+    $resultado = ejecutarActualizarSeccionSecretaria(
+        ['actualizar_seccion_empty' => true],
+        ['id_aula' => 2]
+    );
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 404,
+        'Se informa cuando no existe la sección que se desea actualizar.'
+    );
+
     echo "\n--- Validación de identificadores y archivos ---\n";
 
     // 1. Identificador inválido.
@@ -1509,6 +1958,88 @@ try {
         'Se rechaza el registro cuando la sección alcanzó su capacidad.'
     );
 
+    // 35.1. Capacidad cero: ilimitada.
+    $resultado = ejecutarRegistroInscripcionSecretaria(
+        [
+            'capacidad' => 0,
+            'ocupadas' => array_fill(0, 50, ['id_inscripcion' => 70]),
+        ]
+    );
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 201,
+        'La capacidad 0 se interpreta como ilimitada.'
+    );
+
+    // 35.2. Capacidad mínima: una plaza disponible.
+    $resultado = ejecutarRegistroInscripcionSecretaria(
+        [
+            'capacidad' => 1,
+            'ocupadas' => [],
+        ]
+    );
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 201,
+        'Se permite registrar cuando la capacidad es 1 y no hay plazas ocupadas.'
+    );
+
+    // 35.3. Capacidad máxima: 29 de 30 plazas ocupadas.
+    $resultado = ejecutarRegistroInscripcionSecretaria(
+        [
+            'capacidad' => 30,
+            'ocupadas' => array_fill(0, 29, ['id_inscripcion' => 71]),
+        ]
+    );
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 201,
+        'Se permite registrar cuando hay 29 de 30 plazas ocupadas.'
+    );
+
+    // 35.4. Capacidad máxima alcanzada: 30 de 30.
+    $resultado = ejecutarRegistroInscripcionSecretaria(
+        [
+            'capacidad' => 30,
+            'ocupadas' => array_fill(0, 30, ['id_inscripcion' => 72]),
+        ]
+    );
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 409,
+        'Se rechaza el registro cuando las 30 plazas están ocupadas.'
+    );
+
+    // 35.5. Capacidad NULL: dato inválido en la sección.
+    $resultado = ejecutarRegistroInscripcionSecretaria(
+        ['capacidad' => null]
+    );
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 500,
+        'Se detecta como error de integridad una capacidad NULL.'
+    );
+
+    // 35.6. Capacidad superior al máximo permitido.
+    $resultado = ejecutarRegistroInscripcionSecretaria(
+        ['capacidad' => 31]
+    );
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 500,
+        'Se detecta como error de integridad una capacidad superior a 30.'
+    );
+
+    // 35.7. Campo capacidad ausente.
+    $resultado = ejecutarRegistroInscripcionSecretaria(
+        ['capacidad_omitida' => true]
+    );
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 500,
+        'Se detecta como error de integridad una sección sin capacidad definida.'
+    );
+
     // 36. Error al consultar la sección.
     $resultado = ejecutarRegistroInscripcionSecretaria(
         ['seccion_error' => true]
@@ -1780,6 +2311,11 @@ try {
     );
 
 } catch (Throwable $e) {
+
+    fwrite(STDERR, "\nARCHIVO DEL ERROR: " . $e->getFile() . "\n");
+    fwrite(STDERR, "LINEA DEL ERROR: " . $e->getLine() . "\n");
+    fwrite(STDERR, "TRAZA:\n" . $e->getTraceAsString() . "\n");
+
     $failures++;
     $checks++;
 

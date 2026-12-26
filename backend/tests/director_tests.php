@@ -1060,6 +1060,217 @@ try {
         )) === 1,
         'Envía una única petición PATCH a asignaturas.'
     );
+    /*
+    |--------------------------------------------------------------------------
+    | 18. GESTIÓN DE AULAS
+    |--------------------------------------------------------------------------
+    */
+
+    echo "\n--- Gestión de aulas ---\n";
+
+    /*
+     * Creación válida: estado se omite para que PostgreSQL aplique
+     * el DEFAULT TRUE configurado en la tabla aulas.
+     */
+    $requests = [];
+    $forcedErrors = [];
+
+    $controller = crearEntornoDirector(
+        [],
+        $requests,
+        $forcedErrors
+    );
+
+    $response = $controller->crearAula([
+        'body' => [
+            'nombre_aula' => 'Aula de prueba',
+        ],
+    ]);
+
+    verificarDirector(
+        estadoHttpDirector($response) === 201,
+        'Crea un aula válida con HTTP 201.'
+    );
+
+    $requestAula = $requests[0] ?? [];
+
+$bodyAula = json_decode(
+    (string) ($requestAula['body'] ?? ''),
+    true
+);
+
+$registroAula = is_array($bodyAula[0] ?? null)
+    ? $bodyAula[0]
+    : $bodyAula;
+
+verificarDirector(
+    strtoupper($requestAula['method'] ?? '') === 'POST'
+    && str_contains($requestAula['url'] ?? '', '/aulas'),
+    'Envía una única petición POST a la tabla aulas.'
+);
+
+verificarDirector(
+    is_array($registroAula)
+    && ($registroAula['nombre_aula'] ?? null) === 'Aula de prueba'
+    && !array_key_exists('estado', $registroAula),
+    'Omite estado al crear un aula para utilizar DEFAULT TRUE de PostgreSQL.'
+);
+
+    /*
+     * Nombre obligatorio.
+     */
+    foreach (
+        [
+            ['body' => []],
+            ['body' => ['nombre_aula' => '']],
+            ['body' => ['nombre_aula' => '   ']],
+        ] as $casoAulaInvalida
+    ) {
+        $requests = [];
+        $forcedErrors = [];
+
+        $controller = crearEntornoDirector(
+            [],
+            $requests,
+            $forcedErrors
+        );
+
+        $response = $controller->crearAula($casoAulaInvalida);
+
+        verificarDirector(
+            estadoHttpDirector($response) === 400,
+            'Rechaza la creación de un aula sin nombre válido.'
+        );
+
+        verificarDirector(
+            $requests === [],
+            'No consulta Supabase cuando el nombre del aula es inválido.'
+        );
+    }
+
+    /*
+     * Campo no permitido.
+     */
+    $requests = [];
+    $forcedErrors = [];
+
+    $controller = crearEntornoDirector(
+        [],
+        $requests,
+        $forcedErrors
+    );
+
+    $response = $controller->crearAula([
+        'body' => [
+            'nombre_aula' => 'Aula de prueba',
+            'id_seccion' => 1,
+        ],
+    ]);
+
+    verificarDirector(
+        estadoHttpDirector($response) === 400,
+        'Rechaza campos no permitidos al crear un aula.'
+    );
+
+    verificarDirector(
+        $requests === [],
+        'No envía campos no permitidos a Supabase.'
+    );
+
+    /*
+     * Identificador inválido al actualizar.
+     */
+    $requests = [];
+    $forcedErrors = [];
+
+    $controller = crearEntornoDirector(
+        [],
+        $requests,
+        $forcedErrors
+    );
+
+    $response = $controller->actualizarAula([
+        'params' => [
+            'id' => '0',
+        ],
+        'body' => [
+            'nombre_aula' => 'Aula actualizada',
+        ],
+    ]);
+
+    verificarDirector(
+        estadoHttpDirector($response) === 400,
+        'Rechaza un identificador inválido al actualizar un aula.'
+    );
+
+    verificarDirector(
+        $requests === [],
+        'No ejecuta PATCH cuando el identificador del aula es inválido.'
+    );
+
+    /*
+     * No se permite desactivar un aula asignada a una sección.
+     * Se simula el SQLSTATE y el nombre real de la restricción.
+     */
+    $requests = [];
+    $forcedErrors = [];
+
+    $controller = crearEntornoDirector(
+        [],
+        $requests,
+        $forcedErrors
+    );
+
+    $mensajeInternoAula = 'No se puede desactivar un aula mientras esté asignada a una sección.';
+    $detalleInternoAula = 'INTERNAL_DATABASE_DETAIL_AULA';
+
+    $forcedErrors['PATCH:aulas'] = [
+        'code' => '23514',
+        'message' => $mensajeInternoAula
+            . ' violates check constraint "ck_aula_sin_secciones_asignadas"',
+        'details' => $detalleInternoAula,
+        'status' => 400,
+    ];
+
+    $response = $controller->actualizarAula([
+        'params' => [
+            'id' => '1',
+        ],
+        'body' => [
+            'estado' => false,
+        ],
+    ]);
+
+    verificarDirector(
+        estadoHttpDirector($response) === 409,
+        'Convierte el bloqueo de desactivación de un aula asignada en HTTP 409.'
+    );
+
+    $cuerpoAula = cuerpoDirector($response);
+
+    verificarDirector(
+        ($cuerpoAula['mensaje'] ?? null)
+            === 'No se puede desactivar el aula porque está asignada a una sección. Primero debe asignarse otra aula libre y activa a esa sección.',
+        'Devuelve el mensaje específico para un aula asignada.'
+    );
+
+    verificarDirector(
+        respuestaNoExponeDirector($response, $mensajeInternoAula)
+        && respuestaNoExponeDirector($response, $detalleInternoAula)
+        && respuestaNoExponeDirector($response, 'ck_aula_sin_secciones_asignadas'),
+        'No expone el mensaje, detalle ni nombre interno de la restricción de PostgreSQL.'
+    );
+
+    verificarDirector(
+        count(array_filter(
+            $requests,
+            static fn (array $request): bool =>
+                strtoupper($request['method'] ?? '') === 'PATCH'
+                && str_contains($request['url'] ?? '', '/aulas')
+        )) === 1,
+        'Envía una única petición PATCH al intentar desactivar el aula.'
+    );
+
     } finally {
     Http::disableTestMode();
 }
