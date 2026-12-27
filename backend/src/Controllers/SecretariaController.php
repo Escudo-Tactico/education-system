@@ -1885,161 +1885,328 @@ public function actualizarSeccion(array $req): array
         ], 200);
     }
 
-    public function crearRepresentante(array $req): array
-    {
-        if ($err = $this->asegurarDb()) {
-            return $err;
-        }
 
-        if (!$this->supabase->hasAdminKey()) {
-            return Http::json([
-                'mensaje' => 'El registro de cuentas de representante requiere configurar SUPABASE_SECRET_KEY en el servidor.',
-            ], 503);
-        }
+public function crearRepresentante(array $req): array
+{
+    if ($err = $this->asegurarDb()) {
+        return $err;
+    }
 
-        $body = $req['body'] ?? [];
+    if (!$this->supabase->hasAdminKey()) {
+        return Http::json([
+            'mensaje' => 'El registro de cuentas de representante requiere configurar SUPABASE_SECRET_KEY en el servidor.',
+        ], 503);
+    }
 
-        $cedula = trim((string) ($body['cedula'] ?? ''));
-        $nombres = trim((string) ($body['nombres'] ?? $body['Nombres'] ?? ''));
-        $apellidos = trim((string) ($body['apellidos'] ?? $body['Apellidos'] ?? ''));
-        $telefono = trim((string) ($body['telefono'] ?? ''));
-        $correo = strtolower(trim((string) ($body['correo'] ?? '')));
-        $direccion = trim((string) ($body['direccion'] ?? ''));
-        $nombreUsuario = trim((string) ($body['nombre_usuario'] ?? ''));
-        $password = (string) ($body['password'] ?? '');
+    $body = $req['body'] ?? [];
 
-        if (
-            $cedula === ''
-            || $nombres === ''
-            || $apellidos === ''
-            || $nombreUsuario === ''
-            || $correo === ''
-            || $password === ''
-        ) {
-            return Http::json([
-                'mensaje' => 'Completa cédula, nombres, apellidos, usuario, correo y contraseña del representante.',
-            ], 400);
-        }
+    $cedula = trim((string) ($body['cedula'] ?? ''));
+    $nombres = trim((string) ($body['nombres'] ?? $body['Nombres'] ?? ''));
+    $apellidos = trim((string) ($body['apellidos'] ?? $body['Apellidos'] ?? ''));
+    $telefono = trim((string) ($body['telefono'] ?? ''));
+    $correo = strtolower(trim((string) ($body['correo'] ?? '')));
+    $direccion = trim((string) ($body['direccion'] ?? ''));
+    $nombreUsuario = trim((string) ($body['nombre_usuario'] ?? ''));
+    $password = (string) ($body['password'] ?? '');
 
-        if (
-            preg_match('/^-\s*\d/', $cedula) === 1
-            || ($telefono !== '' && preg_match('/^-\s*\d/', $telefono) === 1)
-        ) {
-            return Http::json([
-                'mensaje' => 'La cédula y el teléfono no pueden ser negativos.',
-            ], 400);
-        }
+    if (
+        $cedula === ''
+        || $nombres === ''
+        || $apellidos === ''
+        || $nombreUsuario === ''
+        || $correo === ''
+        || $password === ''
+    ) {
+        return Http::json([
+            'mensaje' => 'Completa cédula, nombres, apellidos, usuario, correo y contraseña del representante.',
+        ], 400);
+    }
 
-        if (!filter_var($correo, FILTER_VALIDATE_EMAIL)) {
-            return Http::json([
-                'mensaje' => 'El correo electrónico del representante no es válido.',
-            ], 400);
-        }
+    if (
+        preg_match('/^-\s*\d/', $cedula) === 1
+        || ($telefono !== '' && preg_match('/^-\s*\d/', $telefono) === 1)
+    ) {
+        return Http::json([
+            'mensaje' => 'La cédula y el teléfono no pueden ser negativos.',
+        ], 400);
+    }
 
-        $longitudPassword = function_exists('mb_strlen')
-            ? mb_strlen($password, 'UTF-8')
-            : strlen($password);
+    if (!filter_var($correo, FILTER_VALIDATE_EMAIL)) {
+        return Http::json([
+            'mensaje' => 'El correo electrónico del representante no es válido.',
+        ], 400);
+    }
 
-        if ($longitudPassword < 12) {
-            return Http::json([
-                'mensaje' => 'La contraseña inicial debe tener al menos 12 caracteres.',
-            ], 400);
-        }
+    $longitudPassword = function_exists('mb_strlen')
+        ? mb_strlen($password, 'UTF-8')
+        : strlen($password);
 
-        $rolesRes = $this->supabase->selectPrivileged(
-            'roles',
-            'id_rol,nombre_rol',
-            []
+    if ($longitudPassword < 12) {
+        return Http::json([
+            'mensaje' => 'La contraseña inicial debe tener al menos 12 caracteres.',
+        ], 400);
+    }
+
+    /*
+     * Registra los errores de compensación sin exponer
+     * contraseñas ni otros datos de autenticación.
+     */
+    $registrarFalloCompensacion = static function (
+        string $operacion,
+        string $identificador,
+        mixed $error
+    ): void {
+        error_log(
+            '[SecretariaController::crearRepresentante] '
+            . 'Falló la compensación: '
+            . $operacion
+            . '. Identificador: '
+            . $identificador
+            . '. Error: '
+            . (is_scalar($error) ? (string) $error : 'Error no detallado.')
         );
+    };
 
-        if ($rolesRes['error'] !== null) {
-            return $this->logAndRespondError(
-                'SecretariaController::crearRepresentante',
-                $rolesRes['error'],
-                'No se pudo consultar el rol de Representante.',
-                500
-            );
-        }
-
-        $rolRep = null;
-
-        foreach (($rolesRes['data'] ?? []) as $rol) {
-            if (
-                in_array(
-                    AuthMiddleware::normalizarRol(
-                        (string) ($rol['nombre_rol'] ?? '')
-                    ),
-                    ['representante', 'representantes'],
-                    true
-                )
-            ) {
-                $rolRep = $rol;
-                break;
-            }
-        }
-
-        if (!is_array($rolRep) || empty($rolRep['id_rol'])) {
-            return Http::json([
-                'mensaje' => 'El rol de Representante no está configurado en la tabla roles.',
-            ], 400);
-        }
-
-        $duplicado = $this->supabase->selectPrivileged(
+    /*
+     * Compensación de una creación parcial:
+     * 1. Eliminar el perfil por el UUID Auth.
+     * 2. Eliminar la identidad Auth.
+     *
+     * Se intenta la segunda operación aunque falle la primera.
+     */
+    $compensarPerfilYAuth = function (
+        string $authUserId,
+        string $contexto
+    ) use ($registrarFalloCompensacion): array {
+        $delPerfil = $this->supabase->deletePrivileged(
             'usuarios',
-            'id_usuario',
-            ['correo' => 'eq.' . $correo],
-            ['limit' => 1]
+            ['auth_user_id' => 'eq.' . $authUserId]
         );
 
-        if ($duplicado['error'] !== null) {
-            return $this->logAndRespondError(
-                'SecretariaController::crearRepresentante',
-                $duplicado['error'],
-                'No se pudo validar la disponibilidad del correo.',
-                500
+        $perfilEliminado = ($delPerfil['error'] ?? null) === null;
+
+        if (!$perfilEliminado) {
+            $registrarFalloCompensacion(
+                'eliminar perfil institucional por auth_user_id: '
+                    . $contexto,
+                $authUserId,
+                $delPerfil['error'] ?? 'Respuesta inválida de Supabase.'
             );
         }
 
-        if (!empty($duplicado['data'])) {
-            return Http::json([
-                'mensaje' => 'Ya existe un usuario registrado con ese correo electrónico.',
-            ], 409);
-        }
-
-        $auth = $this->supabase->authAdminCreateUser(
-            $correo,
-            PasswordHasher::toAuthPassword($password),
-            true
+        $delAuth = $this->supabase->authAdminDeleteUser(
+            $authUserId
         );
 
-        if ($auth['error'] !== null || !is_array($auth['data'])) {
-            $status = in_array($auth['status'], [400, 409, 422], true)
-                ? 409
-                : 502;
+        $authEliminado = ($delAuth['error'] ?? null) === null;
 
-            return Http::json([
-                'mensaje' => 'No fue posible crear la identidad de autenticación del representante.',
-            ], $status);
+        if (!$authEliminado) {
+            $registrarFalloCompensacion(
+                'eliminar identidad Auth: ' . $contexto,
+                $authUserId,
+                $delAuth['error'] ?? 'Respuesta inválida de Supabase.'
+            );
         }
 
-        $authUserId = (string) (
-            $auth['data']['id']
-            ?? $auth['data']['user']['id']
-            ?? ''
-        );
+        return [
+            'perfil_eliminado' => $perfilEliminado,
+            'auth_eliminado' => $authEliminado,
+            'completo' => $perfilEliminado && $authEliminado,
+        ];
+    };
 
+    $esUuidValido = static function (string $uuid): bool {
+        return preg_match(
+            '/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i',
+            $uuid
+        ) === 1;
+    };
+
+    /*
+     * ---------------------------------------------------------
+     * VALIDACIÓN DEL ROL REPRESENTANTE
+     * ---------------------------------------------------------
+     */
+
+    $rolesRes = $this->supabase->selectPrivileged(
+        'roles',
+        'id_rol,nombre_rol',
+        []
+    );
+
+    if ($rolesRes['error'] !== null) {
+        return $this->logAndRespondError(
+            'SecretariaController::crearRepresentante',
+            $rolesRes['error'],
+            'No se pudo consultar el rol de Representante.',
+            500
+        );
+    }
+
+    $rolRep = null;
+
+    foreach (($rolesRes['data'] ?? []) as $rol) {
         if (
-            !preg_match(
-                '/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i',
-                $authUserId
+            in_array(
+                AuthMiddleware::normalizarRol(
+                    (string) ($rol['nombre_rol'] ?? '')
+                ),
+                ['representante', 'representantes'],
+                true
             )
         ) {
-            return Http::json([
-                'mensaje' => 'Supabase Auth no devolvió un identificador válido.',
-            ], 502);
+            $rolRep = $rol;
+            break;
+        }
+    }
+
+    if (!is_array($rolRep) || empty($rolRep['id_rol'])) {
+        return Http::json([
+            'mensaje' => 'El rol de Representante no está configurado en la tabla roles.',
+        ], 400);
+    }
+
+    /*
+     * ---------------------------------------------------------
+     * VALIDACIÓN DE CORREO DUPLICADO
+     * ---------------------------------------------------------
+     */
+
+    $duplicado = $this->supabase->selectPrivileged(
+        'usuarios',
+        'id_usuario',
+        ['correo' => 'eq.' . $correo],
+        ['limit' => 1]
+    );
+
+    if ($duplicado['error'] !== null) {
+        return $this->logAndRespondError(
+            'SecretariaController::crearRepresentante',
+            $duplicado['error'],
+            'No se pudo validar la disponibilidad del correo.',
+            500
+        );
+    }
+
+    if (!empty($duplicado['data'])) {
+        return Http::json([
+            'mensaje' => 'Ya existe un usuario registrado con ese correo electrónico.',
+        ], 409);
+    }
+
+    /*
+     * ---------------------------------------------------------
+     * CREACIÓN DE IDENTIDAD SUPABASE AUTH
+     * ---------------------------------------------------------
+     */
+
+    $auth = $this->supabase->authAdminCreateUser(
+        $correo,
+        PasswordHasher::toAuthPassword($password),
+        true
+    );
+
+    $authData = is_array($auth['data'] ?? null)
+        ? $auth['data']
+        : [];
+
+    $authUserId = (string) (
+        $authData['id']
+        ?? $authData['user']['id']
+        ?? ''
+    );
+
+    if (
+        ($auth['error'] ?? null) !== null
+        || !is_array($auth['data'] ?? null)
+    ) {
+        /*
+         * Si Auth devuelve un UUID válido junto con un error,
+         * intentamos eliminar la identidad como compensación.
+         */
+        if ($esUuidValido($authUserId)) {
+            $delAuth = $this->supabase->authAdminDeleteUser(
+                $authUserId
+            );
+
+            if (($delAuth['error'] ?? null) !== null) {
+                $registrarFalloCompensacion(
+                    'eliminar identidad Auth después de un error de creación',
+                    $authUserId,
+                    $delAuth['error']
+                );
+            }
+        } elseif (
+            in_array(
+                (int) ($auth['status'] ?? 0),
+                [0, 408, 429, 500, 502, 503, 504],
+                true
+            )
+        ) {
+            /*
+             * Ante un fallo de transporte o servicio no siempre
+             * podemos asegurar que Auth no haya creado la identidad.
+             */
+            error_log(
+                '[SecretariaController::crearRepresentante] '
+                . 'Resultado incierto al crear identidad Auth. '
+                . 'Se requiere reconciliación. Correo: '
+                . $correo
+                . '. Estado: '
+                . (int) ($auth['status'] ?? 0)
+            );
         }
 
-        $usuarioRes = $this->supabase->insertPrivileged('usuarios', [
+        $status = in_array(
+            (int) ($auth['status'] ?? 0),
+            [400, 409, 422],
+            true
+        )
+            ? 409
+            : 502;
+
+        return Http::json([
+            'mensaje' => 'No fue posible crear la identidad de autenticación del representante.',
+        ], $status);
+    }
+
+    /*
+     * ---------------------------------------------------------
+     * VALIDACIÓN DEL UUID DEVUELTO POR AUTH
+     * ---------------------------------------------------------
+     */
+
+    if (!$esUuidValido($authUserId)) {
+        /*
+         * No intentamos borrar una identidad con un identificador
+         * inválido. SupabaseClient rechaza ese UUID antes de enviar
+         * la solicitud DELETE.
+         *
+         * Se registra el incidente para reconciliación manual.
+         */
+        error_log(
+            '[SecretariaController::crearRepresentante] '
+            . 'Supabase Auth respondió con un UUID inválido. '
+            . 'Se requiere reconciliación manual. Correo: '
+            . $correo
+            . '. Identificador recibido: '
+            . ($authUserId !== '' ? $authUserId : '(vacío)')
+        );
+
+        return Http::json([
+            'mensaje' => 'Supabase Auth no devolvió un identificador válido. La operación requiere revisión administrativa.',
+        ], 502);
+    }
+
+    /*
+     * ---------------------------------------------------------
+     * CREACIÓN DEL PERFIL INSTITUCIONAL
+     * ---------------------------------------------------------
+     */
+
+    $usuarioRes = $this->supabase->insertPrivileged(
+        'usuarios',
+        [
             'id_rol' => $rolRep['id_rol'],
             'nombre_usuario' => $nombreUsuario,
             'correo' => $correo,
@@ -2047,136 +2214,482 @@ public function actualizarSeccion(array $req): array
             'apellidos' => $apellidos,
             'estado' => 1,
             'auth_user_id' => $authUserId,
-        ]);
+        ]
+    );
 
-        if (
-            $usuarioRes['error'] !== null
-            || !is_array($usuarioRes['data'])
-            || empty($usuarioRes['data'][0])
-        ) {
-            $this->supabase->authAdminDeleteUser($authUserId);
 
-            return $this->logAndRespondError(
-                'SecretariaController::crearRepresentante',
-                (string) ($usuarioRes['error'] ?? 'Error creando perfil'),
-                'No se pudo crear el perfil de usuario del representante.',
-                400
-            );
-        }
+    if (
+        ($usuarioRes['error'] ?? null) !== null
+        || !is_array($usuarioRes['data'] ?? null)
+        || empty($usuarioRes['data'][0])
+    ) {
+        /*
+         * La respuesta de inserción puede ser incierta.
+         * Buscamos y eliminamos cualquier perfil asociado al UUID
+         * antes de eliminar la identidad Auth.
+         */
+        $compensacion = $compensarPerfilYAuth(
+            $authUserId,
+            'después de fallar la creación del perfil'
+        );
 
-        $usuarioCreado = $usuarioRes['data'][0];
+        $mensaje = $compensacion['completo']
+            ? 'No se pudo crear el perfil del representante. Se revirtieron los recursos de autenticación y perfil.'
+            : 'No se pudo crear el perfil del representante y la compensación quedó incompleta. Se requiere revisión administrativa.';
 
-        unset($usuarioCreado['auth_user_id']);
+        return $this->logAndRespondError(
+            'SecretariaController::crearRepresentante',
+            (string) (
+                $usuarioRes['error']
+                ?? 'La inserción del perfil no devolvió registros.'
+            ),
+            $mensaje,
+            $compensacion['completo'] ? 400 : 500
+        );
+    }
 
-        $usuarioCreado['nombre_rol'] = $rolRep['nombre_rol'];
 
-        $repRes = $this->supabase->insert('representantes', [
-            'id_usuario' => $usuarioCreado['id_usuario'],
+    $usuarioCreado = $usuarioRes['data'][0];
+
+    $idUsuarioCreado = (int) ($usuarioCreado['id_usuario'] ?? 0);
+
+
+    if ($idUsuarioCreado <= 0) {
+        error_log(
+            '[SecretariaController::crearRepresentante] '
+            . 'La inserción del perfil devolvió un id_usuario inválido. '
+            . 'Se inicia compensación. UUID Auth: '
+            . $authUserId
+        );
+
+        $compensacion = $compensarPerfilYAuth(
+            $authUserId,
+            'después de recibir un id_usuario inválido'
+        );
+
+        return Http::json([
+            'mensaje' => $compensacion['completo']
+                ? 'El perfil institucional devolvió un identificador inválido. Se revirtieron los recursos creados.'
+                : 'El perfil institucional devolvió un identificador inválido y la compensación quedó incompleta. Se requiere revisión administrativa.',
+        ], 500);
+    }
+
+
+    /*
+     * No se devuelve el UUID interno de Supabase Auth al cliente.
+     */
+    unset($usuarioCreado['auth_user_id']);
+
+    $usuarioCreado['nombre_rol'] = $rolRep['nombre_rol'];
+
+    /*
+     * ---------------------------------------------------------
+     * CREACIÓN DEL REGISTRO DE REPRESENTANTE
+     * ---------------------------------------------------------
+     */
+
+    $repRes = $this->supabase->insert(
+        'representantes',
+        [
+            'id_usuario' => $idUsuarioCreado,
             'cedula' => $cedula,
             'nombres' => $nombres,
             'apellidos' => $apellidos,
             'telefono' => $telefono,
             'correo' => $correo,
             'direccion' => $direccion,
-        ], true);
+        ],
+        true
+    );
 
-        if ($repRes['error'] !== null) {
-            $delPerfil = $this->supabase->deletePrivileged(
-                'usuarios',
-                ['id_usuario' => 'eq.' . $usuarioCreado['id_usuario']]
-            );
+    if (($repRes['error'] ?? null) !== null) {
+        /*
+         * PRIMERA COMPENSACIÓN:
+         * eliminar el perfil institucional.
+         */
 
-            if ($delPerfil['error'] !== null) {
-                error_log(
-                    '[SecretariaController::crearRepresentante] '
-                    . 'Falló compensación al eliminar perfil usuario #'
-                    . $usuarioCreado['id_usuario']
-                    . ': '
-                    . $delPerfil['error']
-                );
-            }
+        $delPerfil = $this->supabase->deletePrivileged(
+            'usuarios',
+            ['id_usuario' => 'eq.' . $idUsuarioCreado]
+        );
 
-            $delAuth = $this->supabase->authAdminDeleteUser($authUserId);
-
-            if ($delAuth['error'] !== null) {
-                error_log(
-                    '[SecretariaController::crearRepresentante] '
-                    . 'Falló compensación al eliminar identidad Auth '
-                    . $authUserId
-                    . ': '
-                    . $delAuth['error']
-                );
-            }
-
-            return $this->logAndRespondError(
-                'SecretariaController::crearRepresentante',
-                $repRes['error'],
-                'No se pudo registrar el perfil del representante. La operación fue revertida cuando fue posible.',
-                400
+        if (($delPerfil['error'] ?? null) !== null) {
+            $registrarFalloCompensacion(
+                'eliminar perfil institucional',
+                (string) $idUsuarioCreado,
+                $delPerfil['error']
             );
         }
 
-        return Http::json([
-            'mensaje' => 'Representante registrado correctamente.',
-            'usuario' => $usuarioCreado,
-            'representante' => $repRes['data'],
-        ], 201);
+        /*
+         * SEGUNDA COMPENSACIÓN:
+         * eliminar la identidad Auth.
+         *
+         * Se intenta incluso si falla la eliminación del perfil.
+         * La FK auth_user_id ON DELETE SET NULL permite desvincular
+         * la identidad cuando el perfil todavía existe.
+         */
+
+        $delAuth = $this->supabase->authAdminDeleteUser(
+            $authUserId
+        );
+
+        if (($delAuth['error'] ?? null) !== null) {
+            $registrarFalloCompensacion(
+                'eliminar identidad Auth',
+                $authUserId,
+                $delAuth['error']
+            );
+        }
+
+        return $this->logAndRespondError(
+            'SecretariaController::crearRepresentante',
+            $repRes['error'],
+            'No se pudo registrar el perfil del representante. Se intentó revertir el perfil institucional y la identidad de autenticación.',
+            400
+        );
     }
 
-    public function vincularRepresentante(array $req): array
-    {
-        if ($err = $this->asegurarDb()) {
-            return $err;
-        }
+    /*
+     * ---------------------------------------------------------
+     * OPERACIÓN COMPLETADA
+     * ---------------------------------------------------------
+     */
 
-        $body = $req['body'] ?? [];
+    return Http::json([
+        'mensaje' => 'Representante registrado correctamente.',
+        'usuario' => $usuarioCreado,
+        'representante' => $repRes['data'],
+    ], 201);
+}
 
-        $idEstudiante = $this->enteroPositivo(
-            $body['id_estudiante'] ?? null
+
+public function vincularRepresentante(array $req): array
+{
+    if ($err = $this->asegurarDb()) {
+        return $err;
+    }
+
+    $body = $req['body'] ?? [];
+
+    if (!is_array($body)) {
+        return Http::json([
+            'mensaje' => 'Los datos del vínculo no son válidos.',
+        ], 400);
+    }
+
+    /*
+     * 1. Validar los datos recibidos.
+     */
+    $idEstudiante = $this->enteroPositivo(
+        $body['id_estudiante'] ?? null
+    );
+
+    $idRepresentante = $this->enteroPositivo(
+        $body['id_representante'] ?? null
+    );
+
+    $parentesco = trim(
+        (string) ($body['parentesco'] ?? '')
+    );
+
+    $esPrincipal = filter_var(
+        $body['es_principal'] ?? false,
+        FILTER_VALIDATE_BOOLEAN
+    );
+
+    if (
+        $idEstudiante === null
+        || $idRepresentante === null
+        || $parentesco === ''
+    ) {
+        return Http::json([
+            'mensaje' => 'Estudiante, representante y parentesco son obligatorios.',
+        ], 400);
+    }
+
+    /*
+     * 2. Comprobar que el estudiante exista y esté activo.
+     *
+     * Esta consulta utiliza el JWT de Secretaría y respeta RLS.
+     */
+    $estudianteRes = $this->supabase->select(
+        'estudiantes',
+        'id_estudiante,estado',
+        [
+            'id_estudiante' => 'eq.' . $idEstudiante,
+        ],
+        [
+            'maybeSingle' => true,
+        ]
+    );
+
+    if ($estudianteRes['error'] !== null) {
+        return $this->logAndRespondError(
+            'SecretariaController::vincularRepresentante',
+            $estudianteRes['error'],
+            'No se pudo comprobar el estado del estudiante.',
+            500
+        );
+    }
+
+    $estudiante = $estudianteRes['data'] ?? null;
+
+    if (!is_array($estudiante)) {
+        return Http::json([
+            'mensaje' => 'El estudiante indicado no existe.',
+        ], 404);
+    }
+
+    $estadoEstudiante = $this->normalizarEstadoBool(
+        $estudiante['estado'] ?? null
+    );
+
+    if ($estadoEstudiante === false) {
+        return Http::json([
+            'mensaje' => 'No se puede vincular un representante a un estudiante inactivo.',
+        ], 409);
+    }
+
+    if ($estadoEstudiante !== true) {
+        error_log(
+            '[SecretariaController::vincularRepresentante] '
+            . 'Estado inválido del estudiante #'
+            . $idEstudiante
         );
 
-        $idRepresentante = $this->enteroPositivo(
-            $body['id_representante'] ?? null
+        return Http::json([
+            'mensaje' => 'No se pudo verificar correctamente el estado del estudiante.',
+        ], 500);
+    }
+
+    /*
+     * 3. Comprobar que el representante exista.
+     *
+     * Obtenemos su id_usuario desde la relación institucional.
+     * Nunca utilizamos un id_usuario enviado por el cliente.
+     */
+    $representanteRes = $this->supabase->select(
+        'representantes',
+        'id_representante,id_usuario',
+        [
+            'id_representante' => 'eq.' . $idRepresentante,
+        ],
+        [
+            'maybeSingle' => true,
+        ]
+    );
+
+    if ($representanteRes['error'] !== null) {
+        return $this->logAndRespondError(
+            'SecretariaController::vincularRepresentante',
+            $representanteRes['error'],
+            'No se pudo comprobar el representante.',
+            500
+        );
+    }
+
+    $representante = $representanteRes['data'] ?? null;
+
+    if (!is_array($representante)) {
+        return Http::json([
+            'mensaje' => 'El representante indicado no existe.',
+        ], 404);
+    }
+
+    $idUsuario = $this->enteroPositivo(
+        $representante['id_usuario'] ?? null
+    );
+
+    if ($idUsuario === null) {
+        error_log(
+            '[SecretariaController::vincularRepresentante] '
+            . 'El representante #'
+            . $idRepresentante
+            . ' no tiene un usuario institucional válido.'
         );
 
-        $parentesco = trim((string) ($body['parentesco'] ?? ''));
+        return Http::json([
+            'mensaje' => 'El representante no tiene un usuario institucional válido.',
+        ], 409);
+    }
 
-        $esPrincipal = filter_var(
-            $body['es_principal'] ?? false,
-            FILTER_VALIDATE_BOOLEAN
-        );
+    /*
+     * 4. Comprobar el estado y el rol del usuario institucional.
+     *
+     * Secretaría no tiene acceso RLS a los perfiles de otros usuarios.
+     * Por eso se realiza una consulta administrativa limitada:
+     * solamente se solicitan tres campos y se filtra por el id_usuario
+     * obtenido del registro del representante.
+     */
+    $usuarioRes = $this->supabase->selectPrivileged(
+        'usuarios',
+        'id_usuario,id_rol,estado',
+        [
+            'id_usuario' => 'eq.' . $idUsuario,
+        ],
+        [
+            'maybeSingle' => true,
+        ]
+    );
 
-        if (
-            $idEstudiante === null
-            || $idRepresentante === null
-            || $parentesco === ''
-        ) {
+    if ($usuarioRes['error'] !== null) {
+        if (($usuarioRes['status'] ?? 0) === 503) {
+            error_log(
+                '[SecretariaController::vincularRepresentante] '
+                . 'No está disponible la consulta administrativa del usuario #'
+                . $idUsuario
+                . ': '
+                . $usuarioRes['error']
+            );
+
             return Http::json([
-                'mensaje' => 'Estudiante, representante y parentesco son obligatorios.',
-            ], 400);
+                'mensaje' => 'El servicio de validación institucional no está disponible.',
+            ], 503);
         }
 
-        $res = $this->supabase->insert('estudiante_representante', [
+        return $this->logAndRespondError(
+            'SecretariaController::vincularRepresentante',
+            $usuarioRes['error'],
+            'No se pudo comprobar el usuario institucional del representante.',
+            500
+        );
+    }
+
+    $usuario = $usuarioRes['data'] ?? null;
+
+    if (!is_array($usuario)) {
+        return Http::json([
+            'mensaje' => 'El usuario institucional del representante no existe.',
+        ], 409);
+    }
+
+    $estadoUsuario = $this->normalizarEstadoBool(
+        $usuario['estado'] ?? null
+    );
+
+    if ($estadoUsuario === false) {
+        return Http::json([
+            'mensaje' => 'No se puede vincular un representante cuya cuenta institucional está inactiva.',
+        ], 409);
+    }
+
+    if ($estadoUsuario !== true) {
+        error_log(
+            '[SecretariaController::vincularRepresentante] '
+            . 'Estado inválido del usuario #'
+            . $idUsuario
+        );
+
+        return Http::json([
+            'mensaje' => 'No se pudo verificar correctamente el estado de la cuenta del representante.',
+        ], 500);
+    }
+
+    /*
+     * 5. Comprobar que el usuario tenga un id_rol válido.
+     */
+    $idRol = $this->enteroPositivo(
+        $usuario['id_rol'] ?? null
+    );
+
+    if ($idRol === null) {
+        return Http::json([
+            'mensaje' => 'La cuenta del representante no tiene un rol institucional válido.',
+        ], 409);
+    }
+
+    /*
+     * 6. Consultar el rol vigente directamente en la tabla roles.
+     *
+     * No confiamos en el nombre del rol enviado por el cliente
+     * ni en información almacenada en una sesión anterior.
+     */
+    $rolRes = $this->supabase->selectPrivileged(
+        'roles',
+        'id_rol,nombre_rol',
+        [
+            'id_rol' => 'eq.' . $idRol,
+        ],
+        [
+            'maybeSingle' => true,
+        ]
+    );
+
+    if ($rolRes['error'] !== null) {
+        if (($rolRes['status'] ?? 0) === 503) {
+            error_log(
+                '[SecretariaController::vincularRepresentante] '
+                . 'No está disponible la consulta del rol #'
+                . $idRol
+                . ': '
+                . $rolRes['error']
+            );
+
+            return Http::json([
+                'mensaje' => 'El servicio de validación de roles no está disponible.',
+            ], 503);
+        }
+
+        return $this->logAndRespondError(
+            'SecretariaController::vincularRepresentante',
+            $rolRes['error'],
+            'No se pudo comprobar el rol institucional del representante.',
+            500
+        );
+    }
+
+    $rol = $rolRes['data'] ?? null;
+
+    if (!is_array($rol)) {
+        return Http::json([
+            'mensaje' => 'El rol institucional asignado al representante no existe.',
+        ], 409);
+    }
+
+    $nombreRol = AuthMiddleware::normalizarRol(
+        (string) ($rol['nombre_rol'] ?? '')
+    );
+
+    if (!in_array($nombreRol, ['representante', 'representantes'], true)) {
+        return Http::json([
+            'mensaje' => 'El usuario indicado no tiene actualmente el rol institucional de Representante.',
+        ], 409);
+    }
+
+    /*
+     * 7. Todas las validaciones fueron satisfactorias.
+     * Ahora se puede crear el vínculo.
+     *
+     * La inserción continúa utilizando el JWT de Secretaría
+     * y las políticas RLS existentes.
+     */
+    $res = $this->supabase->insert(
+        'estudiante_representante',
+        [
             'id_estudiante' => $idEstudiante,
             'id_representante' => $idRepresentante,
             'parentesco' => $parentesco,
             'es_principal' => $esPrincipal,
-        ], true);
+        ],
+        true
+    );
 
-        if ($res['error'] !== null) {
-            return $this->logAndRespondError(
-                'SecretariaController::vincularRepresentante',
-                $res['error'],
-                'No se pudo vincular el representante con el estudiante.',
-                400
-            );
-        }
-
-        return Http::json([
-            'mensaje' => 'Representante vinculado correctamente.',
-            'vinculo' => $res['data'],
-        ], 201);
+    if ($res['error'] !== null) {
+        return $this->logAndRespondError(
+            'SecretariaController::vincularRepresentante',
+            $res['error'],
+            'No se pudo vincular el representante con el estudiante.',
+            400
+        );
     }
+
+    return Http::json([
+        'mensaje' => 'Representante vinculado correctamente.',
+        'vinculo' => $res['data'],
+    ], 201);
+}
+
 
     public function listarHorarios(array $req): array
     {

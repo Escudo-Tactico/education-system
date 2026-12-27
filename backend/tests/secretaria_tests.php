@@ -83,12 +83,15 @@ function crearArchivoTemporalSecretaria(int $bytes): string
     return $ruta;
 }
 
+
 /**
  * Entorno simulado de Supabase.
  *
- * Permite probar cargas, reemplazos, eliminaciones, descargas
- * y reglas de inscripción sin ejecutar operaciones reales
- * en la base de datos.
+ * Permite probar:
+ * - Vinculación de representantes.
+ * - Gestión de secciones e inscripciones.
+ * - Cargas, reemplazos y eliminaciones de recaudos.
+ * - Descargas y enlaces firmados.
  */
 function crearEntornoSecretaria(array $escenario = []): array
 {
@@ -115,18 +118,383 @@ function crearEntornoSecretaria(array $escenario = []): array
             'headers' => $headers,
         ];
 
+            /*
+ * ---------------------------------------------------------
+ * CREACIÓN Y COMPENSACIÓN DE REPRESENTANTES
+ * ---------------------------------------------------------
+ */
+
+/*
+ * Crear identidad en Supabase Auth.
+ */
+if (
+    $method === 'POST'
+    && str_ends_with($path, '/auth/v1/admin/users')
+) {
+
+if (!empty($escenario['crear_auth_error_con_uuid'])) {
+    return [
+        'data' => [
+            'id' => '123e4567-e89b-42d3-a456-426614174000',
+            'email' => 'representante@example.com',
+        ],
+        'error' => 'Error simulado después de crear la identidad Auth.',
+        'status' => 500,
+    ];
+}
+
+if (!empty($escenario['crear_auth_error'])) {
+    return [
+        'data' => null,
+        'error' => 'Error simulado creando identidad Auth.',
+        'status' => 500,
+    ];
+}
+
+
+    $uuid = !empty($escenario['crear_auth_uuid_invalido'])
+        ? 'uuid-invalido'
+        : '123e4567-e89b-42d3-a456-426614174000';
+
+    return [
+        'data' => [
+            'id' => $uuid,
+            'email' => 'representante@example.com',
+        ],
+        'error' => null,
+        'status' => 200,
+    ];
+}
+
+/*
+ * Eliminar identidad de Supabase Auth.
+ */
+if (
+    $method === 'DELETE'
+    && str_contains($path, '/auth/v1/admin/users/')
+) {
+    if (!empty($escenario['crear_auth_delete_error'])) {
+        return [
+            'data' => null,
+            'error' => 'Error simulado eliminando identidad Auth.',
+            'status' => 500,
+        ];
+    }
+
+    return [
+        'data' => [],
+        'error' => null,
+        'status' => 200,
+    ];
+}
+
+/*
+ * Insertar perfil institucional.
+ */
+if (
+    $method === 'POST'
+    && str_ends_with($path, '/usuarios')
+) {
+    if (!empty($escenario['crear_usuario_error'])) {
+        return [
+            'data' => null,
+            'error' => 'Error simulado creando perfil institucional.',
+            'status' => 500,
+        ];
+    }
+
+    $datos = json_decode($body ?? '{}', true);
+
+    return [
+        'data' => [[
+            'id_usuario' => !empty($escenario['crear_usuario_id_invalido'])
+                ? 0
+                : 30,
+            ...(is_array($datos) ? $datos : []),
+        ]],
+        'error' => null,
+        'status' => 201,
+    ];
+}
+
+/*
+ * Eliminar perfil institucional.
+ */
+if (
+    $method === 'DELETE'
+    && str_ends_with($path, '/usuarios')
+) {
+    if (!empty($escenario['crear_perfil_delete_error'])) {
+        return [
+            'data' => null,
+            'error' => 'Error simulado eliminando perfil institucional.',
+            'status' => 500,
+        ];
+    }
+
+    return [
+        'data' => [],
+        'error' => null,
+        'status' => 200,
+    ];
+}
+
+/*
+ * Insertar registro de representante.
+ */
+if (
+    $method === 'POST'
+    && str_ends_with($path, '/representantes')
+) {
+    if (!empty($escenario['crear_representante_error'])) {
+        return [
+            'data' => null,
+            'error' => 'Error simulado creando representante.',
+            'status' => 500,
+        ];
+    }
+
+    $datos = json_decode($body ?? '{}', true);
+
+    return [
+        'data' => [[
+            'id_representante' => 40,
+            ...(is_array($datos) ? $datos : []),
+        ]],
+        'error' => null,
+        'status' => 201,
+    ];
+}
+
+        /*
+         * ---------------------------------------------------------
+         * VINCULACIÓN DE REPRESENTANTES
+         * ---------------------------------------------------------
+         */
+
+        if (
+            $method === 'GET'
+            && str_ends_with($path, '/estudiantes')
+        ) {
+            if (!empty($escenario['estudiante_error'])) {
+                return [
+                    'data' => null,
+                    'error' => 'Error simulado consultando estudiante.',
+                    'status' => 500,
+                ];
+            }
+
+            if (!empty($escenario['estudiante_inexistente'])) {
+                return [
+                    'data' => [],
+                    'error' => null,
+                    'status' => 200,
+                ];
+            }
+
+            return [
+                'data' => [[
+                    'id_estudiante' => 7,
+                    'estado' => $escenario['estudiante_estado'] ?? true,
+                ]],
+                'error' => null,
+                'status' => 200,
+            ];
+        }
+
+        if (
+            $method === 'GET'
+            && str_ends_with($path, '/representantes')
+        ) {
+            if (!empty($escenario['representante_error'])) {
+                return [
+                    'data' => null,
+                    'error' => 'Error simulado consultando representante.',
+                    'status' => 500,
+                ];
+            }
+
+            if (!empty($escenario['representante_inexistente'])) {
+                return [
+                    'data' => [],
+                    'error' => null,
+                    'status' => 200,
+                ];
+            }
+
+            return [
+                'data' => [[
+                    'id_representante' => 4,
+                    'id_usuario' => !empty($escenario['representante_sin_usuario'])
+                        ? null
+                        : 20,
+                ]],
+                'error' => null,
+                'status' => 200,
+            ];
+        }
+
+if (
+    $method === 'GET'
+    && str_ends_with($path, '/usuarios')
+) {
+    /*
+     * CREACIÓN DE REPRESENTANTES:
+     * comprobar disponibilidad del correo.
+     */
+    if (isset($query['correo'])) {
+        if (!empty($escenario['crear_usuario_consulta_error'])) {
+            return [
+                'data' => null,
+                'error' => 'Error simulado consultando correo.',
+                'status' => 500,
+            ];
+        }
+
+        if (!empty($escenario['crear_usuario_duplicado'])) {
+            return [
+                'data' => [[
+                    'id_usuario' => 20,
+                ]],
+                'error' => null,
+                'status' => 200,
+            ];
+        }
+
+        return [
+            'data' => [],
+            'error' => null,
+            'status' => 200,
+        ];
+    }
+
+    /*
+     * VINCULACIÓN DE REPRESENTANTES:
+     * conservar los escenarios existentes.
+     */
+    if (!empty($escenario['usuario_error'])) {
+        return [
+            'data' => null,
+            'error' => 'Error simulado consultando usuario.',
+            'status' => 500,
+        ];
+    }
+
+    if (!empty($escenario['usuario_servicio'])) {
+        return [
+            'data' => null,
+            'error' => 'Servicio administrativo no disponible.',
+            'status' => 503,
+        ];
+    }
+
+    if (!empty($escenario['usuario_inexistente'])) {
+        return [
+            'data' => [],
+            'error' => null,
+            'status' => 200,
+        ];
+    }
+
+    return [
+        'data' => [[
+            'id_usuario' => 20,
+            'id_rol' => !empty($escenario['usuario_sin_rol'])
+                ? null
+                : 4,
+            'estado' => $escenario['usuario_estado'] ?? true,
+        ]],
+        'error' => null,
+        'status' => 200,
+    ];
+}
+
+        if (
+            $method === 'GET'
+            && str_ends_with($path, '/roles')
+        ) {
+            if (!empty($escenario['rol_error'])) {
+                return [
+                    'data' => null,
+                    'error' => 'Error simulado consultando rol.',
+                    'status' => 500,
+                ];
+            }
+
+            if (!empty($escenario['rol_servicio'])) {
+                return [
+                    'data' => null,
+                    'error' => 'Servicio administrativo no disponible.',
+                    'status' => 503,
+                ];
+            }
+
+            if (!empty($escenario['rol_inexistente'])) {
+                return [
+                    'data' => [],
+                    'error' => null,
+                    'status' => 200,
+                ];
+            }
+
+            $nombreRol = !empty($escenario['rol_incorrecto'])
+                ? 'DOCENTE'
+                : 'REPRESENTANTE';
+
+            return [
+                'data' => [[
+                    'id_rol' => 4,
+                    'nombre_rol' => $nombreRol,
+                    'nombre' => $nombreRol,
+                ]],
+                'error' => null,
+                'status' => 200,
+            ];
+        }
+
+        if (
+            $method === 'POST'
+            && str_ends_with($path, '/estudiante_representante')
+        ) {
+            if (!empty($escenario['vinculo_error'])) {
+                return [
+                    'data' => null,
+                    'error' => 'Error simulado insertando vínculo.',
+                    'status' => 400,
+                ];
+            }
+
+            if (!empty($escenario['vinculo_duplicado'])) {
+                return [
+                    'data' => null,
+                    'error' => '23505: vínculo duplicado.',
+                    'status' => 409,
+                ];
+            }
+
+            $datos = json_decode($body ?? '{}', true);
+
+            return [
+                'data' => [[
+                    'id_representante_estudiante' => 100,
+                    ...(is_array($datos) ? $datos : []),
+                ]],
+                'error' => null,
+                'status' => 201,
+            ];
+        }
+
         /*
          * ---------------------------------------------------------
          * SECCIONES: validación de existencia y correspondencia
          * entre sección y grado.
          * ---------------------------------------------------------
          */
+
         if (
             $method === 'GET'
             && str_ends_with($path, '/secciones')
         ) {
-            // Listado general de secciones (GET /secciones?order=...).
-            // La consulta de inscripción no lleva el parámetro order.
             if (isset($query['order'])) {
                 if (!empty($escenario['listar_secciones_error'])) {
                     return [
@@ -171,8 +539,6 @@ function crearEntornoSecretaria(array $escenario = []): array
                 'id_grado' => $escenario['seccion_grado'] ?? 2,
             ];
 
-            // Permite distinguir capacidad NULL de capacidad omitida.
-            // No usar ?? aquí: convertiría NULL en el valor predeterminado 30.
             if (empty($escenario['capacidad_omitida'])) {
                 $seccion['capacidad'] = array_key_exists(
                     'capacidad',
@@ -191,9 +557,10 @@ function crearEntornoSecretaria(array $escenario = []): array
 
         /*
          * ---------------------------------------------------------
-         * CRUD DE SECCIONES: creación y actualización con aula.
+         * CRUD DE SECCIONES
          * ---------------------------------------------------------
          */
+
         if (
             $method === 'POST'
             && str_ends_with($path, '/secciones')
@@ -265,12 +632,10 @@ function crearEntornoSecretaria(array $escenario = []): array
 
         /*
          * ---------------------------------------------------------
-         * INSCRIPCIONES: consulta de inscripción actual,
-         * duplicidad, capacidad e inserción/actualización.
+         * INSCRIPCIONES
          * ---------------------------------------------------------
          */
 
-        // Consulta de la inscripción actual para actualizarla.
         if (
             $method === 'GET'
             && str_ends_with($path, '/inscripciones')
@@ -293,21 +658,20 @@ function crearEntornoSecretaria(array $escenario = []): array
             }
 
             return [
-    'data' => [$escenario['inscripcion_actual'] ?? [
-        'id_inscripcion' => 50,
-        'id_estudiante' => 7,
-        'id_periodo' => 2026,
-        'id_grado' => 2,
-        'id_seccion' => 5,
-        'fecha_inscripcion' => '2026-01-15',
-        'estado' => 'ACTIVA',
-    ]],
-    'error' => null,
-    'status' => 200,
-];
+                'data' => [$escenario['inscripcion_actual'] ?? [
+                    'id_inscripcion' => 50,
+                    'id_estudiante' => 7,
+                    'id_periodo' => 2026,
+                    'id_grado' => 2,
+                    'id_seccion' => 5,
+                    'fecha_inscripcion' => '2026-01-15',
+                    'estado' => 'ACTIVA',
+                ]],
+                'error' => null,
+                'status' => 200,
+            ];
         }
 
-        // Consulta de duplicidad: estudiante + período + ACTIVA.
         if (
             $method === 'GET'
             && str_ends_with($path, '/inscripciones')
@@ -334,7 +698,6 @@ function crearEntornoSecretaria(array $escenario = []): array
             ];
         }
 
-        // Consulta de capacidad: sección + período + ACTIVA.
         if (
             $method === 'GET'
             && str_ends_with($path, '/inscripciones')
@@ -365,7 +728,6 @@ function crearEntornoSecretaria(array $escenario = []): array
             ];
         }
 
-        // Inserción de una inscripción.
         if (
             $method === 'POST'
             && str_ends_with($path, '/inscripciones')
@@ -391,14 +753,13 @@ function crearEntornoSecretaria(array $escenario = []): array
             return [
                 'data' => [[
                     'id_inscripcion' => 80,
-                    ... (is_array($datos) ? $datos : []),
+                    ...(is_array($datos) ? $datos : []),
                 ]],
                 'error' => null,
                 'status' => 201,
             ];
         }
 
-        // Actualización de una inscripción.
         if (
             $method === 'PATCH'
             && str_ends_with($path, '/inscripciones')
@@ -420,6 +781,7 @@ function crearEntornoSecretaria(array $escenario = []): array
             }
 
             $datos = json_decode($body ?? '{}', true);
+
             $actual = $escenario['inscripcion_actual'] ?? [
                 'id_inscripcion' => 50,
                 'id_estudiante' => 7,
@@ -442,9 +804,10 @@ function crearEntornoSecretaria(array $escenario = []): array
 
         /*
          * ---------------------------------------------------------
-         * RECAUDOS: consulta del registro existente.
+         * RECAUDOS
          * ---------------------------------------------------------
          */
+
         if (
             $method === 'GET'
             && str_contains($path, '/inscripcion_documentos')
@@ -477,7 +840,12 @@ function crearEntornoSecretaria(array $escenario = []): array
             ];
         }
 
-        // Generación de enlaces firmados en Storage.
+        /*
+         * ---------------------------------------------------------
+         * STORAGE: ENLACES FIRMADOS
+         * ---------------------------------------------------------
+         */
+
         if (
             $method === 'POST'
             && str_contains(
@@ -513,7 +881,12 @@ function crearEntornoSecretaria(array $escenario = []): array
             ];
         }
 
-        // Carga de un archivo en Storage.
+        /*
+         * ---------------------------------------------------------
+         * STORAGE: CARGA DE ARCHIVOS
+         * ---------------------------------------------------------
+         */
+
         if (
             $method === 'POST'
             && str_contains(
@@ -538,7 +911,12 @@ function crearEntornoSecretaria(array $escenario = []): array
             ];
         }
 
-        // Actualización de ruta_archivo.
+        /*
+         * ---------------------------------------------------------
+         * RECAUDOS: ACTUALIZACIÓN DE RUTA
+         * ---------------------------------------------------------
+         */
+
         if (
             $method === 'PATCH'
             && str_contains($path, '/inscripcion_documentos')
@@ -573,7 +951,12 @@ function crearEntornoSecretaria(array $escenario = []): array
             ];
         }
 
-        // Eliminación de objetos en Storage.
+        /*
+         * ---------------------------------------------------------
+         * STORAGE: ELIMINACIÓN DE ARCHIVOS
+         * ---------------------------------------------------------
+         */
+
         if (
             $method === 'DELETE'
             && str_contains(
@@ -586,12 +969,10 @@ function crearEntornoSecretaria(array $escenario = []): array
             $errorEspecifico = false;
 
             foreach ($rutasConError as $rutaConError) {
-                if (str_contains($path, rawurlencode($rutaConError))) {
-                    $errorEspecifico = true;
-                    break;
-                }
-
-                if (str_contains($path, $rutaConError)) {
+                if (
+                    str_contains($path, rawurlencode($rutaConError))
+                    || str_contains($path, $rutaConError)
+                ) {
                     $errorEspecifico = true;
                     break;
                 }
@@ -637,6 +1018,71 @@ function crearEntornoSecretaria(array $escenario = []): array
         'controller' => $controller,
         'supabase' => $supabase,
         'solicitudes' => &$solicitudes,
+    ];
+}
+
+
+/**
+ * Ejecuta la vinculación de un representante con un estudiante.
+ */
+function ejecutarVinculacionRepresentanteSecretaria(
+    array $escenario = [],
+    mixed $body = null
+): array {
+    $entorno = crearEntornoSecretaria($escenario);
+
+    if ($body === null) {
+        $body = [
+            'id_estudiante' => 7,
+            'id_representante' => 4,
+            'parentesco' => 'Madre',
+            'es_principal' => true,
+        ];
+    }
+
+    $respuesta = $entorno['controller']->vincularRepresentante([
+        'params' => [],
+        'body' => $body,
+        'files' => [],
+    ]);
+
+    return [
+        'respuesta' => $respuesta,
+        'solicitudes' => $entorno['solicitudes'],
+    ];
+}
+
+/**
+ * Ejecuta la creación de un representante.
+ */
+function ejecutarCrearRepresentanteSecretaria(
+    array $escenario = [],
+    ?array $body = null
+): array {
+    $entorno = crearEntornoSecretaria($escenario);
+
+    if ($body === null) {
+        $body = [
+            'cedula' => '12345678',
+            'nombres' => 'Ana',
+            'apellidos' => 'Perez',
+            'telefono' => '04141234567',
+            'correo' => 'representante@example.com',
+            'direccion' => 'Direccion de prueba',
+            'nombre_usuario' => 'ana.perez',
+            'password' => 'PruebaSegura123!',
+        ];
+    }
+
+    $respuesta = $entorno['controller']->crearRepresentante([
+        'params' => [],
+        'body' => $body,
+        'files' => [],
+    ]);
+
+    return [
+        'respuesta' => $respuesta,
+        'solicitudes' => $entorno['solicitudes'],
     ];
 }
 
@@ -1439,7 +1885,6 @@ try {
     );
 
     $huboEliminacion = false;
-
     foreach ($resultado['solicitudes'] as $solicitud) {
         if (
             $solicitud['method'] === 'DELETE'
@@ -2309,6 +2754,739 @@ try {
         estadoRespuestaSecretaria($resultado['respuesta']) === 404,
         'Se rechaza una actualización que no devuelve la inscripción modificada.'
     );
+
+
+    // ============================================================
+    // VINCULACIÓN DE REPRESENTANTES
+    // ============================================================
+
+    // 52. Rechaza un cuerpo que no sea un array.
+    $resultado = ejecutarVinculacionRepresentanteSecretaria(
+        [],
+        'datos-invalidos'
+    );
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 400,
+        '52. Rechaza un cuerpo que no sea un array.'
+    );
+
+    // 53. Rechaza un identificador de estudiante inválido.
+    $resultado = ejecutarVinculacionRepresentanteSecretaria([], [
+        'id_estudiante' => 0,
+        'id_representante' => 4,
+        'parentesco' => 'Madre',
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 400,
+        '53. Rechaza un identificador de estudiante inválido.'
+    );
+
+    // 54. Rechaza un identificador de representante inválido.
+    $resultado = ejecutarVinculacionRepresentanteSecretaria([], [
+        'id_estudiante' => 7,
+        'id_representante' => -4,
+        'parentesco' => 'Madre',
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 400,
+        '54. Rechaza un identificador de representante inválido.'
+    );
+
+    // 55. Rechaza un parentesco vacío.
+    $resultado = ejecutarVinculacionRepresentanteSecretaria([], [
+        'id_estudiante' => 7,
+        'id_representante' => 4,
+        'parentesco' => '   ',
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 400,
+        '55. Rechaza un parentesco vacío.'
+    );
+
+    // 56. No permite vincular un estudiante inexistente.
+    $resultado = ejecutarVinculacionRepresentanteSecretaria([
+        'estudiante_inexistente' => true,
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 404,
+        '56. Rechaza un estudiante inexistente.'
+    );
+
+    // 57. No permite vincular un estudiante inactivo.
+    $resultado = ejecutarVinculacionRepresentanteSecretaria([
+        'estudiante_estado' => false,
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 409,
+        '57. Rechaza un estudiante inactivo.'
+    );
+
+    // 58. Detiene el proceso si falla la consulta del estudiante.
+    $resultado = ejecutarVinculacionRepresentanteSecretaria([
+        'estudiante_error' => true,
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 500,
+        '58. Devuelve error si falla la consulta del estudiante.'
+    );
+
+    // 59. No permite vincular un representante inexistente.
+    $resultado = ejecutarVinculacionRepresentanteSecretaria([
+        'representante_inexistente' => true,
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 404,
+        '59. Rechaza un representante inexistente.'
+    );
+
+    // 60. Rechaza un representante sin usuario institucional.
+    $resultado = ejecutarVinculacionRepresentanteSecretaria([
+        'representante_sin_usuario' => true,
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 409,
+        '60. Rechaza un representante sin usuario institucional.'
+    );
+
+    // 61. Detiene el proceso si falla la consulta del representante.
+    $resultado = ejecutarVinculacionRepresentanteSecretaria([
+        'representante_error' => true,
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 500,
+        '61. Devuelve error si falla la consulta del representante.'
+    );
+
+    // 62. Rechaza un usuario institucional inexistente.
+    $resultado = ejecutarVinculacionRepresentanteSecretaria([
+        'usuario_inexistente' => true,
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 409,
+        '62. Rechaza un usuario institucional inexistente.'
+    );
+
+    // 63. Rechaza una cuenta institucional inactiva.
+    $resultado = ejecutarVinculacionRepresentanteSecretaria([
+        'usuario_estado' => false,
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 409,
+        '63. Rechaza una cuenta institucional inactiva.'
+    );
+
+    // 64. Rechaza un usuario institucional sin rol.
+    $resultado = ejecutarVinculacionRepresentanteSecretaria([
+        'usuario_sin_rol' => true,
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 409,
+        '64. Rechaza un usuario institucional sin rol válido.'
+    );
+
+    // 65. Devuelve error si falla la consulta administrativa del usuario.
+    $resultado = ejecutarVinculacionRepresentanteSecretaria([
+        'usuario_error' => true,
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 500,
+        '65. Devuelve error ante un fallo de consulta del usuario.'
+    );
+
+    // 66. Devuelve 503 si el servicio administrativo del usuario no está disponible.
+    $resultado = ejecutarVinculacionRepresentanteSecretaria([
+        'usuario_servicio' => true,
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 503,
+        '66. Devuelve 503 si no está disponible el servicio de usuarios.'
+    );
+
+    // 67. Rechaza un rol institucional inexistente.
+    $resultado = ejecutarVinculacionRepresentanteSecretaria([
+        'rol_inexistente' => true,
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 409,
+        '67. Rechaza un rol institucional inexistente.'
+    );
+
+    // 68. Rechaza un usuario cuyo rol vigente no sea Representante.
+    $resultado = ejecutarVinculacionRepresentanteSecretaria([
+        'rol_incorrecto' => true,
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 409,
+        '68. Rechaza un usuario con rol institucional incorrecto.'
+    );
+
+    // 69. Devuelve error si falla la consulta del rol.
+    $resultado = ejecutarVinculacionRepresentanteSecretaria([
+        'rol_error' => true,
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 500,
+        '69. Devuelve error ante un fallo de consulta del rol.'
+    );
+
+    // 70. Devuelve 503 si el servicio de roles no está disponible.
+    $resultado = ejecutarVinculacionRepresentanteSecretaria([
+        'rol_servicio' => true,
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 503,
+        '70. Devuelve 503 si no está disponible el servicio de roles.'
+    );
+
+    // 71. Devuelve error si falla la inserción del vínculo.
+    $resultado = ejecutarVinculacionRepresentanteSecretaria([
+        'vinculo_error' => true,
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 400,
+        '71. Devuelve error si falla la inserción del vínculo.'
+    );
+
+    // 72. Rechaza un vínculo duplicado.
+    $resultado = ejecutarVinculacionRepresentanteSecretaria([
+        'vinculo_duplicado' => true,
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 400,
+        '72. Rechaza un vínculo duplicado cuando la inserción falla.'
+    );
+
+    // 73. Comprueba que una vinculación válida se complete.
+    $resultado = ejecutarVinculacionRepresentanteSecretaria();
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 201,
+        '73. Crea correctamente un vínculo válido.'
+    );
+
+        // 74. Comprueba que la inserción use los identificadores validados
+    //     y no acepte un id_usuario proporcionado por el cliente.
+    $resultado = ejecutarVinculacionRepresentanteSecretaria([], [
+        'id_estudiante' => 7,
+        'id_representante' => 4,
+        'parentesco' => 'Madre',
+        'es_principal' => true,
+        'id_usuario' => 99999,
+        'id_rol' => 99999,
+    ]);
+
+    $insercionesVinculo = array_values(array_filter(
+        $resultado['solicitudes'],
+        static fn (array $solicitud): bool =>
+            ($solicitud['method'] ?? '') === 'POST'
+            && str_contains(
+                (string) ($solicitud['path'] ?? ''),
+                'estudiante_representante'
+            )
+    ));
+
+       $bodyInsercion = [];
+
+    if (isset($insercionesVinculo[0]['body'])) {
+        $bodyDecodificado = json_decode(
+            (string) $insercionesVinculo[0]['body'],
+            true
+        );
+
+        if (
+            is_array($bodyDecodificado)
+            && isset($bodyDecodificado[0])
+            && is_array($bodyDecodificado[0])
+        ) {
+            $bodyInsercion = $bodyDecodificado[0];
+        }
+    }
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 201
+        && count($insercionesVinculo) === 1
+        && ($bodyInsercion['id_estudiante'] ?? null) === 7
+        && ($bodyInsercion['id_representante'] ?? null) === 4
+        && !array_key_exists('id_usuario', $bodyInsercion)
+        && !array_key_exists('id_rol', $bodyInsercion),
+        '74. La inserción utiliza los identificadores validados y no datos institucionales del cliente.'
+    );
+
+    // 75. Comprueba que una vinculación rechazada durante las validaciones
+    //     no llegue a insertar registros.
+    $resultado = ejecutarVinculacionRepresentanteSecretaria([
+        'usuario_estado' => false,
+    ]);
+
+    $insercionesRechazadas = array_values(array_filter(
+        $resultado['solicitudes'],
+        static fn (array $solicitud): bool =>
+            ($solicitud['method'] ?? '') === 'POST'
+            && str_contains(
+                (string) ($solicitud['path'] ?? ''),
+                'estudiante_representante'
+            )
+    ));
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 409
+        && count($insercionesRechazadas) === 0,
+        '75. No inserta el vínculo cuando el usuario institucional está inactivo.'
+    );
+
+        /*
+     * ---------------------------------------------------------
+     * CREACIÓN Y COMPENSACIÓN DE REPRESENTANTES
+     * ---------------------------------------------------------
+     */
+
+    // 76. Creación completa de Auth, usuario y representante.
+    $resultado = ejecutarCrearRepresentanteSecretaria();
+
+    $creacionesAuth = array_values(array_filter(
+        $resultado['solicitudes'],
+        static fn (array $s): bool =>
+            ($s['method'] ?? '') === 'POST'
+            && str_ends_with(
+                (string) ($s['path'] ?? ''),
+                '/auth/v1/admin/users'
+            )
+    ));
+
+    $creacionesUsuario = array_values(array_filter(
+        $resultado['solicitudes'],
+        static fn (array $s): bool =>
+            ($s['method'] ?? '') === 'POST'
+            && str_ends_with(
+                (string) ($s['path'] ?? ''),
+                '/usuarios'
+            )
+    ));
+
+    $creacionesRepresentante = array_values(array_filter(
+        $resultado['solicitudes'],
+        static fn (array $s): bool =>
+            ($s['method'] ?? '') === 'POST'
+            && str_ends_with(
+                (string) ($s['path'] ?? ''),
+                '/representantes'
+            )
+    ));
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 201
+        && count($creacionesAuth) === 1
+        && count($creacionesUsuario) === 1
+        && count($creacionesRepresentante) === 1,
+        '76. Crea correctamente la identidad Auth, el usuario y el representante.'
+    );
+
+    // 77. Rechaza un correo duplicado antes de crear identidad Auth.
+    $resultado = ejecutarCrearRepresentanteSecretaria([
+        'crear_usuario_duplicado' => true,
+    ]);
+
+    $creacionesAuth = array_values(array_filter(
+        $resultado['solicitudes'],
+        static fn (array $s): bool =>
+            ($s['method'] ?? '') === 'POST'
+            && str_ends_with(
+                (string) ($s['path'] ?? ''),
+                '/auth/v1/admin/users'
+            )
+    ));
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 409
+        && count($creacionesAuth) === 0,
+        '77. Rechaza el correo duplicado antes de crear una identidad Auth.'
+    );
+
+    // 78. No intenta eliminar una identidad con UUID inválido.
+    $resultado = ejecutarCrearRepresentanteSecretaria([
+        'crear_auth_uuid_invalido' => true,
+    ]);
+
+    $eliminacionesAuth = array_values(array_filter(
+        $resultado['solicitudes'],
+        static fn (array $s): bool =>
+            ($s['method'] ?? '') === 'DELETE'
+            && str_contains(
+                (string) ($s['path'] ?? ''),
+                '/auth/v1/admin/users/'
+            )
+    ));
+
+    $creacionesUsuario = array_values(array_filter(
+        $resultado['solicitudes'],
+        static fn (array $s): bool =>
+            ($s['method'] ?? '') === 'POST'
+            && str_ends_with(
+                (string) ($s['path'] ?? ''),
+                '/usuarios'
+            )
+    ));
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 502
+        && count($eliminacionesAuth) === 0
+        && count($creacionesUsuario) === 0,
+        '78. Rechaza el UUID inválido sin intentar eliminarlo ni crear el perfil.'
+    );
+
+
+    // 79. Si falla la creación del perfil, elimina primero el perfil parcial por auth_user_id y después Auth.
+    $resultado = ejecutarCrearRepresentanteSecretaria([
+        'crear_usuario_error' => true,
+    ]);
+
+    $eliminacionesPerfil = array_values(array_filter(
+        $resultado['solicitudes'],
+        static fn (array $s): bool =>
+            ($s['method'] ?? '') === 'DELETE'
+            && str_ends_with(
+                (string) ($s['path'] ?? ''),
+                '/usuarios'
+            )
+    ));
+
+    $eliminacionesAuth = array_values(array_filter(
+        $resultado['solicitudes'],
+        static fn (array $s): bool =>
+            ($s['method'] ?? '') === 'DELETE'
+            && str_contains(
+                (string) ($s['path'] ?? ''),
+                '/auth/v1/admin/users/'
+            )
+    ));
+
+    $consultaPerfil = $eliminacionesPerfil[0]['query'] ?? [];
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 400
+        && count($eliminacionesPerfil) === 1
+        && ($consultaPerfil['auth_user_id'] ?? null)
+            === 'eq.123e4567-e89b-42d3-a456-426614174000'
+        && count($eliminacionesAuth) === 1,
+        '79. Elimina el perfil parcial por auth_user_id y después intenta eliminar Auth cuando falla la inserción.'
+    );
+
+    // 80. Si falla la eliminación de Auth, informa que la compensación quedó incompleta.
+    $resultado = ejecutarCrearRepresentanteSecretaria([
+        'crear_usuario_error' => true,
+        'crear_auth_delete_error' => true,
+    ]);
+
+    $eliminacionesPerfil = array_values(array_filter(
+        $resultado['solicitudes'],
+        static fn (array $s): bool =>
+            ($s['method'] ?? '') === 'DELETE'
+            && str_ends_with(
+                (string) ($s['path'] ?? ''),
+                '/usuarios'
+            )
+    ));
+
+    $eliminacionesAuth = array_values(array_filter(
+        $resultado['solicitudes'],
+        static fn (array $s): bool =>
+            ($s['method'] ?? '') === 'DELETE'
+            && str_contains(
+                (string) ($s['path'] ?? ''),
+                '/auth/v1/admin/users/'
+            )
+    ));
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 500
+        && count($eliminacionesPerfil) === 1
+        && count($eliminacionesAuth) === 1,
+        '80. Informa compensación incompleta cuando falla la eliminación de Auth.'
+    );
+
+    // 81. Si el id_usuario es inválido, elimina el perfil por auth_user_id y Auth.
+    $resultado = ejecutarCrearRepresentanteSecretaria([
+        'crear_usuario_id_invalido' => true,
+    ]);
+
+    $eliminacionesPerfil = array_values(array_filter(
+        $resultado['solicitudes'],
+        static fn (array $s): bool =>
+            ($s['method'] ?? '') === 'DELETE'
+            && str_ends_with(
+                (string) ($s['path'] ?? ''),
+                '/usuarios'
+            )
+    ));
+
+    $eliminacionesAuth = array_values(array_filter(
+        $resultado['solicitudes'],
+        static fn (array $s): bool =>
+            ($s['method'] ?? '') === 'DELETE'
+            && str_contains(
+                (string) ($s['path'] ?? ''),
+                '/auth/v1/admin/users/'
+            )
+    ));
+
+    $consultaPerfil = $eliminacionesPerfil[0]['query'] ?? [];
+
+    $indiceDeletePerfil = null;
+    $indiceDeleteAuth = null;
+
+    foreach ($resultado['solicitudes'] as $indice => $solicitud) {
+        if (
+            ($solicitud['method'] ?? '') === 'DELETE'
+            && str_ends_with(
+                (string) ($solicitud['path'] ?? ''),
+                '/usuarios'
+            )
+        ) {
+            $indiceDeletePerfil = $indice;
+        }
+
+        if (
+            ($solicitud['method'] ?? '') === 'DELETE'
+            && str_contains(
+                (string) ($solicitud['path'] ?? ''),
+                '/auth/v1/admin/users/'
+            )
+        ) {
+            $indiceDeleteAuth = $indice;
+        }
+    }
+
+    $creacionesRepresentante = array_values(array_filter(
+        $resultado['solicitudes'],
+        static fn (array $s): bool =>
+            ($s['method'] ?? '') === 'POST'
+            && str_ends_with(
+                (string) ($s['path'] ?? ''),
+                '/representantes'
+            )
+    ));
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 500
+        && count($eliminacionesPerfil) === 1
+        && ($consultaPerfil['auth_user_id'] ?? null)
+            === 'eq.123e4567-e89b-42d3-a456-426614174000'
+        && count($eliminacionesAuth) === 1
+        && $indiceDeletePerfil !== null
+        && $indiceDeleteAuth !== null
+        && $indiceDeletePerfil < $indiceDeleteAuth
+        && count($creacionesRepresentante) === 0,
+        '81. Compensa perfil y Auth en orden cuando el id_usuario devuelto es inválido.'
+    );
+
+
+    // 85. Si falla la eliminación del perfil parcial, igualmente intenta eliminar Auth.
+    $resultado = ejecutarCrearRepresentanteSecretaria([
+        'crear_usuario_error' => true,
+        'crear_perfil_delete_error' => true,
+    ]);
+
+    $eliminacionesPerfil = array_values(array_filter(
+        $resultado['solicitudes'],
+        static fn (array $s): bool =>
+            ($s['method'] ?? '') === 'DELETE'
+            && str_ends_with(
+                (string) ($s['path'] ?? ''),
+                '/usuarios'
+            )
+    ));
+
+    $eliminacionesAuth = array_values(array_filter(
+        $resultado['solicitudes'],
+        static fn (array $s): bool =>
+            ($s['method'] ?? '') === 'DELETE'
+            && str_contains(
+                (string) ($s['path'] ?? ''),
+                '/auth/v1/admin/users/'
+            )
+    ));
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 500
+        && count($eliminacionesPerfil) === 1
+        && count($eliminacionesAuth) === 1,
+        '85. Informa compensación incompleta e intenta eliminar Auth aunque falle la eliminación del perfil parcial.'
+    );
+
+
+    // 82. Si falla el representante, intenta eliminar perfil y Auth.
+    $resultado = ejecutarCrearRepresentanteSecretaria([
+        'crear_representante_error' => true,
+    ]);
+
+    $eliminacionesPerfil = array_values(array_filter(
+        $resultado['solicitudes'],
+        static fn (array $s): bool =>
+            ($s['method'] ?? '') === 'DELETE'
+            && str_ends_with(
+                (string) ($s['path'] ?? ''),
+                '/usuarios'
+            )
+    ));
+
+    $eliminacionesAuth = array_values(array_filter(
+        $resultado['solicitudes'],
+        static fn (array $s): bool =>
+            ($s['method'] ?? '') === 'DELETE'
+            && str_contains(
+                (string) ($s['path'] ?? ''),
+                '/auth/v1/admin/users/'
+            )
+    ));
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 400
+        && count($eliminacionesPerfil) === 1
+        && count($eliminacionesAuth) === 1,
+        '82. Intenta eliminar el perfil y Auth cuando falla la creación del representante.'
+    );
+
+    // 83. Intenta eliminar Auth aunque falle la eliminación del perfil.
+    $resultado = ejecutarCrearRepresentanteSecretaria([
+        'crear_representante_error' => true,
+        'crear_perfil_delete_error' => true,
+    ]);
+
+    $eliminacionesPerfil = array_values(array_filter(
+        $resultado['solicitudes'],
+        static fn (array $s): bool =>
+            ($s['method'] ?? '') === 'DELETE'
+            && str_ends_with(
+                (string) ($s['path'] ?? ''),
+                '/usuarios'
+            )
+    ));
+
+    $eliminacionesAuth = array_values(array_filter(
+        $resultado['solicitudes'],
+        static fn (array $s): bool =>
+            ($s['method'] ?? '') === 'DELETE'
+            && str_contains(
+                (string) ($s['path'] ?? ''),
+                '/auth/v1/admin/users/'
+            )
+    ));
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 400
+        && count($eliminacionesPerfil) === 1
+        && count($eliminacionesAuth) === 1,
+        '83. Intenta eliminar Auth incluso si falla la eliminación del perfil.'
+    );
+
+    // 84. Detecta el fallo de eliminación de Auth tras fallar el representante.
+    $resultado = ejecutarCrearRepresentanteSecretaria([
+        'crear_representante_error' => true,
+        'crear_auth_delete_error' => true,
+    ]);
+
+    $eliminacionesPerfil = array_values(array_filter(
+        $resultado['solicitudes'],
+        static fn (array $s): bool =>
+            ($s['method'] ?? '') === 'DELETE'
+            && str_ends_with(
+                (string) ($s['path'] ?? ''),
+                '/usuarios'
+            )
+    ));
+
+    $eliminacionesAuth = array_values(array_filter(
+        $resultado['solicitudes'],
+        static fn (array $s): bool =>
+            ($s['method'] ?? '') === 'DELETE'
+            && str_contains(
+                (string) ($s['path'] ?? ''),
+                '/auth/v1/admin/users/'
+            )
+    ));
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 400
+        && count($eliminacionesPerfil) === 1
+        && count($eliminacionesAuth) === 1,
+        '84. Ejecuta ambas compensaciones aunque falle la eliminación de Auth.'
+    );
+
+    // 86. Si Auth devuelve error junto con UUID válido, intenta eliminar la identidad.
+    $resultado = ejecutarCrearRepresentanteSecretaria([
+        'crear_auth_error_con_uuid' => true,
+    ]);
+
+    $eliminacionesAuth = array_values(array_filter(
+        $resultado['solicitudes'],
+        static fn (array $s): bool =>
+            ($s['method'] ?? '') === 'DELETE'
+            && str_contains(
+                (string) ($s['path'] ?? ''),
+                '/auth/v1/admin/users/'
+            )
+    ));
+
+    $creacionesUsuario = array_values(array_filter(
+        $resultado['solicitudes'],
+        static fn (array $s): bool =>
+            ($s['method'] ?? '') === 'POST'
+            && str_ends_with(
+                (string) ($s['path'] ?? ''),
+                '/usuarios'
+            )
+    ));
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 502
+        && count($eliminacionesAuth) === 1
+        && count($creacionesUsuario) === 0,
+        '86. Compensa la identidad Auth cuando devuelve un error junto con un UUID válido.'
+    );
+
+    // 87. Conserva el 502 si también falla la compensación de Auth.
+    $resultado = ejecutarCrearRepresentanteSecretaria([
+        'crear_auth_error_con_uuid' => true,
+        'crear_auth_delete_error' => true,
+    ]);
+
+    $eliminacionesAuth = array_values(array_filter(
+        $resultado['solicitudes'],
+        static fn (array $s): bool =>
+            ($s['method'] ?? '') === 'DELETE'
+            && str_contains(
+                (string) ($s['path'] ?? ''),
+                '/auth/v1/admin/users/'
+            )
+    ));
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 502
+        && count($eliminacionesAuth) === 1,
+        '87. Conserva el error 502 y registra el fallo si no puede eliminar la identidad Auth.'
+    );
+
 
 } catch (Throwable $e) {
 
