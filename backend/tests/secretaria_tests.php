@@ -206,12 +206,11 @@ if (
     $datos = json_decode($body ?? '{}', true);
 
     return [
-        'data' => [[
+        'data' => [array_merge([
             'id_usuario' => !empty($escenario['crear_usuario_id_invalido'])
                 ? 0
                 : 30,
-            ...(is_array($datos) ? $datos : []),
-        ]],
+        ], is_array($datos) ? $datos : [])],
         'error' => null,
         'status' => 201,
     ];
@@ -257,10 +256,9 @@ if (
     $datos = json_decode($body ?? '{}', true);
 
     return [
-        'data' => [[
+        'data' => [array_merge([
             'id_representante' => 40,
-            ...(is_array($datos) ? $datos : []),
-        ]],
+        ], is_array($datos) ? $datos : [])],
         'error' => null,
         'status' => 201,
     ];
@@ -296,6 +294,34 @@ if (
                 'data' => [[
                     'id_estudiante' => 7,
                     'estado' => $escenario['estudiante_estado'] ?? true,
+                ]],
+                'error' => null,
+                'status' => 200,
+            ];
+        }
+
+        if (
+            $method === 'GET'
+            && str_ends_with($path, '/periodos_academicos')
+        ) {
+            return [
+                'data' => [[
+                    'id_periodo' => 2026,
+                    'estado' => $escenario['periodo_estado'] ?? true,
+                ]],
+                'error' => null,
+                'status' => 200,
+            ];
+        }
+
+        if (
+            $method === 'GET'
+            && str_ends_with($path, '/grados')
+        ) {
+            return [
+                'data' => [[
+                    'id_grado' => 2,
+                    'estado' => $escenario['grado_estado'] ?? true,
                 ]],
                 'error' => null,
                 'status' => 200,
@@ -475,10 +501,9 @@ if (
             $datos = json_decode($body ?? '{}', true);
 
             return [
-                'data' => [[
+                'data' => [array_merge([
                     'id_representante_estudiante' => 100,
-                    ...(is_array($datos) ? $datos : []),
-                ]],
+                ], is_array($datos) ? $datos : [])],
                 'error' => null,
                 'status' => 201,
             ];
@@ -537,6 +562,7 @@ if (
             $seccion = [
                 'id_seccion' => $escenario['seccion_id'] ?? 5,
                 'id_grado' => $escenario['seccion_grado'] ?? 2,
+                'estado' => $escenario['seccion_estado'] ?? true,
             ];
 
             if (empty($escenario['capacidad_omitida'])) {
@@ -584,10 +610,9 @@ if (
             $datos = json_decode($body ?? '{}', true);
 
             return [
-                'data' => [[
+                'data' => [array_merge([
                     'id_seccion' => 15,
-                    ...(is_array($datos) ? $datos : []),
-                ]],
+                ], is_array($datos) ? $datos : [])],
                 'error' => null,
                 'status' => 201,
             ];
@@ -616,15 +641,14 @@ if (
             $datos = json_decode($body ?? '{}', true);
 
             return [
-                'data' => [[
+                'data' => [array_merge([
                     'id_seccion' => 5,
                     'id_grado' => 2,
                     'nombre_seccion' => 'A',
                     'capacidad' => 30,
                     'id_aula' => 1,
                     'estado' => true,
-                    ...(is_array($datos) ? $datos : []),
-                ]],
+                ], is_array($datos) ? $datos : [])],
                 'error' => null,
                 'status' => 200,
             ];
@@ -751,10 +775,9 @@ if (
             $datos = json_decode($body ?? '{}', true);
 
             return [
-                'data' => [[
+                'data' => [array_merge([
                     'id_inscripcion' => 80,
-                    ...(is_array($datos) ? $datos : []),
-                ]],
+                ], is_array($datos) ? $datos : [])],
                 'error' => null,
                 'status' => 201,
             ];
@@ -793,10 +816,7 @@ if (
             ];
 
             return [
-                'data' => [[
-                    ...$actual,
-                    ...(is_array($datos) ? $datos : []),
-                ]],
+                'data' => [array_merge($actual, is_array($datos) ? $datos : [])],
                 'error' => null,
                 'status' => 200,
             ];

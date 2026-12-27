@@ -612,10 +612,9 @@ echo PHP_EOL . "=== VALIDACIÓN DE CALIFICACIONES ===" . PHP_EOL;
 
 $env = crearEntornoDocente();
 
-$response = $env['controller']->registrarCalificacion([
-    ...$req,
+$response = $env['controller']->registrarCalificacion(array_merge($req, [
     'body' => [],
-]);
+]));
 
 verificarEstadoDocente(
     $response,
@@ -625,12 +624,11 @@ verificarEstadoDocente(
 
 $env = crearEntornoDocente();
 
-$response = $env['controller']->registrarCalificacion([
-    ...$req,
+$response = $env['controller']->registrarCalificacion(array_merge($req, [
     'body' => bodyCalificacionDocente([
         'calificacion' => 'Z',
     ]),
-]);
+]));
 
 verificarEstadoDocente(
     $response,
@@ -640,12 +638,11 @@ verificarEstadoDocente(
 
 $env = crearEntornoDocente();
 
-$response = $env['controller']->registrarCalificacion([
-    ...$req,
+$response = $env['controller']->registrarCalificacion(array_merge($req, [
     'body' => bodyCalificacionDocente([
         'id_estudiante' => -1,
     ]),
-]);
+]));
 
 verificarEstadoDocente(
     $response,
@@ -655,12 +652,11 @@ verificarEstadoDocente(
 
 $env = crearEntornoDocente();
 
-$response = $env['controller']->registrarCalificacion([
-    ...$req,
+$response = $env['controller']->registrarCalificacion(array_merge($req, [
     'body' => bodyCalificacionDocente([
         'actividad' => '',
     ]),
-]);
+]));
 
 verificarEstadoDocente(
     $response,
@@ -943,12 +939,11 @@ echo PHP_EOL . "=== REGISTRO DE CALIFICACIONES ===" . PHP_EOL;
 
 $env = crearEntornoDocente();
 
-$response = $env['controller']->registrarCalificacion([
-    ...$req,
+$response = $env['controller']->registrarCalificacion(array_merge($req, [
     'body' => bodyCalificacionDocente([
         'calificacion' => 'a',
     ]),
-]);
+]));
 
 verificarEstadoDocente(
     $response,
@@ -1008,10 +1003,9 @@ verifyDocente(
 $env = crearEntornoDocente();
 $scenario = 'no_profile';
 
-$response = $env['controller']->registrarCalificacion([
-    ...$req,
+$response = $env['controller']->registrarCalificacion(array_merge($req, [
     'body' => bodyCalificacionDocente(),
-]);
+]));
 
 verificarEstadoDocente(
     $response,
@@ -1023,10 +1017,9 @@ $env = crearEntornoDocente();
 
 $db['asignaciones_docentes'][0]['id_asignatura'] = 2;
 
-$response = $env['controller']->registrarCalificacion([
-    ...$req,
+$response = $env['controller']->registrarCalificacion(array_merge($req, [
     'body' => bodyCalificacionDocente(),
-]);
+]));
 
 verificarEstadoDocente(
     $response,
@@ -1037,10 +1030,9 @@ verificarEstadoDocente(
 $env = crearEntornoDocente();
 $scenario = 'no_inscriptions';
 
-$response = $env['controller']->registrarCalificacion([
-    ...$req,
+$response = $env['controller']->registrarCalificacion(array_merge($req, [
     'body' => bodyCalificacionDocente(),
-]);
+]));
 
 verificarEstadoDocente(
     $response,
@@ -1051,10 +1043,9 @@ verificarEstadoDocente(
 $env = crearEntornoDocente();
 $scenario = 'no_lapso';
 
-$response = $env['controller']->registrarCalificacion([
-    ...$req,
+$response = $env['controller']->registrarCalificacion(array_merge($req, [
     'body' => bodyCalificacionDocente(),
-]);
+]));
 
 verificarEstadoDocente(
     $response,
@@ -1065,10 +1056,9 @@ verificarEstadoDocente(
 $env = crearEntornoDocente();
 $scenario = 'grade_insert_error';
 
-$response = $env['controller']->registrarCalificacion([
-    ...$req,
+$response = $env['controller']->registrarCalificacion(array_merge($req, [
     'body' => bodyCalificacionDocente(),
-]);
+]));
 
 verificarEstadoDocente(
     $response,
@@ -1144,10 +1134,9 @@ echo PHP_EOL . "=== SOLICITAR MODIFICACIÓN ===" . PHP_EOL;
 
 $env = crearEntornoDocente();
 
-$response = $env['controller']->solicitarModificacionNota([
-    ...$req,
+$response = $env['controller']->solicitarModificacionNota(array_merge($req, [
     'body' => [],
-]);
+]));
 
 verificarEstadoDocente(
     $response,
@@ -1157,12 +1146,11 @@ verificarEstadoDocente(
 
 $env = crearEntornoDocente();
 
-$response = $env['controller']->solicitarModificacionNota([
-    ...$req,
+$response = $env['controller']->solicitarModificacionNota(array_merge($req, [
     'body' => bodySolicitudDocente([
         'nota_nueva' => 'Z',
     ]),
-]);
+]));
 
 verificarEstadoDocente(
     $response,
@@ -1172,12 +1160,11 @@ verificarEstadoDocente(
 
 $env = crearEntornoDocente();
 
-$response = $env['controller']->solicitarModificacionNota([
-    ...$req,
+$response = $env['controller']->solicitarModificacionNota(array_merge($req, [
     'body' => bodySolicitudDocente([
         'motivo' => '   ',
     ]),
-]);
+]));
 
 verificarEstadoDocente(
     $response,
@@ -1188,10 +1175,9 @@ verificarEstadoDocente(
 $env = crearEntornoDocente();
 $scenario = 'no_profile';
 
-$response = $env['controller']->solicitarModificacionNota([
-    ...$req,
+$response = $env['controller']->solicitarModificacionNota(array_merge($req, [
     'body' => bodySolicitudDocente(),
-]);
+]));
 
 verificarEstadoDocente(
     $response,
@@ -1201,12 +1187,11 @@ verificarEstadoDocente(
 
 $env = crearEntornoDocente();
 
-$response = $env['controller']->solicitarModificacionNota([
-    ...$req,
+$response = $env['controller']->solicitarModificacionNota(array_merge($req, [
     'body' => bodySolicitudDocente([
         'id_calificacion' => 999,
     ]),
-]);
+]));
 
 verificarEstadoDocente(
     $response,
@@ -1216,12 +1201,11 @@ verificarEstadoDocente(
 
 $env = crearEntornoDocente();
 
-$response = $env['controller']->solicitarModificacionNota([
-    ...$req,
+$response = $env['controller']->solicitarModificacionNota(array_merge($req, [
     'body' => bodySolicitudDocente([
         'nota_nueva' => 'B',
     ]),
-]);
+]));
 
 verificarEstadoDocente(
     $response,
@@ -1231,10 +1215,9 @@ verificarEstadoDocente(
 
 $env = crearEntornoDocente();
 
-$response = $env['controller']->solicitarModificacionNota([
-    ...$req,
+$response = $env['controller']->solicitarModificacionNota(array_merge($req, [
     'body' => bodySolicitudDocente(),
-]);
+]));
 
 verificarEstadoDocente(
     $response,
@@ -1287,10 +1270,9 @@ verifyDocente(
 $env = crearEntornoDocente();
 $scenario = 'request_insert_error';
 
-$response = $env['controller']->solicitarModificacionNota([
-    ...$req,
+$response = $env['controller']->solicitarModificacionNota(array_merge($req, [
     'body' => bodySolicitudDocente(),
-]);
+]));
 
 verificarEstadoDocente(
     $response,
@@ -1363,10 +1345,9 @@ echo PHP_EOL . "=== CREACIÓN DE REPORTES ===" . PHP_EOL;
 
 $env = crearEntornoDocente();
 
-$response = $env['controller']->crearReporteDocente([
-    ...$req,
+$response = $env['controller']->crearReporteDocente(array_merge($req, [
     'body' => [],
-]);
+]));
 
 verificarEstadoDocente(
     $response,
@@ -1376,12 +1357,11 @@ verificarEstadoDocente(
 
 $env = crearEntornoDocente();
 
-$response = $env['controller']->crearReporteDocente([
-    ...$req,
+$response = $env['controller']->crearReporteDocente(array_merge($req, [
     'body' => bodyReporteDocente([
         'id_estudiante' => -1,
     ]),
-]);
+]));
 
 verificarEstadoDocente(
     $response,
@@ -1391,12 +1371,11 @@ verificarEstadoDocente(
 
 $env = crearEntornoDocente();
 
-$response = $env['controller']->crearReporteDocente([
-    ...$req,
+$response = $env['controller']->crearReporteDocente(array_merge($req, [
     'body' => bodyReporteDocente([
         'titulo' => '',
     ]),
-]);
+]));
 
 verificarEstadoDocente(
     $response,
@@ -1406,12 +1385,11 @@ verificarEstadoDocente(
 
 $env = crearEntornoDocente();
 
-$response = $env['controller']->crearReporteDocente([
-    ...$req,
+$response = $env['controller']->crearReporteDocente(array_merge($req, [
     'body' => bodyReporteDocente([
         'comentario' => '',
     ]),
-]);
+]));
 
 verificarEstadoDocente(
     $response,
@@ -1421,12 +1399,11 @@ verificarEstadoDocente(
 
 $env = crearEntornoDocente();
 
-$response = $env['controller']->crearReporteDocente([
-    ...$req,
+$response = $env['controller']->crearReporteDocente(array_merge($req, [
     'body' => bodyReporteDocente([
         'tipo_reporte' => 'tipo_inexistente',
     ]),
-]);
+]));
 
 verificarEstadoDocente(
     $response,
@@ -1437,10 +1414,9 @@ verificarEstadoDocente(
 $env = crearEntornoDocente();
 $scenario = 'no_inscriptions';
 
-$response = $env['controller']->crearReporteDocente([
-    ...$req,
+$response = $env['controller']->crearReporteDocente(array_merge($req, [
     'body' => bodyReporteDocente(),
-]);
+]));
 
 verificarEstadoDocente(
     $response,
@@ -1458,10 +1434,9 @@ echo PHP_EOL . "=== CREACIÓN CORRECTA DE REPORTES ===" . PHP_EOL;
 
 $env = crearEntornoDocente();
 
-$response = $env['controller']->crearReporteDocente([
-    ...$req,
+$response = $env['controller']->crearReporteDocente(array_merge($req, [
     'body' => bodyReporteDocente(),
-]);
+]));
 
 verificarEstadoDocente(
     $response,
@@ -1506,10 +1481,9 @@ verifyDocente(
 $env = crearEntornoDocente();
 $scenario = 'report_insert_error';
 
-$response = $env['controller']->crearReporteDocente([
-    ...$req,
+$response = $env['controller']->crearReporteDocente(array_merge($req, [
     'body' => bodyReporteDocente(),
-]);
+]));
 
 verificarEstadoDocente(
     $response,

@@ -1150,12 +1150,11 @@ echo PHP_EOL . "=== MARCAR REPORTES COMO LEÍDOS ===" . PHP_EOL;
 
 $env = crearEntornoRepresentante();
 
-$response = $env['controller']->marcarReporteLeido([
-    ...$req,
+$response = $env['controller']->marcarReporteLeido(array_merge($req, [
     'params' => [
         'id' => 1,
     ],
-]);
+]));
 
 verificarEstadoRepresentante(
     $response,
@@ -1178,12 +1177,11 @@ verificarRepresentante(
  */
 $env = crearEntornoRepresentante();
 
-$response = $env['controller']->marcarReporteLeido([
-    ...$req,
+$response = $env['controller']->marcarReporteLeido(array_merge($req, [
     'params' => [
         'id' => 3,
     ],
-]);
+]));
 
 verificarEstadoRepresentante(
     $response,
@@ -1201,12 +1199,11 @@ verificarRepresentante(
  */
 $env = crearEntornoRepresentante();
 
-$response = $env['controller']->marcarReporteLeido([
-    ...$req,
+$response = $env['controller']->marcarReporteLeido(array_merge($req, [
     'params' => [
         'id' => 2,
     ],
-]);
+]));
 
 verificarEstadoRepresentante(
     $response,
@@ -1219,12 +1216,11 @@ verificarEstadoRepresentante(
  */
 $env = crearEntornoRepresentante();
 
-$response = $env['controller']->marcarReporteLeido([
-    ...$req,
+$response = $env['controller']->marcarReporteLeido(array_merge($req, [
     'params' => [
         'id' => 'abc',
     ],
-]);
+]));
 
 verificarEstadoRepresentante(
     $response,
@@ -1237,12 +1233,11 @@ verificarEstadoRepresentante(
  */
 $env = crearEntornoRepresentante();
 
-$response = $env['controller']->marcarReporteLeido([
-    ...$req,
+$response = $env['controller']->marcarReporteLeido(array_merge($req, [
     'params' => [
         'id' => 999,
     ],
-]);
+]));
 
 verificarEstadoRepresentante(
     $response,
@@ -1256,12 +1251,11 @@ verificarEstadoRepresentante(
 $env = crearEntornoRepresentante();
 $scenario = 'report_update_error';
 
-$response = $env['controller']->marcarReporteLeido([
-    ...$req,
+$response = $env['controller']->marcarReporteLeido(array_merge($req, [
     'params' => [
         'id' => 1,
     ],
-]);
+]));
 
 verificarEstadoRepresentante(
     $response,
@@ -1430,12 +1424,11 @@ verificarRepresentante(
  */
 $env = crearEntornoRepresentante();
 
-$response = $env['controller']->marcarReporteLeido([
-    ...$req,
+$response = $env['controller']->marcarReporteLeido(array_merge($req, [
     'params' => [
         'id' => 1,
     ],
-]);
+]));
 
 $patchReport = null;
 

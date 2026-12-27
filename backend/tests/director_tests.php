@@ -158,6 +158,9 @@ function invocarMetodoPrivadoDirector(
     $reflection = new ReflectionClass($controller);
     $method = $reflection->getMethod($metodo);
 
+    // PHP 8.0 exige habilitar el acceso a métodos privados para invocarlos.
+    $method->setAccessible(true);
+
     return $method->invokeArgs($controller, $argumentos);
 }
 
