@@ -2866,6 +2866,21 @@ public function vincularRepresentante(array $req): array
         ], 201);
     }
 
+   private function entidadEstaActiva(mixed $estado): bool
+   {
+       if (is_bool($estado)) {
+           return $estado;
+       }
+       if (is_int($estado) || (is_string($estado) && ctype_digit(trim($estado)))) {
+           return (int) trim((string) $estado) === 1;
+       }
+       if (is_string($estado)) {
+           $norm = strtoupper(trim($estado));
+           return in_array($norm, ['ACTIVO', 'ACTIVA', 'TRUE', 'HABILITADO', 'HABILITADA', 'SI', 'SÍ', 'YES'], true);
+       }
+       return false;
+   }
+
    private function validarReglasInscripcion(
     int $idEstudiante,
     int $idPeriodo,
@@ -2877,7 +2892,7 @@ public function vincularRepresentante(array $req): array
     // 1. Comprobar que la sección exista.
     $secRes = $this->supabase->select(
         'secciones',
-        'id_seccion,id_grado,capacidad',
+        'id_seccion,id_grado,capacidad,estado',
         ['id_seccion' => "eq.{$idSeccion}"],
         ['maybeSingle' => true]
     );
@@ -2924,6 +2939,79 @@ public function vincularRepresentante(array $req): array
     // ni bloquea otra inscripción.
     if (!$validarDisponibilidad) {
         return null;
+    }
+
+    // 3b. Validar que sección, estudiante, período y grado estén activos/habilitados.
+    if (array_key_exists('estado', $seccion) && !$this->entidadEstaActiva($seccion['estado'])) {
+        return Http::json([
+            'mensaje' => 'La sección seleccionada se encuentra inactiva.',
+        ], 409);
+    }
+
+    $estRes = $this->supabase->select(
+        'estudiantes',
+        'id_estudiante,estado',
+        ['id_estudiante' => "eq.{$idEstudiante}"],
+        ['maybeSingle' => true]
+    );
+    if ($estRes['error'] !== null) {
+        return $this->logAndRespondError(
+            'SecretariaController::validarReglasInscripcion',
+            $estRes['error'],
+            'No se pudo validar el estado del estudiante.',
+            500
+        );
+    }
+    $estudiante = $estRes['data'] ?? null;
+    if (!is_array($estudiante)) {
+        return Http::json(['mensaje' => 'El estudiante indicado no existe.'], 404);
+    }
+    if (array_key_exists('estado', $estudiante) && !$this->entidadEstaActiva($estudiante['estado'])) {
+        return Http::json(['mensaje' => 'No se puede inscribir o reactivar a un estudiante inactivo.'], 409);
+    }
+
+    $perRes = $this->supabase->select(
+        'periodos_academicos',
+        'id_periodo,estado',
+        ['id_periodo' => "eq.{$idPeriodo}"],
+        ['maybeSingle' => true]
+    );
+    if ($perRes['error'] !== null) {
+        return $this->logAndRespondError(
+            'SecretariaController::validarReglasInscripcion',
+            $perRes['error'],
+            'No se pudo validar el período académico.',
+            500
+        );
+    }
+    $periodo = $perRes['data'] ?? null;
+    if (!is_array($periodo)) {
+        return Http::json(['mensaje' => 'El período académico indicado no existe.'], 404);
+    }
+    if (array_key_exists('estado', $periodo) && !$this->entidadEstaActiva($periodo['estado'])) {
+        return Http::json(['mensaje' => 'El período académico no se encuentra habilitado.'], 409);
+    }
+
+    $gradoRes = $this->supabase->select(
+        'grados',
+        'id_grado,estado',
+        ['id_grado' => "eq.{$idGrado}"],
+        ['maybeSingle' => true]
+    );
+    if ($gradoRes['error'] !== null) {
+        return $this->logAndRespondError(
+            'SecretariaController::validarReglasInscripcion',
+            $gradoRes['error'],
+            'No se pudo validar el grado académico.',
+            500
+        );
+    }
+    $grado = $gradoRes['data'] ?? null;
+    if (!is_array($grado)) {
+        return Http::json(['mensaje' => 'El grado indicado no existe.'], 404);
+    }
+    if (array_key_exists('estado', $grado) && !$this->entidadEstaActiva($grado['estado'])) {
+        return Http::json(['mensaje' => 'El grado seleccionado se encuentra inactivo.'], 409);
     }
 
     // 4. Comprobar que el estudiante no tenga otra
