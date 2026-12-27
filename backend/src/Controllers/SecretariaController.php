@@ -1302,6 +1302,169 @@ public function actualizarSeccion(array $req): array
         return preg_match($patron, $ruta) === 1;
     }
 
+    private const BUCKET_DOCUMENTOS = 'documentos-escolares';
+
+    private ?string $archivoPendientesStorage = null;
+
+    public function setArchivoPendientesStorage(string $ruta): void
+    {
+        $this->archivoPendientesStorage = $ruta;
+    }
+
+    private function obtenerArchivoPendientesStorage(): string
+    {
+        if ($this->archivoPendientesStorage !== null && $this->archivoPendientesStorage !== '') {
+            return $this->archivoPendientesStorage;
+        }
+        return dirname(__DIR__, 2) . '/storage/eliminaciones_pendientes.json';
+    }
+
+    /**
+     * @return array<string, array{bucket: string, ruta: string, origen: string, intentos: int, ultimo_error: string, fecha_registro: string, ultimo_intento: string}>
+     */
+    private function leerEliminacionesPendientes(): array
+    {
+        $archivo = $this->obtenerArchivoPendientesStorage();
+        if (!is_file($archivo) || !is_readable($archivo)) {
+            return [];
+        }
+        $contenido = file_get_contents($archivo);
+        if ($contenido === false || trim($contenido) === '') {
+            return [];
+        }
+        $datos = json_decode($contenido, true);
+        return is_array($datos) ? $datos : [];
+    }
+
+    /**
+     * @param array<string, array<string, mixed>> $pendientes
+     */
+    private function guardarEliminacionesPendientes(array $pendientes): bool
+    {
+        $archivo = $this->obtenerArchivoPendientesStorage();
+        $directorio = dirname($archivo);
+        if (!is_dir($directorio) && !@mkdir($directorio, 0775, true) && !is_dir($directorio)) {
+            error_log('[SecretariaController::guardarEliminacionesPendientes] No se pudo crear directorio de seguimiento de Storage.');
+            return false;
+        }
+
+        $json = json_encode($pendientes, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if ($json === false) {
+            return false;
+        }
+
+        return file_put_contents($archivo, $json, LOCK_EX) !== false;
+    }
+
+    private function registrarEliminacionPendiente(
+        string $bucket,
+        string $ruta,
+        string $origen,
+        string $errorDetalle = ''
+    ): void {
+        $clave = $bucket . ':' . $ruta;
+        $ahora = gmdate('c');
+        $pendientes = $this->leerEliminacionesPendientes();
+        $actual = $pendientes[$clave] ?? null;
+
+        $pendientes[$clave] = [
+            'bucket' => $bucket,
+            'ruta' => $ruta,
+            'origen' => $origen,
+            'intentos' => is_array($actual) ? ((int) ($actual['intentos'] ?? 0) + 1) : 1,
+            'ultimo_error' => substr(trim($errorDetalle), 0, 240),
+            'fecha_registro' => is_array($actual) ? (string) ($actual['fecha_registro'] ?? $ahora) : $ahora,
+            'ultimo_intento' => $ahora,
+        ];
+
+        if (!$this->guardarEliminacionesPendientes($pendientes)) {
+            error_log(
+                '[SecretariaController::registrarEliminacionPendiente] '
+                . 'No se pudo persistir eliminación pendiente para '
+                . $bucket . '/' . $ruta
+            );
+        }
+    }
+
+    private function eliminarDePendientes(string $bucket, string $ruta): void
+    {
+        $clave = $bucket . ':' . $ruta;
+        $pendientes = $this->leerEliminacionesPendientes();
+        if (!isset($pendientes[$clave])) {
+            return;
+        }
+        unset($pendientes[$clave]);
+        $this->guardarEliminacionesPendientes($pendientes);
+    }
+
+    public function listarEliminacionesPendientes(array $req): array
+    {
+        if ($err = $this->asegurarDb()) {
+            return $err;
+        }
+
+        $pendientes = array_values($this->leerEliminacionesPendientes());
+        return Http::json([
+            'pendientes' => $pendientes,
+            'total' => count($pendientes),
+        ], 200);
+    }
+
+    public function reintentarEliminacionesPendientes(array $req): array
+    {
+        if ($err = $this->asegurarDb()) {
+            return $err;
+        }
+
+        $pendientes = $this->leerEliminacionesPendientes();
+        if ($pendientes === []) {
+            return Http::json([
+                'mensaje' => 'No hay eliminaciones pendientes de Storage.',
+                'eliminados' => 0,
+                'pendientes' => 0,
+                'errores' => [],
+            ], 200);
+        }
+
+        $eliminados = 0;
+        $errores = [];
+        $ahora = gmdate('c');
+
+        foreach ($pendientes as $clave => $item) {
+            $bucket = (string) ($item['bucket'] ?? self::BUCKET_DOCUMENTOS);
+            $ruta = (string) ($item['ruta'] ?? '');
+
+            if ($ruta === '' || str_contains($ruta, '..') || str_starts_with($ruta, '/')) {
+                $errores[] = ['ruta' => $ruta, 'error' => 'Ruta inválida en cola de pendientes.'];
+                continue;
+            }
+
+            $res = $this->supabase->deleteStorageObject($bucket, $ruta);
+            $status = (int) ($res['status'] ?? 0);
+
+            if ((($res['error'] ?? null) === null && $status >= 200 && $status < 300) || $status === 404) {
+                unset($pendientes[$clave]);
+                $eliminados++;
+                continue;
+            }
+
+            $detalleError = substr(trim((string) ($res['error'] ?? "HTTP {$status}")), 0, 240);
+            $pendientes[$clave]['intentos'] = (int) ($item['intentos'] ?? 0) + 1;
+            $pendientes[$clave]['ultimo_intento'] = $ahora;
+            $pendientes[$clave]['ultimo_error'] = $detalleError;
+            $errores[] = ['ruta' => $ruta, 'error' => $detalleError];
+        }
+
+        $this->guardarEliminacionesPendientes($pendientes);
+
+        return Http::json([
+            'mensaje' => 'Reintento de eliminaciones pendientes completado.',
+            'eliminados' => $eliminados,
+            'pendientes' => count($pendientes),
+            'errores' => $errores,
+        ], 200);
+    }
+
     /**
      * Adjunta o reemplaza un archivo de un recaudo existente.
      *
@@ -1548,6 +1711,12 @@ public function actualizarSeccion(array $req): array
             );
 
             if ($reversion['error'] !== null) {
+                $this->registrarEliminacionPendiente(
+                    'documentos-escolares',
+                    $rutaNueva,
+                    'subirArchivoRecaudo:reversion_nueva',
+                    (string) $reversion['error']
+                );
                 error_log(
                     '[SecretariaController::subirArchivoRecaudo] '
                     . 'No se pudo revertir la carga nueva: '
@@ -1579,12 +1748,20 @@ public function actualizarSeccion(array $req): array
 
             if ($eliminacionAnterior['error'] !== null) {
                 $archivoAnteriorEliminado = false;
+                $this->registrarEliminacionPendiente(
+                    'documentos-escolares',
+                    $rutaAnterior,
+                    'subirArchivoRecaudo:eliminar_anterior',
+                    (string) $eliminacionAnterior['error']
+                );
 
                 error_log(
                     '[SecretariaController::subirArchivoRecaudo] '
                     . 'No se pudo eliminar el archivo anterior: '
                     . $eliminacionAnterior['error']
                 );
+            } else {
+                $this->eliminarDePendientes('documentos-escolares', $rutaAnterior);
             }
         }
 
@@ -1718,6 +1895,12 @@ public function actualizarSeccion(array $req): array
         );
 
         if ($eliminacion['error'] !== null) {
+            $this->registrarEliminacionPendiente(
+                'documentos-escolares',
+                $ruta,
+                'eliminarArchivoRecaudo',
+                (string) $eliminacion['error']
+            );
             error_log(
                 '[SecretariaController::eliminarArchivoRecaudo] '
                 . 'La referencia fue eliminada, pero el objeto Storage '
@@ -1728,11 +1911,14 @@ public function actualizarSeccion(array $req): array
             );
 
             return Http::json([
-                'mensaje' => 'El recaudo quedó sin archivo asociado, pero no se pudo eliminar el objeto de Storage. Se requiere limpieza pendiente.',
+                'mensaje' => 'El recaudo quedó sin archivo asociado, pero no se pudo eliminar el objeto de Storage. Se registró como limpieza pendiente para reintento.',
                 'archivo_eliminado' => false,
                 'referencia_eliminada' => true,
+                'pendiente_reintento' => true,
             ], 500);
         }
+
+        $this->eliminarDePendientes('documentos-escolares', $ruta);
 
         return Http::json([
             'mensaje' => 'Archivo del recaudo eliminado correctamente.',

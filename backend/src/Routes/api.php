@@ -761,6 +761,24 @@ function registrarRutasApi(Router $router, ?SupabaseClient $supabase): void
         )
     );
 
+    $router->get(
+        '/api/secretaria/storage/pendientes',
+        [$secretaria, 'listarEliminacionesPendientes'],
+        $mwSecretaria
+    );
+
+    $router->post(
+        '/api/secretaria/storage/pendientes/reintentar',
+        [$secretaria, 'reintentarEliminacionesPendientes'],
+        array_merge(
+            $mwSecretaria,
+            $auditar(
+                'REINTENTAR_ELIMINACIONES_STORAGE',
+                'Reintento de eliminaciones pendientes en Storage'
+            )
+        )
+    );
+
     // =====================================================
     // DOCENTE
     // =====================================================
