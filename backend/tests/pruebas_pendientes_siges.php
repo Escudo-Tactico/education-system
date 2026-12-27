@@ -417,6 +417,108 @@ $sec = crearSecretariaConEstados(['capacidad' => 2, 'ocupadas' => [['id_inscripc
 $res = $sec->registrarInscripcion(['body' => $bodyInsc]);
 verificarIgual(409, $res['status'], 'SEC: rechaza inscripción cuando la sección está llena');
 
+echo "\n=== PRUEBAS SECRETARÍA (STORAGE Y REINTENTOS) ===\n";
+
+$archivoColaTemp = sys_get_temp_dir() . '/siges_test_pendientes_' . bin2hex(random_bytes(6)) . '.json';
+$rutaDoc = '10/0123456789abcdef0123456789abcdef.pdf';
+
+try {
+    // 18. Eliminación exitosa de archivo en Storage
+    $log = [];
+    $supabase = crearClienteMock(static function (string $method, string $url) use ($rutaDoc): array {
+        if ($method === 'GET' && str_contains($url, '/rest/v1/inscripcion_documentos')) {
+            return ['data' => [['id_inscripcion_documento' => 5, 'id_inscripcion' => 10, 'ruta_archivo' => $rutaDoc]], 'error' => null, 'status' => 200];
+        }
+        if ($method === 'PATCH' && str_contains($url, '/rest/v1/inscripcion_documentos')) {
+            return ['data' => ['id_inscripcion_documento' => 5, 'id_inscripcion' => 10, 'ruta_archivo' => null], 'error' => null, 'status' => 200];
+        }
+        if ($method === 'DELETE' && str_contains($url, '/storage/v1/object/documentos-escolares/')) {
+            return ['data' => null, 'error' => null, 'status' => 200];
+        }
+        return ['data' => [], 'error' => null, 'status' => 200];
+    }, $log);
+    $supabase->setAccessToken('mock-token');
+    $sec = new SecretariaController($supabase);
+    $sec->setArchivoPendientesStorage($archivoColaTemp);
+    $res = $sec->eliminarArchivoRecaudo(['params' => ['id' => '10', 'idRecaudo' => '5']]);
+    verificarIgual(200, $res['status'], 'STORAGE: eliminación exitosa devuelve 200');
+    verificarIgual(true, $res['body']['archivo_eliminado'] ?? false, 'STORAGE: marca archivo_eliminado=true');
+
+    // 19. Fallo de Storage al eliminar -> registra eliminación pendiente
+    $log = [];
+    $supabase = crearClienteMock(static function (string $method, string $url) use ($rutaDoc): array {
+        if ($method === 'GET' && str_contains($url, '/rest/v1/inscripcion_documentos')) {
+            return ['data' => [['id_inscripcion_documento' => 5, 'id_inscripcion' => 10, 'ruta_archivo' => $rutaDoc]], 'error' => null, 'status' => 200];
+        }
+        if ($method === 'PATCH' && str_contains($url, '/rest/v1/inscripcion_documentos')) {
+            return ['data' => ['id_inscripcion_documento' => 5, 'id_inscripcion' => 10, 'ruta_archivo' => null], 'error' => null, 'status' => 200];
+        }
+        if ($method === 'DELETE' && str_contains($url, '/storage/v1/object/documentos-escolares/')) {
+            return ['data' => null, 'error' => 'Storage temporalmente no disponible', 'status' => 502];
+        }
+        return ['data' => [], 'error' => null, 'status' => 200];
+    }, $log);
+    $supabase->setAccessToken('mock-token');
+    $sec = new SecretariaController($supabase);
+    $sec->setArchivoPendientesStorage($archivoColaTemp);
+    $res = $sec->eliminarArchivoRecaudo(['params' => ['id' => '10', 'idRecaudo' => '5']]);
+    verificarIgual(500, $res['status'], 'STORAGE: fallo al eliminar devuelve 500');
+    verificarIgual(true, $res['body']['pendiente_reintento'] ?? false, 'STORAGE: marca pendiente_reintento=true');
+
+    $listaPend = $sec->listarEliminacionesPendientes([]);
+    verificarIgual(1, $listaPend['body']['total'] ?? 0, 'STORAGE: registra 1 archivo en cola de pendientes');
+    verificarIgual($rutaDoc, $listaPend['body']['pendientes'][0]['ruta'] ?? '', 'STORAGE: conserva la ruta exacta del archivo huérfano');
+
+    // 20. Reintento exitoso limpia la cola de pendientes
+    $log = [];
+    $supabase = crearClienteMock(static function (string $method, string $url): array {
+        if ($method === 'DELETE' && str_contains($url, '/storage/v1/object/documentos-escolares/')) {
+            return ['data' => null, 'error' => null, 'status' => 200];
+        }
+        return ['data' => [], 'error' => null, 'status' => 200];
+    }, $log);
+    $supabase->setAccessToken('mock-token');
+    $sec = new SecretariaController($supabase);
+    $sec->setArchivoPendientesStorage($archivoColaTemp);
+    $resReintento = $sec->reintentarEliminacionesPendientes([]);
+    verificarIgual(200, $resReintento['status'], 'STORAGE: reintento devuelve 200');
+    verificarIgual(1, $resReintento['body']['eliminados'] ?? 0, 'STORAGE: reintento elimina el archivo pendiente');
+    verificarIgual(0, $resReintento['body']['pendientes'] ?? -1, 'STORAGE: cola queda vacía tras reintento exitoso');
+
+    // 21. Generación de enlace firmado con duración limitada
+    $log = [];
+    $supabase = crearClienteMock(static function (string $method, string $url) use ($rutaDoc): array {
+        if ($method === 'GET' && str_contains($url, '/rest/v1/inscripcion_documentos')) {
+            return ['data' => [['id_inscripcion_documento' => 5, 'id_inscripcion' => 10, 'ruta_archivo' => $rutaDoc]], 'error' => null, 'status' => 200];
+        }
+        if ($method === 'POST' && str_contains($url, '/storage/v1/object/sign/documentos-escolares/')) {
+            return ['data' => ['signedURL' => '/storage/v1/object/sign/documentos-escolares/signed?token=abc'], 'error' => null, 'status' => 200];
+        }
+        return ['data' => [], 'error' => null, 'status' => 200];
+    }, $log);
+    $sec = new SecretariaController($supabase);
+    $resEnlace = $sec->obtenerEnlaceArchivoRecaudo(['params' => ['idRecaudo' => '5']]);
+    verificarIgual(200, $resEnlace['status'], 'STORAGE: genera enlace firmado correctamente');
+
+    // 22. Acceso no autorizado / no visible por RLS -> 404 sin generar enlace firmado
+    $log = [];
+    $supabase = crearClienteMock(static function (string $method, string $url): array {
+        if ($method === 'GET' && str_contains($url, '/rest/v1/inscripcion_documentos')) {
+            return ['data' => [], 'error' => null, 'status' => 200];
+        }
+        return ['data' => [], 'error' => null, 'status' => 200];
+    }, $log);
+    $sec = new SecretariaController($supabase);
+    $resNoAuth = $sec->obtenerEnlaceArchivoRecaudo(['params' => ['idRecaudo' => '999']]);
+    verificarIgual(404, $resNoAuth['status'], 'STORAGE: rechaza generar enlace si el usuario no puede ver el recaudo');
+    $firmoUrl = array_filter($log, static fn (array $r): bool => $r['method'] === 'POST' && str_contains($r['url'], '/object/sign/'));
+    verificarIgual(0, count($firmoUrl), 'STORAGE: no solicita firma en Storage si no hay autorización');
+} finally {
+    if (is_file($archivoColaTemp)) {
+        @unlink($archivoColaTemp);
+    }
+}
+
 echo "\n========================================\n";
 echo "Comprobaciones totales: {$total}\n";
 echo "Fallos: {$fallos}\n";

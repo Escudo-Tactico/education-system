@@ -31,6 +31,7 @@ $tests = [
     __DIR__ . '/secretaria_tests.php',
     __DIR__ . '/recaudos_descarga_tests.php',
     __DIR__ . '/horario_tests.php',
+    __DIR__ . '/pruebas_pendientes_siges.php',
 ];
 
 function nombreSuite(string $archivo): string
