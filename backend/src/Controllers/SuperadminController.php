@@ -326,12 +326,124 @@ final class SuperadminController extends BaseController
         return false;
     }
 
+    private function esUuidValido(string $uuid): bool
+    {
+        return preg_match(
+            '/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i',
+            $uuid
+        ) === 1;
+    }
+
+    /**
+     * Intenta eliminar el perfil en usuarios por auth_user_id durante una compensación.
+     */
+    private function eliminarPerfilPorAuthUserId(string $authUserId): bool
+    {
+        if (!$this->esUuidValido($authUserId)) {
+            error_log(
+                '[SuperadminController::eliminarPerfilPorAuthUserId] '
+                . 'UUID inválido; no se ejecutará eliminación de perfil.'
+            );
+            return false;
+        }
+
+        $res = $this->supabase->deletePrivileged(
+            'usuarios',
+            ['auth_user_id' => 'eq.' . $authUserId]
+        );
+
+        if (!is_array($res)) {
+            error_log(
+                '[SuperadminController::eliminarPerfilPorAuthUserId] '
+                . 'Respuesta inesperada al eliminar perfil por auth_user_id: '
+                . $authUserId
+            );
+            return false;
+        }
+
+        $status = (int) ($res['status'] ?? 0);
+        if (($res['error'] ?? null) === null && $status >= 200 && $status < 300) {
+            return true;
+        }
+
+        if ($status === 404) {
+            return true;
+        }
+
+        error_log(
+            '[SuperadminController::eliminarPerfilPorAuthUserId] '
+            . 'No se pudo eliminar perfil para auth_user_id '
+            . $authUserId
+            . '. HTTP '
+            . $status
+        );
+        return false;
+    }
+
+    /**
+     * Impide cambiar el rol cuando el usuario ya tiene un perfil docente o representante asociado.
+     */
+    private function validarCompatibilidadPerfilRol(int $idUsuario, string $nombreRolDestino): ?array
+    {
+        $rolNorm = AuthMiddleware::normalizarRol($nombreRolDestino);
+
+        $docRes = $this->supabase->selectPrivileged(
+            'docentes',
+            'id_docente',
+            ['id_usuario' => 'eq.' . $idUsuario],
+            ['limit' => 1]
+        );
+        if (($docRes['error'] ?? null) !== null) {
+            return $this->logAndRespondError(
+                'SuperadminController::validarCompatibilidadPerfilRol',
+                (string) $docRes['error'],
+                'No se pudo verificar si el usuario tiene perfil docente asociado.',
+                500
+            );
+        }
+        if (!empty($docRes['data']) && !in_array($rolNorm, ['docente', 'docentes'], true)) {
+            return Http::json([
+                'mensaje' => 'No se puede cambiar el rol porque el usuario tiene un perfil docente asociado.',
+            ], 409);
+        }
+
+        $repRes = $this->supabase->selectPrivileged(
+            'representantes',
+            'id_representante',
+            ['id_usuario' => 'eq.' . $idUsuario],
+            ['limit' => 1]
+        );
+        if (($repRes['error'] ?? null) !== null) {
+            return $this->logAndRespondError(
+                'SuperadminController::validarCompatibilidadPerfilRol',
+                (string) $repRes['error'],
+                'No se pudo verificar si el usuario tiene perfil representante asociado.',
+                500
+            );
+        }
+        if (!empty($repRes['data']) && !in_array($rolNorm, ['representante', 'representantes'], true)) {
+            return Http::json([
+                'mensaje' => 'No se puede cambiar el rol porque el usuario tiene un perfil de representante asociado.',
+            ], 409);
+        }
+
+        return null;
+    }
+
     /**
      * Compensación de Auth.
      * Un 404 también significa que la identidad ya no existe.
      */
     private function eliminarIdentidadAuth(string $authUserId): bool
     {
+        if (!$this->esUuidValido($authUserId)) {
+            error_log(
+                '[SuperadminController::eliminarIdentidadAuth] '
+                . 'UUID inválido; no se ejecutará eliminación en Auth.'
+            );
+            return false;
+        }
+
         $res = $this->supabase->authAdminDeleteUser($authUserId);
 
         if (!is_array($res)) {
@@ -602,6 +714,28 @@ final class SuperadminController extends BaseController
         );
 
         if ($auth['error'] !== null || !is_array($auth['data'])) {
+            $authUserIdError = is_array($auth['data'] ?? null)
+                ? (string) ($auth['data']['id'] ?? $auth['data']['user']['id'] ?? '')
+                : '';
+
+            if ($authUserIdError !== '') {
+                if ($this->esUuidValido($authUserIdError)) {
+                    $compensado = $this->eliminarIdentidadAuth($authUserIdError);
+                    if (!$compensado) {
+                        error_log(
+                            '[SuperadminController::crearUsuario] '
+                            . 'Auth devolvió error con UUID válido y falló la limpieza: '
+                            . $authUserIdError
+                        );
+                    }
+                } else {
+                    error_log(
+                        '[SuperadminController::crearUsuario] '
+                        . 'Auth devolvió error con UUID inválido; requiere conciliación manual.'
+                    );
+                }
+            }
+
             $status = in_array($auth['status'], [400, 409, 422], true)
                 ? 409
                 : 502;
@@ -619,10 +753,7 @@ final class SuperadminController extends BaseController
             ?? ''
         );
 
-        if (!preg_match(
-            '/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i',
-            $authUserId
-        )) {
+        if (!$this->esUuidValido($authUserId)) {
             error_log(
                 '[SuperadminController::crearUsuario] '
                 . 'Supabase Auth respondió con una identidad sin UUID válido. '
@@ -659,8 +790,18 @@ final class SuperadminController extends BaseController
             || !is_array($insert['data'])
             || empty($insert['data'][0])
         ) {
-            $rollbackCorrecto = $this->eliminarIdentidadAuth($authUserId);
+            // Intentar eliminar primero el perfil institucional por auth_user_id
+            // y luego eliminar siempre la identidad Auth.
+            $perfilEliminado = $this->eliminarPerfilPorAuthUserId($authUserId);
+            if (!$perfilEliminado) {
+                error_log(
+                    '[SuperadminController::crearUsuario] '
+                    . 'No se pudo confirmar la eliminación del perfil para auth_user_id: '
+                    . $authUserId
+                );
+            }
 
+            $rollbackCorrecto = $this->eliminarIdentidadAuth($authUserId);
             if (!$rollbackCorrecto) {
                 error_log(
                     '[SuperadminController::crearUsuario] '
@@ -672,12 +813,12 @@ final class SuperadminController extends BaseController
             }
 
             return $this->logAndRespondError(
-    'SuperadminController::crearUsuario',
-    (string) ($insert['error'] ?? 'Respuesta vacía al insertar perfil'),
-    'No se pudo guardar el perfil institucional. La operación fue revertida cuando fue posible.',
-    500
-    );
-    }
+                'SuperadminController::crearUsuario',
+                (string) ($insert['error'] ?? 'Respuesta vacía al insertar perfil'),
+                'No se pudo guardar el perfil institucional. La operación fue revertida cuando fue posible.',
+                500
+            );
+        }
 
         $usuario = $insert['data'][0];
 
@@ -842,6 +983,10 @@ final class SuperadminController extends BaseController
                 return Http::json([
                     'mensaje' => 'El rol seleccionado no existe.',
                 ], 400);
+            }
+
+            if ($errCompat = $this->validarCompatibilidadPerfilRol($id, (string) $rol['data']['nombre_rol'])) {
+                return $errCompat;
             }
 
             $campos['id_rol'] = $idRol;
