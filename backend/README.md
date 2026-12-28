@@ -23,8 +23,13 @@ API REST en **PHP 8+** conectada a Supabase mediante PostgREST (`curl` + `openss
    ```
 3. Verifica el estado en `GET http://localhost:3000/api/salud`.
 
+## Documentación
+
+- [Autenticación y seguridad](docs/AUTHENTICATION.md)
+- [Recaudos y reintentos de eliminación en Storage](docs/SECRETARIA_STORAGE.md)
+
 ## Pruebas automatizadas
-Ejecuta la suite de pruebas unitarias y de rutas:
+Ejecuta la suite de pruebas unitarias y de rutas (incluye compatibilidad con PHP 8.0):
 ```powershell
 C:\xampp\php\php.exe backend/tests/run_tests.php
 ```

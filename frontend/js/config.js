@@ -59,6 +59,7 @@ const API_CONFIG = Object.freeze({
     login: '/auth/login',
     registro: '/auth/registro',
     recuperarPassword: '/auth/recuperar-password',
+    restablecerPassword: '/auth/restablecer-password',
     portalGaleria: '/portal/galeria',
     portalInformacion: '/portal/informacion',
     portalDocentes: '/portal/docentes',

@@ -17,6 +17,9 @@
 *.swp
 *.swo
 
+# Runtime storage queues
+/backend/storage/*.json
+
 # CakePHP 3
 /vendor/*
 /config/app.php
