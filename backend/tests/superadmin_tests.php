@@ -64,6 +64,17 @@ $transport = function (
             ];
         }
 
+        if (
+            $scenario === 'error_rol_consulta'
+            && str_contains($url, 'id_rol=eq.')
+        ) {
+            return [
+                'data' => [],
+                'error' => 'Error consultando rol',
+                'status' => 500,
+            ];
+        }
+
         $roles = [
             4 => 'REPRESENTANTE',
             5 => 'SUPERADMINISTRADOR',
@@ -108,10 +119,49 @@ $transport = function (
                     ];
                 }
 
+                if ($scenario === 'usuario_superadmin') {
+                    return [
+                        'data' => [[
+                            'id_usuario' => 88,
+                            'id_rol' => 5,
+                            'auth_user_id' => $authId,
+                            'estado' => 1,
+                        ]],
+                        'error' => null,
+                        'status' => 200,
+                    ];
+                }
+
+                if ($scenario === 'usuario_sin_rol') {
+                    return [
+                        'data' => [[
+                            'id_usuario' => 88,
+                            'auth_user_id' => $authId,
+                            'estado' => 1,
+                        ]],
+                        'error' => null,
+                        'status' => 200,
+                    ];
+                }
+
+                if ($scenario === 'usuario_sin_auth_uuid') {
+                    return [
+                        'data' => [[
+                            'id_usuario' => 88,
+                            'id_rol' => 4,
+                            'auth_user_id' => null,
+                            'estado' => 1,
+                        ]],
+                        'error' => null,
+                        'status' => 200,
+                    ];
+                }
+
                 return [
                     'data' => [[
                         'id_usuario' => 88,
                         'id_rol' => 4,
+                        'auth_user_id' => $authId,
                         'estado' => 1,
                     ]],
                     'error' => null,
@@ -120,6 +170,22 @@ $transport = function (
             }
 
             return ['data' => [], 'error' => null, 'status' => 200];
+        }
+
+        if ($method === 'DELETE') {
+            if ($scenario === 'error_eliminar_usuario') {
+                return [
+                    'data' => [],
+                    'error' => 'Error eliminando perfil institucional',
+                    'status' => 500,
+                ];
+            }
+
+            return [
+                'data' => [],
+                'error' => null,
+                'status' => 204,
+            ];
         }
 
         if ($method === 'POST') {
@@ -176,6 +242,44 @@ $transport = function (
     }
 
     /*
+     * Auth Admin: cambio de contraseña.
+     */
+    if (
+        str_contains($url, '/auth/v1/admin/users/')
+        && $method === 'PUT'
+    ) {
+        if ($scenario === 'auth_password_400') {
+            return [
+                'data' => [],
+                'error' => 'Weak password',
+                'status' => 400,
+            ];
+        }
+
+        if ($scenario === 'auth_password_503') {
+            return [
+                'data' => [],
+                'error' => 'Auth unavailable',
+                'status' => 503,
+            ];
+        }
+
+        if ($scenario === 'auth_password_500') {
+            return [
+                'data' => [],
+                'error' => 'Error interno de Auth',
+                'status' => 500,
+            ];
+        }
+
+        return [
+            'data' => ['id' => $authId],
+            'error' => null,
+            'status' => 200,
+        ];
+    }
+
+    /*
      * Auth Admin: compensación mediante eliminación.
      */
     if (
@@ -187,6 +291,22 @@ $transport = function (
                 'data' => [],
                 'error' => 'No se pudo eliminar identidad',
                 'status' => 500,
+            ];
+        }
+
+        if ($scenario === 'auth_delete_error') {
+            return [
+                'data' => [],
+                'error' => 'Error eliminando identidad',
+                'status' => 500,
+            ];
+        }
+
+        if ($scenario === 'auth_delete_404') {
+            return [
+                'data' => [],
+                'error' => 'User not found',
+                'status' => 404,
             ];
         }
 
@@ -309,6 +429,50 @@ $transport = function (
      * Períodos
      */
     if (str_contains($url, '/rest/v1/periodos_academicos')) {
+        if ($method === 'GET') {
+            if ($scenario === 'error_periodo_get') {
+                return [
+                    'data' => [],
+                    'error' => 'Error consultando período',
+                    'status' => 500,
+                ];
+            }
+
+            if ($scenario === 'periodo_inexistente') {
+                return [
+                    'data' => [],
+                    'error' => null,
+                    'status' => 200,
+                ];
+            }
+
+            if ($scenario === 'periodo_estado_invalido') {
+                return [
+                    'data' => [[
+                        'id_periodo' => 12,
+                        'nombre_periodo' => '2026-2027',
+                        'fecha_inicio' => '2026-09-01',
+                        'fecha_fin' => '2027-07-15',
+                        'estado' => 'desconocido',
+                    ]],
+                    'error' => null,
+                    'status' => 200,
+                ];
+            }
+
+            return [
+                'data' => [[
+                    'id_periodo' => 12,
+                    'nombre_periodo' => '2026-2027',
+                    'fecha_inicio' => '2026-09-01',
+                    'fecha_fin' => '2027-07-15',
+                    'estado' => true,
+                ]],
+                'error' => null,
+                'status' => 200,
+            ];
+        }
+
         if ($method === 'POST') {
             if ($scenario === 'periodo_duplicado') {
                 return [
@@ -325,6 +489,47 @@ $transport = function (
                 'data' => [array_merge(['id_periodo' => 12], $row)],
                 'error' => null,
                 'status' => 201,
+            ];
+        }
+
+        if ($method === 'PATCH') {
+            if ($scenario === 'periodo_duplicado') {
+                return [
+                    'data' => [],
+                    'error' => '23505 duplicate key value violates unique constraint',
+                    'status' => 409,
+                ];
+            }
+
+            if ($scenario === 'error_periodo_patch') {
+                return [
+                    'data' => [],
+                    'error' => 'Error actualizando período',
+                    'status' => 500,
+                ];
+            }
+
+            if ($scenario === 'periodo_patch_vacio') {
+                return [
+                    'data' => [],
+                    'error' => null,
+                    'status' => 200,
+                ];
+            }
+
+            $decoded = json_decode((string) $body, true);
+            $row = $decoded[0] ?? $decoded ?? [];
+
+            return [
+                'data' => [array_merge([
+                    'id_periodo' => 12,
+                    'nombre_periodo' => '2026-2027',
+                    'fecha_inicio' => '2026-09-01',
+                    'fecha_fin' => '2027-07-15',
+                    'estado' => true,
+                ], is_array($row) ? $row : [])],
+                'error' => null,
+                'status' => 200,
             ];
         }
     }
@@ -624,6 +829,23 @@ verify(($result['status'] ?? 0) === 403, 'Impide cambiar el estado de la propia 
 | 4. PROPIETARIO DE FOTOGRAFÍAS
 |--------------------------------------------------------------------------
 */
+
+$requests = [];
+$scenario = 'normal';
+
+$result = $controller->listarGaleria([
+    'params' => [],
+    'usuario' => ['id_usuario' => 1],
+]);
+
+verify(
+    ($result['status'] ?? 0) === 200,
+    'Permite listar todas las fotografías de la galería desde Superadmin.'
+);
+verify(
+    isset($result['body']['fotos'][0]['id_foto']),
+    'El listado de galería devuelve las fotografías registradas.'
+);
 
 $requests = [];
 $scenario = 'normal';
@@ -960,6 +1182,446 @@ $result = $controller->crearPeriodo([
 ]);
 
 verify(($result['status'] ?? 0) === 409, 'Devuelve 409 cuando la base de datos detecta un período duplicado.');
+
+/*
+|--------------------------------------------------------------------------
+| 9. RESTABLECER CONTRASEÑA DE USUARIOS
+|--------------------------------------------------------------------------
+*/
+
+$scenario = 'normal';
+$requests = [];
+$result = $controller->restablecerPasswordUsuario([
+    'params' => ['id' => 88],
+    'body' => ['password' => 'corta'],
+]);
+
+verify(($result['status'] ?? 0) === 400, 'Rechaza contraseñas de menos de 12 caracteres.');
+verify(
+    !array_filter(
+        $requests,
+        static fn (array $request): bool =>
+            $request['method'] === 'PUT'
+            && str_contains($request['url'], '/auth/v1/admin/users/')
+    ),
+    'No invoca Auth cuando la contraseña es demasiado corta.'
+);
+
+$scenario = 'usuario_superadmin';
+$requests = [];
+$result = $controller->restablecerPasswordUsuario([
+    'params' => ['id' => 88],
+    'body' => ['password' => 'NuevaClave2026!'],
+]);
+
+verify(($result['status'] ?? 0) === 403, 'Bloquea el restablecimiento de contraseña de otro Superadministrador.');
+verify(
+    !array_filter(
+        $requests,
+        static fn (array $request): bool =>
+            $request['method'] === 'PUT'
+            && str_contains($request['url'], '/auth/v1/admin/users/')
+    ),
+    'No invoca Auth al intentar restablecer la contraseña de un Superadministrador.'
+);
+
+$scenario = 'error_rol_consulta';
+$requests = [];
+$result = $controller->restablecerPasswordUsuario([
+    'params' => ['id' => 88],
+    'body' => ['password' => 'NuevaClave2026!'],
+]);
+
+verify(($result['status'] ?? 0) === 503, 'Bloquea el restablecimiento si no puede verificar el rol.');
+
+$scenario = 'usuario_sin_rol';
+$requests = [];
+$result = $controller->restablecerPasswordUsuario([
+    'params' => ['id' => 88],
+    'body' => ['password' => 'NuevaClave2026!'],
+]);
+
+verify(($result['status'] ?? 0) === 409, 'Bloquea el restablecimiento si el usuario no expone su rol.');
+
+$scenario = 'usuario_sin_auth_uuid';
+$requests = [];
+$result = $controller->restablecerPasswordUsuario([
+    'params' => ['id' => 88],
+    'body' => ['password' => 'NuevaClave2026!'],
+]);
+
+verify(($result['status'] ?? 0) === 409, 'Bloquea el restablecimiento si falta una identidad Auth válida.');
+
+$scenario = 'usuario_inexistente';
+$result = $controller->restablecerPasswordUsuario([
+    'params' => ['id' => 88],
+    'body' => ['password' => 'NuevaClave2026!'],
+]);
+
+verify(($result['status'] ?? 0) === 404, 'Devuelve 404 si el usuario a resetear no existe.');
+
+$scenario = 'error_usuario';
+$result = $controller->restablecerPasswordUsuario([
+    'params' => ['id' => 88],
+    'body' => ['password' => 'NuevaClave2026!'],
+]);
+
+verify(($result['status'] ?? 0) === 500, 'Devuelve 500 si falla la consulta del usuario a resetear.');
+
+$scenario = 'normal';
+$requests = [];
+$result = $controller->restablecerPasswordUsuario([
+    'params' => ['id' => 88],
+    'body' => ['password' => 'NuevaClave2026!'],
+]);
+
+verify(($result['status'] ?? 0) === 200, 'Restablece la contraseña de un usuario ordinario.');
+
+$authPasswordPut = null;
+
+foreach ($requests as $request) {
+    if (
+        $request['method'] === 'PUT'
+        && str_contains($request['url'], '/auth/v1/admin/users/')
+    ) {
+        $authPasswordPut = $request;
+    }
+}
+
+verify($authPasswordPut !== null, 'Invoca Auth Admin para actualizar la contraseña.');
+$authPasswordPayload = json_decode((string) ($authPasswordPut['body'] ?? ''), true) ?? [];
+verify(
+    ($authPasswordPayload['password'] ?? '') === PasswordHasher::toAuthPassword('NuevaClave2026!'),
+    'El restablecimiento administrativo conserva el mecanismo de contraseña configurado.'
+);
+verify(
+    in_array('apikey: sb_secret_test_key', $authPasswordPut['headers'] ?? [], true),
+    'El restablecimiento envía la clave secreta en el encabezado apikey.'
+);
+
+$scenario = 'auth_password_400';
+$result = $controller->restablecerPasswordUsuario([
+    'params' => ['id' => 88],
+    'body' => ['password' => 'NuevaClave2026!'],
+]);
+verify(($result['status'] ?? 0) === 400, 'Traduce un rechazo de contraseña de Auth en 400.');
+
+$scenario = 'auth_password_503';
+$result = $controller->restablecerPasswordUsuario([
+    'params' => ['id' => 88],
+    'body' => ['password' => 'NuevaClave2026!'],
+]);
+verify(($result['status'] ?? 0) === 503, 'Propaga la indisponibilidad de Auth como 503.');
+
+$scenario = 'auth_password_500';
+$result = $controller->restablecerPasswordUsuario([
+    'params' => ['id' => 88],
+    'body' => ['password' => 'NuevaClave2026!'],
+]);
+verify(($result['status'] ?? 0) === 502, 'Devuelve 502 ante un fallo inesperado de Auth.');
+
+/*
+|--------------------------------------------------------------------------
+| 10. ELIMINACIÓN DE USUARIOS
+|--------------------------------------------------------------------------
+*/
+
+$scenario = 'normal';
+$requests = [];
+$result = $controller->eliminarUsuario([
+    'params' => ['id' => 88],
+    'usuario' => ['id_usuario' => 88],
+]);
+
+verify(($result['status'] ?? 0) === 403, 'Impide que un usuario elimine su propia cuenta.');
+verify(
+    !array_filter(
+        $requests,
+        static fn (array $request): bool => $request['method'] === 'DELETE'
+    ),
+    'No ejecuta eliminaciones cuando se intenta borrar la propia cuenta.'
+);
+
+$scenario = 'usuario_superadmin';
+$requests = [];
+$result = $controller->eliminarUsuario([
+    'params' => ['id' => 88],
+    'usuario' => ['id_usuario' => 1],
+]);
+
+verify(($result['status'] ?? 0) === 403, 'Bloquea la eliminación de cuentas Superadministrador.');
+verify(
+    !array_filter(
+        $requests,
+        static fn (array $request): bool => $request['method'] === 'DELETE'
+    ),
+    'No ejecuta eliminaciones cuando el objetivo es Superadministrador.'
+);
+
+$scenario = 'error_rol_consulta';
+$requests = [];
+$result = $controller->eliminarUsuario([
+    'params' => ['id' => 88],
+    'usuario' => ['id_usuario' => 1],
+]);
+
+verify(($result['status'] ?? 0) === 503, 'Bloquea la eliminación si no puede verificar el rol.');
+
+$scenario = 'usuario_sin_rol';
+$result = $controller->eliminarUsuario([
+    'params' => ['id' => 88],
+    'usuario' => ['id_usuario' => 1],
+]);
+
+verify(($result['status'] ?? 0) === 409, 'Bloquea la eliminación si el usuario no expone su rol.');
+
+$scenario = 'usuario_inexistente';
+$result = $controller->eliminarUsuario([
+    'params' => ['id' => 88],
+    'usuario' => ['id_usuario' => 1],
+]);
+
+verify(($result['status'] ?? 0) === 404, 'Devuelve 404 al eliminar un usuario inexistente.');
+
+$scenario = 'error_usuario';
+$result = $controller->eliminarUsuario([
+    'params' => ['id' => 88],
+    'usuario' => ['id_usuario' => 1],
+]);
+
+verify(($result['status'] ?? 0) === 500, 'Devuelve 500 si falla la consulta previa del usuario.');
+
+$scenario = 'error_eliminar_usuario';
+$requests = [];
+$result = $controller->eliminarUsuario([
+    'params' => ['id' => 88],
+    'usuario' => ['id_usuario' => 1],
+]);
+
+verify(($result['status'] ?? 0) === 409, 'Devuelve 409 si la base de datos impide eliminar el perfil.');
+verify(
+    !array_filter(
+        $requests,
+        static fn (array $request): bool =>
+            $request['method'] === 'DELETE'
+            && str_contains($request['url'], '/auth/v1/admin/users/')
+    ),
+    'No elimina la identidad Auth si falló la eliminación del perfil.'
+);
+
+$scenario = 'normal';
+$requests = [];
+$result = $controller->eliminarUsuario([
+    'params' => ['id' => 88],
+    'usuario' => ['id_usuario' => 1],
+]);
+
+verify(($result['status'] ?? 0) === 200, 'Elimina perfil e identidad Auth de un usuario ordinario.');
+
+$profileDelete = null;
+$authDelete = null;
+
+foreach ($requests as $request) {
+    if ($request['method'] !== 'DELETE') {
+        continue;
+    }
+
+    if (str_contains($request['url'], '/rest/v1/usuarios')) {
+        $profileDelete = $request;
+    }
+
+    if (str_contains($request['url'], '/auth/v1/admin/users/')) {
+        $authDelete = $request;
+    }
+}
+
+verify($profileDelete !== null, 'Elimina el perfil institucional del usuario.');
+verify($authDelete !== null, 'Elimina la identidad de autenticación del usuario.');
+verify(
+    $authDelete !== null
+    && str_contains($authDelete['url'], rawurlencode($authId)),
+    'La eliminación en Auth apunta al auth_user_id del perfil.'
+);
+
+$scenario = 'auth_delete_404';
+$requests = [];
+$result = $controller->eliminarUsuario([
+    'params' => ['id' => 88],
+    'usuario' => ['id_usuario' => 1],
+]);
+
+verify(
+    ($result['status'] ?? 0) === 200,
+    'Considera exitosa la eliminación cuando Auth responde 404.'
+);
+
+$scenario = 'auth_delete_error';
+$requests = [];
+$result = $controller->eliminarUsuario([
+    'params' => ['id' => 88],
+    'usuario' => ['id_usuario' => 1],
+]);
+
+verify(($result['status'] ?? 0) === 502, 'Informa 502 si el perfil se eliminó pero falló Auth.');
+verify(
+    array_filter(
+        $requests,
+        static fn (array $request): bool =>
+            $request['method'] === 'DELETE'
+            && str_contains($request['url'], '/rest/v1/usuarios')
+    ) !== [],
+    'El perfil se elimina antes de intentar limpiar Auth.'
+);
+
+$scenario = 'usuario_sin_auth_uuid';
+$requests = [];
+$result = $controller->eliminarUsuario([
+    'params' => ['id' => 88],
+    'usuario' => ['id_usuario' => 1],
+]);
+
+verify(($result['status'] ?? 0) === 200, 'Permite eliminar un perfil sin identidad Auth vinculada.');
+verify(
+    !array_filter(
+        $requests,
+        static fn (array $request): bool =>
+            $request['method'] === 'DELETE'
+            && str_contains($request['url'], '/auth/v1/admin/users/')
+    ),
+    'No invoca Auth cuando el perfil no tiene auth_user_id válido.'
+);
+
+$scenario = 'normal';
+$result = $controller->eliminarUsuario([
+    'params' => ['id' => 0],
+    'usuario' => ['id_usuario' => 1],
+]);
+
+verify(($result['status'] ?? 0) === 400, 'Rechaza identificadores inválidos al eliminar usuarios.');
+
+/*
+|--------------------------------------------------------------------------
+| 11. ACTUALIZACIÓN DE PERÍODOS ACADÉMICOS
+|--------------------------------------------------------------------------
+*/
+
+$scenario = 'normal';
+$requests = [];
+$result = $controller->actualizarPeriodo([
+    'params' => ['id' => 12],
+    'body' => ['estado' => false],
+]);
+
+verify(($result['status'] ?? 0) === 200, 'Actualiza parcialmente el estado de un período.');
+$periodoPatch = null;
+
+foreach ($requests as $request) {
+    if (
+        $request['method'] === 'PATCH'
+        && str_contains($request['url'], '/rest/v1/periodos_academicos')
+    ) {
+        $periodoPatch = $request;
+    }
+}
+
+$periodoPatchPayload = json_decode((string) ($periodoPatch['body'] ?? ''), true) ?? [];
+verify(
+    array_key_exists('estado', $periodoPatchPayload)
+    && $periodoPatchPayload['estado'] === false,
+    'Convierte el estado del período a booleano.'
+);
+verify(
+    !array_key_exists('nombre_periodo', $periodoPatchPayload),
+    'No envía campos del período que no fueron solicitados.'
+);
+
+$result = $controller->actualizarPeriodo([
+    'params' => ['id' => 12],
+    'body' => [],
+]);
+
+verify(($result['status'] ?? 0) === 400, 'Rechaza actualizaciones vacías de período.');
+
+$result = $controller->actualizarPeriodo([
+    'params' => ['id' => 12],
+    'body' => ['campo_desconocido' => true],
+]);
+
+verify(($result['status'] ?? 0) === 400, 'Rechaza campos no permitidos al actualizar un período.');
+
+$result = $controller->actualizarPeriodo([
+    'params' => ['id' => 12],
+    'body' => ['estado' => 'cualquier-cosa'],
+]);
+
+verify(($result['status'] ?? 0) === 400, 'Rechaza estados inválidos al actualizar un período.');
+
+$result = $controller->actualizarPeriodo([
+    'params' => ['id' => 12],
+    'body' => [
+        'fecha_inicio' => '2027-09-01',
+        'fecha_fin' => '2027-08-01',
+    ],
+]);
+
+verify(($result['status'] ?? 0) === 400, 'Rechaza rangos de fechas inválidos al actualizar un período.');
+
+$result = $controller->actualizarPeriodo([
+    'params' => ['id' => 0],
+    'body' => ['estado' => true],
+]);
+
+verify(($result['status'] ?? 0) === 400, 'Rechaza identificadores inválidos al actualizar un período.');
+
+$scenario = 'periodo_inexistente';
+$result = $controller->actualizarPeriodo([
+    'params' => ['id' => 999],
+    'body' => ['estado' => true],
+]);
+
+verify(($result['status'] ?? 0) === 404, 'Devuelve 404 al actualizar un período inexistente.');
+
+$scenario = 'error_periodo_get';
+$result = $controller->actualizarPeriodo([
+    'params' => ['id' => 12],
+    'body' => ['estado' => true],
+]);
+
+verify(($result['status'] ?? 0) === 500, 'Devuelve 500 si falla la consulta del período.');
+
+$scenario = 'periodo_estado_invalido';
+$result = $controller->actualizarPeriodo([
+    'params' => ['id' => 12],
+    'body' => ['nombre_periodo' => '2026-2027B'],
+]);
+
+verify(($result['status'] ?? 0) === 409, 'Bloquea la actualización si el estado guardado es inválido.');
+
+$scenario = 'periodo_duplicado';
+$result = $controller->actualizarPeriodo([
+    'params' => ['id' => 12],
+    'body' => ['nombre_periodo' => '2026-2027'],
+]);
+
+verify(($result['status'] ?? 0) === 409, 'Devuelve 409 si el período actualizado duplica otro existente.');
+
+$scenario = 'error_periodo_patch';
+$result = $controller->actualizarPeriodo([
+    'params' => ['id' => 12],
+    'body' => ['nombre_periodo' => '2026-2027B'],
+]);
+
+verify(($result['status'] ?? 0) === 400, 'Devuelve 400 ante un fallo controlado al actualizar el período.');
+
+$scenario = 'periodo_patch_vacio';
+$result = $controller->actualizarPeriodo([
+    'params' => ['id' => 12],
+    'body' => ['nombre_periodo' => '2026-2027B'],
+]);
+
+verify(($result['status'] ?? 0) === 404, 'Devuelve 404 si la actualización no devuelve el período.');
+
+$scenario = 'normal';
 
 /*
 |--------------------------------------------------------------------------

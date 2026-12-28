@@ -2071,6 +2071,99 @@ public function actualizarSeccion(array $req): array
         ], 200);
     }
 
+    public function actualizarRepresentante(array $req): array
+    {
+        if ($err = $this->asegurarDb()) {
+            return $err;
+        }
+
+        $id = $this->enteroPositivo($req['params']['id'] ?? null);
+
+        if ($id === null) {
+            return Http::json([
+                'mensaje' => 'ID de representante inválido.',
+            ], 400);
+        }
+
+        $body = $req['body'] ?? [];
+
+        if (!is_array($body) || $body === []) {
+            return Http::json([
+                'mensaje' => 'Los datos de actualización del representante no son válidos.',
+            ], 400);
+        }
+
+        $permitidos = ['cedula', 'nombres', 'apellidos', 'telefono', 'direccion'];
+
+        if (array_diff(array_keys($body), $permitidos) !== []) {
+            return Http::json([
+                'mensaje' => 'Solo se pueden actualizar cédula, nombres, apellidos, teléfono y dirección del representante.',
+            ], 400);
+        }
+
+        $campos = [];
+
+        foreach ($permitidos as $campo) {
+            if (!array_key_exists($campo, $body) || $body[$campo] === null) {
+                continue;
+            }
+
+            $valor = trim((string) $body[$campo]);
+
+            if (
+                in_array($campo, ['cedula', 'nombres', 'apellidos'], true)
+                && $valor === ''
+            ) {
+                return Http::json([
+                    'mensaje' => "El campo {$campo} no puede estar vacío.",
+                ], 400);
+            }
+
+            if (
+                in_array($campo, ['cedula', 'telefono'], true)
+                && preg_match('/^-\s*\d/', $valor) === 1
+            ) {
+                return Http::json([
+                    'mensaje' => 'La cédula y el teléfono no pueden ser negativos.',
+                ], 400);
+            }
+
+            $campos[$campo] = $valor;
+        }
+
+        if ($campos === []) {
+            return Http::json([
+                'mensaje' => 'No se enviaron campos válidos para actualizar.',
+            ], 400);
+        }
+
+        $res = $this->supabase->update(
+            'representantes',
+            $campos,
+            ['id_representante' => 'eq.' . $id],
+            true
+        );
+
+        if ($res['error'] !== null) {
+            return $this->logAndRespondError(
+                'SecretariaController::actualizarRepresentante',
+                $res['error'],
+                'No se pudo actualizar el representante.',
+                400
+            );
+        }
+
+        if (!is_array($res['data']) || $res['data'] === []) {
+            return Http::json([
+                'mensaje' => 'No se encontró el representante solicitado.',
+            ], 404);
+        }
+
+        return Http::json([
+            'mensaje' => 'Representante actualizado correctamente.',
+            'representante' => $res['data'],
+        ], 200);
+    }
 
 public function crearRepresentante(array $req): array
 {
@@ -2876,6 +2969,103 @@ public function vincularRepresentante(array $req): array
     ], 201);
 }
 
+    public function listarVinculosRepresentantes(array $req): array
+    {
+        if ($err = $this->asegurarDb()) {
+            return $err;
+        }
+
+        $res = $this->supabase->select(
+            'estudiante_representante',
+            'id_representante_estudiante,id_estudiante,id_representante,parentesco,es_principal',
+            [],
+            ['order' => 'id_representante_estudiante.desc']
+        );
+
+        if ($res['error'] !== null) {
+            return $this->logAndRespondError(
+                'SecretariaController::listarVinculosRepresentantes',
+                $res['error'],
+                'No se pudieron consultar los vínculos de representantes.',
+                500
+            );
+        }
+
+        return Http::json([
+            'vinculos' => $res['data'] ?? [],
+        ], 200);
+    }
+
+    public function desvincularRepresentante(array $req): array
+    {
+        if ($err = $this->asegurarDb()) {
+            return $err;
+        }
+
+        if (!$this->supabase->hasAdminKey()) {
+            return Http::json([
+                'mensaje' => 'La desvinculación de representantes requiere configurar SUPABASE_SECRET_KEY en el servidor.',
+            ], 503);
+        }
+
+        $idEstudiante = $this->enteroPositivo(
+            $req['params']['idEstudiante'] ?? null
+        );
+        $idRepresentante = $this->enteroPositivo(
+            $req['params']['idRepresentante'] ?? null
+        );
+
+        if ($idEstudiante === null || $idRepresentante === null) {
+            return Http::json([
+                'mensaje' => 'Estudiante y representante son obligatorios.',
+            ], 400);
+        }
+
+        $filtros = [
+            'id_estudiante' => 'eq.' . $idEstudiante,
+            'id_representante' => 'eq.' . $idRepresentante,
+        ];
+
+        $existente = $this->supabase->selectPrivileged(
+            'estudiante_representante',
+            'id_representante_estudiante',
+            $filtros,
+            ['limit' => 1]
+        );
+
+        if ($existente['error'] !== null) {
+            return $this->logAndRespondError(
+                'SecretariaController::desvincularRepresentante',
+                $existente['error'],
+                'No se pudo comprobar el vínculo del representante.',
+                500
+            );
+        }
+
+        if (!is_array($existente['data']) || $existente['data'] === []) {
+            return Http::json([
+                'mensaje' => 'No se encontró el vínculo entre el estudiante y el representante.',
+            ], 404);
+        }
+
+        $res = $this->supabase->deletePrivileged(
+            'estudiante_representante',
+            $filtros
+        );
+
+        if ($res['error'] !== null) {
+            return $this->logAndRespondError(
+                'SecretariaController::desvincularRepresentante',
+                $res['error'],
+                'No se pudo desvincular el representante.',
+                400
+            );
+        }
+
+        return Http::json([
+            'mensaje' => 'Representante desvinculado correctamente.',
+        ], 200);
+    }
 
     public function listarHorarios(array $req): array
     {
@@ -2911,7 +3101,49 @@ public function vincularRepresentante(array $req): array
             ['order' => 'id_turno.asc']
         );
 
-        foreach ([$secciones, $grados, $aulas, $turnos] as $consulta) {
+        $horarios = $this->supabase->select(
+            'horarios',
+            'id_horario,id_asignacion,id_aula,id_turno,dia_semana,hora_inicio,hora_fin,estado',
+            [],
+            [
+                'order' => 'dia_semana.asc,hora_inicio.asc',
+                'limit' => 200,
+            ]
+        );
+
+        $asignaciones = $this->supabase->select(
+            'asignaciones_docentes',
+            'id_asignacion,id_docente,id_asignatura,id_seccion,id_periodo,estado',
+            [],
+            ['order' => 'id_asignacion.asc', 'limit' => 200]
+        );
+
+        $docentes = $this->supabase->select(
+            'docentes',
+            'id_docente,nombres,apellidos,estado',
+            [],
+            ['order' => 'id_docente.asc', 'limit' => 200]
+        );
+
+        $asignaturas = $this->supabase->select(
+            'asignaturas',
+            'id_asignatura,nombre_asignatura,estado',
+            [],
+            ['order' => 'id_asignatura.asc', 'limit' => 200]
+        );
+
+        foreach (
+            [
+                $secciones,
+                $grados,
+                $aulas,
+                $turnos,
+                $horarios,
+                $asignaciones,
+                $docentes,
+                $asignaturas,
+            ] as $consulta
+        ) {
             if ($consulta['error'] !== null) {
                 return $this->logAndRespondError(
                     'SecretariaController::listarHorarios',
@@ -2927,6 +3159,10 @@ public function vincularRepresentante(array $req): array
             'grados' => $grados['data'] ?? [],
             'aulas' => $aulas['data'] ?? [],
             'turnos' => $turnos['data'] ?? [],
+            'horarios' => $horarios['data'] ?? [],
+            'asignaciones' => $asignaciones['data'] ?? [],
+            'docentes' => $docentes['data'] ?? [],
+            'asignaturas' => $asignaturas['data'] ?? [],
         ], 200);
     }
 

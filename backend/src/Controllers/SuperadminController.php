@@ -1076,6 +1076,219 @@ final class SuperadminController extends BaseController
         ], 200);
     }
 
+    public function restablecerPasswordUsuario(array $req): array
+    {
+        if ($err = $this->asegurarDb()) return $err;
+        if ($err = $this->asegurarClaveAdministrativa()) return $err;
+
+        $id = $this->enteroPositivo($req['params']['id'] ?? null);
+
+        if ($id === null) {
+            return Http::json([
+                'mensaje' => 'Identificador de usuario inválido.',
+            ], 400);
+        }
+
+        $body = $req['body'] ?? [];
+        $password = (string) ($body['password'] ?? '');
+
+        $longitudPassword = function_exists('mb_strlen')
+            ? mb_strlen($password, 'UTF-8')
+            : strlen($password);
+
+        if ($longitudPassword < 12) {
+            return Http::json([
+                'mensaje' => 'La nueva contraseña debe tener al menos 12 caracteres.',
+            ], 400);
+        }
+
+        $actual = $this->supabase->selectPrivileged(
+            'usuarios',
+            'id_usuario,id_rol,auth_user_id',
+            ['id_usuario' => 'eq.' . $id],
+            ['maybeSingle' => true]
+        );
+
+        if (($actual['error'] ?? null) !== null) {
+            return $this->logAndRespondError(
+                'SuperadminController::restablecerPasswordUsuario',
+                (string) $actual['error'],
+                'No se pudo consultar el usuario antes de restablecer la contraseña.',
+                500
+            );
+        }
+
+        if (!is_array($actual['data'])) {
+            return Http::json([
+                'mensaje' => 'No se encontró el usuario solicitado.',
+            ], 404);
+        }
+
+        if (!isset($actual['data']['id_rol'])) {
+            return Http::json([
+                'mensaje' => 'No se pudo verificar el rol del usuario. La operación fue bloqueada.',
+            ], 409);
+        }
+
+        $esSuperadmin = $this->esRolSuperadmin(
+            (int) $actual['data']['id_rol']
+        );
+
+        if ($esSuperadmin === null) {
+            return Http::json([
+                'mensaje' => 'No se pudo verificar el rol del usuario. La operación fue bloqueada.',
+            ], 503);
+        }
+
+        if ($esSuperadmin === true) {
+            return Http::json([
+                'mensaje' => 'La contraseña de la cuenta Superadministrador se administra mediante un procedimiento de recuperación controlado.',
+            ], 403);
+        }
+
+        $authUserId = trim((string) ($actual['data']['auth_user_id'] ?? ''));
+
+        if ($authUserId === '' || !$this->esUuidValido($authUserId)) {
+            return Http::json([
+                'mensaje' => 'El usuario no tiene una identidad de autenticación válida.',
+            ], 409);
+        }
+
+        $res = $this->supabase->authAdminUpdateUserPassword(
+            $authUserId,
+            PasswordHasher::toAuthPassword($password)
+        );
+
+        if (($res['error'] ?? null) !== null) {
+            $status = (int) ($res['status'] ?? 0);
+
+            if (in_array($status, [400, 409, 422], true)) {
+                return Http::json([
+                    'mensaje' => 'Supabase Auth rechazó la nueva contraseña.',
+                ], 400);
+            }
+
+            if ($status === 503) {
+                return Http::json([
+                    'mensaje' => 'El servicio de autenticación no está disponible.',
+                ], 503);
+            }
+
+            return $this->logAndRespondError(
+                'SuperadminController::restablecerPasswordUsuario',
+                (string) $res['error'],
+                'No se pudo restablecer la contraseña en Supabase Auth.',
+                502
+            );
+        }
+
+        return Http::json([
+            'mensaje' => 'Contraseña actualizada correctamente.',
+        ], 200);
+    }
+
+    public function eliminarUsuario(array $req): array
+    {
+        if ($err = $this->asegurarDb()) return $err;
+        if ($err = $this->asegurarClaveAdministrativa()) return $err;
+
+        $id = $this->enteroPositivo($req['params']['id'] ?? null);
+
+        if ($id === null) {
+            return Http::json([
+                'mensaje' => 'Identificador de usuario inválido.',
+            ], 400);
+        }
+
+        $solicitanteId = $this->enteroPositivo(
+            $req['usuario']['id_usuario'] ?? null
+        );
+
+        if ($solicitanteId !== null && $solicitanteId === $id) {
+            return Http::json([
+                'mensaje' => 'No puedes eliminar tu propia cuenta.',
+            ], 403);
+        }
+
+        $actual = $this->supabase->selectPrivileged(
+            'usuarios',
+            'id_usuario,id_rol,auth_user_id',
+            ['id_usuario' => 'eq.' . $id],
+            ['maybeSingle' => true]
+        );
+
+        if (($actual['error'] ?? null) !== null) {
+            return $this->logAndRespondError(
+                'SuperadminController::eliminarUsuario',
+                (string) $actual['error'],
+                'No se pudo consultar el usuario antes de eliminarlo.',
+                500
+            );
+        }
+
+        if (!is_array($actual['data'])) {
+            return Http::json([
+                'mensaje' => 'No se encontró el usuario solicitado.',
+            ], 404);
+        }
+
+        if (!isset($actual['data']['id_rol'])) {
+            return Http::json([
+                'mensaje' => 'No se pudo verificar el rol del usuario. La operación fue bloqueada.',
+            ], 409);
+        }
+
+        $esSuperadmin = $this->esRolSuperadmin(
+            (int) $actual['data']['id_rol']
+        );
+
+        if ($esSuperadmin === null) {
+            return Http::json([
+                'mensaje' => 'No se pudo verificar el rol del usuario. La operación fue bloqueada.',
+            ], 503);
+        }
+
+        if ($esSuperadmin === true) {
+            return Http::json([
+                'mensaje' => 'La cuenta Superadministrador no puede eliminarse desde este módulo.',
+            ], 403);
+        }
+
+        $res = $this->supabase->deletePrivileged(
+            'usuarios',
+            ['id_usuario' => 'eq.' . $id]
+        );
+
+        if (($res['error'] ?? null) !== null) {
+            return $this->logAndRespondError(
+                'SuperadminController::eliminarUsuario',
+                (string) $res['error'],
+                'No se pudo eliminar el perfil institucional; puede tener registros asociados.',
+                409
+            );
+        }
+
+        $authUserId = trim((string) ($actual['data']['auth_user_id'] ?? ''));
+
+        if ($authUserId !== '' && $this->esUuidValido($authUserId)) {
+            if (!$this->eliminarIdentidadAuth($authUserId)) {
+                error_log(
+                    '[SuperadminController::eliminarUsuario] '
+                    . 'Perfil eliminado, pero falló la limpieza de Auth: '
+                    . $authUserId
+                );
+
+                return Http::json([
+                    'mensaje' => 'El perfil institucional fue eliminado, pero no se pudo eliminar la identidad de autenticación. Se requiere revisión administrativa.',
+                ], 502);
+            }
+        }
+
+        return Http::json([
+            'mensaje' => 'Usuario eliminado correctamente.',
+        ], 200);
+    }
+
     public function listarRoles(array $req): array
     {
         if ($err = $this->asegurarDb()) return $err;
@@ -1273,6 +1486,180 @@ final class SuperadminController extends BaseController
             'mensaje' => 'Período académico guardado.',
             'periodo' => $res['data'],
         ], 201);
+    }
+
+    public function actualizarPeriodo(array $req): array
+    {
+        if ($err = $this->asegurarDb()) return $err;
+        if ($err = $this->asegurarClaveAdministrativa()) return $err;
+
+        $id = $this->enteroPositivo($req['params']['id'] ?? null);
+        $body = $req['body'] ?? [];
+
+        if (
+            $id === null
+            || !is_array($body)
+            || $body === []
+        ) {
+            return Http::json([
+                'mensaje' => 'El identificador y los datos del período son obligatorios.',
+            ], 400);
+        }
+
+        $permitidos = [
+            'nombre_periodo',
+            'fecha_inicio',
+            'fecha_fin',
+            'estado',
+        ];
+
+        if (array_diff(array_keys($body), $permitidos) !== []) {
+            return Http::json([
+                'mensaje' => 'La petición contiene campos no permitidos.',
+            ], 400);
+        }
+
+        $actual = $this->supabase->selectPrivileged(
+            'periodos_academicos',
+            'id_periodo,nombre_periodo,fecha_inicio,fecha_fin,estado',
+            ['id_periodo' => 'eq.' . $id],
+            ['maybeSingle' => true]
+        );
+
+        if (($actual['error'] ?? null) !== null) {
+            return $this->logAndRespondError(
+                'SuperadminController::actualizarPeriodo',
+                (string) $actual['error'],
+                'No se pudo consultar el período académico.',
+                500
+            );
+        }
+
+        if (!is_array($actual['data'])) {
+            return Http::json([
+                'mensaje' => 'No se encontró el período académico solicitado.',
+            ], 404);
+        }
+
+        $registro = $actual['data'];
+
+        $nombre = array_key_exists('nombre_periodo', $body)
+            ? trim((string) $body['nombre_periodo'])
+            : trim((string) ($registro['nombre_periodo'] ?? ''));
+
+        $inicio = array_key_exists('fecha_inicio', $body)
+            ? trim((string) $body['fecha_inicio'])
+            : trim((string) ($registro['fecha_inicio'] ?? ''));
+
+        $fin = array_key_exists('fecha_fin', $body)
+            ? trim((string) $body['fecha_fin'])
+            : trim((string) ($registro['fecha_fin'] ?? ''));
+
+        if (array_key_exists('estado', $body)) {
+            $estado = $this->estadoBooleano($body['estado']);
+
+            if ($estado === null) {
+                return Http::json([
+                    'mensaje' => 'El estado del período no es válido.',
+                ], 400);
+            }
+        } else {
+            $estado = $this->estadoBooleano($registro['estado'] ?? null);
+
+            if ($estado === null) {
+                return Http::json([
+                    'mensaje' => 'El estado almacenado del período no es válido.',
+                ], 409);
+            }
+        }
+
+        if (
+            !$this->validarTexto($nombre)
+            || !$this->fechaValida($inicio)
+            || !$this->fechaValida($fin)
+            || $fin <= $inicio
+        ) {
+            return Http::json([
+                'mensaje' => 'Completa un nombre y un rango correcto de fechas; la fecha final debe ser posterior a la inicial.',
+            ], 400);
+        }
+
+        $campos = [];
+
+        if (array_key_exists('nombre_periodo', $body)) {
+            $campos['nombre_periodo'] = $nombre;
+        }
+
+        if (array_key_exists('fecha_inicio', $body)) {
+            $campos['fecha_inicio'] = $inicio;
+        }
+
+        if (array_key_exists('fecha_fin', $body)) {
+            $campos['fecha_fin'] = $fin;
+        }
+
+        if (array_key_exists('estado', $body)) {
+            $campos['estado'] = $estado;
+        }
+
+        $res = $this->supabase->updatePrivileged(
+            'periodos_academicos',
+            $campos,
+            ['id_periodo' => 'eq.' . $id],
+            true
+        );
+
+        if ($res['error'] !== null) {
+            if ($this->codigoDuplicado($res['error'])) {
+                return Http::json([
+                    'mensaje' => 'Ya existe un período académico con ese nombre.',
+                ], 409);
+            }
+
+            return $this->logAndRespondError(
+                'SuperadminController::actualizarPeriodo',
+                (string) $res['error'],
+                'No se pudo actualizar el período académico.',
+                400
+            );
+        }
+
+        if (!is_array($res['data']) || $res['data'] === []) {
+            return Http::json([
+                'mensaje' => 'No se encontró el período académico solicitado.',
+            ], 404);
+        }
+
+        return Http::json([
+            'mensaje' => 'Período académico actualizado correctamente.',
+            'periodo' => $res['data'],
+        ], 200);
+    }
+
+    public function listarGaleria(array $req): array
+    {
+        if ($err = $this->asegurarDb()) return $err;
+        if ($err = $this->asegurarClaveAdministrativa()) return $err;
+
+        $res = $this->supabase->selectPrivileged(
+            'galeria',
+            'id_foto,titulo,descripcion,fecha_publicacion,estado',
+            [],
+            ['order' => 'id_foto.desc', 'limit' => 200]
+        );
+
+        if ($res['error'] !== null) {
+            return $this->logAndRespondError(
+                'SuperadminController::listarGaleria',
+                $res['error'],
+                'No se pudo consultar la galería.',
+                500
+            );
+        }
+
+        return Http::json([
+            'fotos' => $res['data'] ?? [],
+        ], 200);
     }
 
     public function guardarFotoGaleria(array $req): array

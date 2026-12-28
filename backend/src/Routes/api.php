@@ -111,6 +111,32 @@ function registrarRutasApi(Router $router, ?SupabaseClient $supabase): void
         )
     );
 
+    $router->put(
+        '/api/superadmin/usuarios/:id/password',
+        [$superadmin, 'restablecerPasswordUsuario'],
+        array_merge(
+            $mwSuperadmin,
+            $auditar(
+                'RESTABLECER_PASSWORD_USUARIO',
+                fn (array $r) => 'Restablecimiento de contraseña del usuario #' .
+                    ($r['params']['id'] ?? '')
+            )
+        )
+    );
+
+    $router->delete(
+        '/api/superadmin/usuarios/:id',
+        [$superadmin, 'eliminarUsuario'],
+        array_merge(
+            $mwSuperadmin,
+            $auditar(
+                'ELIMINAR_USUARIO',
+                fn (array $r) => 'Eliminación de usuario #' .
+                    ($r['params']['id'] ?? '')
+            )
+        )
+    );
+
     $router->get(
         '/api/superadmin/roles',
         [$superadmin, 'listarRoles'],
@@ -168,6 +194,19 @@ function registrarRutasApi(Router $router, ?SupabaseClient $supabase): void
         )
     );
 
+    $router->put(
+        '/api/superadmin/periodos/:id',
+        [$superadmin, 'actualizarPeriodo'],
+        array_merge(
+            $mwSuperadmin,
+            $auditar(
+                'ACTUALIZAR_PERIODO',
+                fn (array $r) => 'Actualización de período #' .
+                    ($r['params']['id'] ?? '')
+            )
+        )
+    );
+
     // -----------------------------------------------------
     // GALERÍA INSTITUCIONAL
     // -----------------------------------------------------
@@ -181,13 +220,19 @@ function registrarRutasApi(Router $router, ?SupabaseClient $supabase): void
     // descripcion Opcional.
     // estado       Opcional.
     // id_foto      Opcional para reemplazar una fotografía.
-    // archivo      Archivo de imagen.
+    // imagen       Archivo de imagen.
     //
     // Formatos permitidos: JPEG, PNG y WebP.
     //
     // El controlador debe validar el archivo, subirlo al
     // bucket privado y guardar su ruta interna en galeria.
     // No se deben almacenar URL externas.
+
+    $router->get(
+        '/api/superadmin/galeria',
+        [$superadmin, 'listarGaleria'],
+        $mwSuperadmin
+    );
 
     $router->post(
         '/api/superadmin/galeria',
@@ -592,6 +637,25 @@ function registrarRutasApi(Router $router, ?SupabaseClient $supabase): void
         )
     );
 
+    $router->put(
+        '/api/secretaria/representantes/:id',
+        [$secretaria, 'actualizarRepresentante'],
+        array_merge(
+            $mwSecretaria,
+            $auditar(
+                'ACTUALIZAR_REPRESENTANTE',
+                fn (array $r) => 'Actualización de representante #' .
+                    ($r['params']['id'] ?? '')
+            )
+        )
+    );
+
+    $router->get(
+        '/api/secretaria/estudiante-representante',
+        [$secretaria, 'listarVinculosRepresentantes'],
+        $mwSecretaria
+    );
+
     $router->post(
         '/api/secretaria/estudiante-representante',
         [$secretaria, 'vincularRepresentante'],
@@ -603,6 +667,21 @@ function registrarRutasApi(Router $router, ?SupabaseClient $supabase): void
                     ($r['body']['id_estudiante'] ?? '') .
                     ' con representante #' .
                     ($r['body']['id_representante'] ?? '')
+            )
+        )
+    );
+
+    $router->delete(
+        '/api/secretaria/estudiante-representante/:idEstudiante/:idRepresentante',
+        [$secretaria, 'desvincularRepresentante'],
+        array_merge(
+            $mwSecretaria,
+            $auditar(
+                'DESVINCULAR_REPRESENTANTE',
+                fn (array $r) => 'Desvinculación estudiante #' .
+                    ($r['params']['idEstudiante'] ?? '') .
+                    ' con representante #' .
+                    ($r['params']['idRepresentante'] ?? '')
             )
         )
     );
@@ -740,6 +819,45 @@ function registrarRutasApi(Router $router, ?SupabaseClient $supabase): void
         '/api/secretaria/horarios',
         [$secretaria, 'listarHorarios'],
         $mwSecretaria
+    );
+
+    $router->post(
+        '/api/secretaria/horarios',
+        [$horario, 'crearHorario'],
+        array_merge(
+            $mwSecretaria,
+            $auditar(
+                'CREAR_HORARIO_SECRETARIA',
+                fn (array $r) => 'Horario para asignación #' .
+                    ($r['body']['id_asignacion'] ?? '')
+            )
+        )
+    );
+
+    $router->put(
+        '/api/secretaria/horarios/:id',
+        [$horario, 'actualizarHorario'],
+        array_merge(
+            $mwSecretaria,
+            $auditar(
+                'ACTUALIZAR_HORARIO_SECRETARIA',
+                fn (array $r) => 'Actualización de horario #' .
+                    ($r['params']['id'] ?? '')
+            )
+        )
+    );
+
+    $router->patch(
+        '/api/secretaria/horarios/:id/estado',
+        [$horario, 'cambiarEstadoHorario'],
+        array_merge(
+            $mwSecretaria,
+            $auditar(
+                'CAMBIAR_ESTADO_HORARIO_SECRETARIA',
+                fn (array $r) => 'Cambio de estado de horario #' .
+                    ($r['params']['id'] ?? '')
+            )
+        )
     );
 
     $router->get(

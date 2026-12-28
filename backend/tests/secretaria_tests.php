@@ -1016,6 +1016,203 @@ if (
             ];
         }
 
+        /*
+         * ---------------------------------------------------------
+         * REPRESENTANTES: ACTUALIZACIÓN
+         * ---------------------------------------------------------
+         */
+
+        if (
+            $method === 'PATCH'
+            && str_ends_with($path, '/representantes')
+        ) {
+            if (!empty($escenario['actualizar_representante_error'])) {
+                return [
+                    'data' => null,
+                    'error' => 'Error simulado actualizando representante.',
+                    'status' => 500,
+                ];
+            }
+
+            if (!empty($escenario['actualizar_representante_empty'])) {
+                return [
+                    'data' => [],
+                    'error' => null,
+                    'status' => 200,
+                ];
+            }
+
+            $datos = json_decode($body ?? '{}', true);
+
+            return [
+                'data' => [array_merge([
+                    'id_representante' => 4,
+                    'id_usuario' => 20,
+                    'cedula' => '12345678',
+                    'nombres' => 'Ana',
+                    'apellidos' => 'Perez',
+                    'telefono' => '04141234567',
+                    'direccion' => 'Direccion',
+                ], is_array($datos) ? $datos : [])],
+                'error' => null,
+                'status' => 200,
+            ];
+        }
+
+        /*
+         * ---------------------------------------------------------
+         * VÍNCULOS ESTUDIANTE-REPRESENTANTE: LISTADO Y DESVINCULACIÓN
+         * ---------------------------------------------------------
+         */
+
+        if (
+            $method === 'GET'
+            && str_ends_with($path, '/estudiante_representante')
+        ) {
+            $esConsultaVinculo = isset($query['id_estudiante'])
+                || isset($query['id_representante']);
+
+            if ($esConsultaVinculo) {
+                if (!empty($escenario['desvincular_select_error'])) {
+                    return [
+                        'data' => null,
+                        'error' => 'Error simulado comprobando vínculo.',
+                        'status' => 500,
+                    ];
+                }
+
+                if (!empty($escenario['desvincular_inexistente'])) {
+                    return [
+                        'data' => [],
+                        'error' => null,
+                        'status' => 200,
+                    ];
+                }
+
+                return [
+                    'data' => [[
+                        'id_representante_estudiante' => 100,
+                    ]],
+                    'error' => null,
+                    'status' => 200,
+                ];
+            }
+
+            if (!empty($escenario['vinculos_listar_error'])) {
+                return [
+                    'data' => null,
+                    'error' => 'Error simulado consultando vínculos.',
+                    'status' => 500,
+                ];
+            }
+
+            return [
+                'data' => $escenario['vinculos_lista'] ?? [[
+                    'id_representante_estudiante' => 100,
+                    'id_estudiante' => 7,
+                    'id_representante' => 4,
+                    'parentesco' => 'Madre',
+                    'es_principal' => true,
+                ]],
+                'error' => null,
+                'status' => 200,
+            ];
+        }
+
+        if (
+            $method === 'DELETE'
+            && str_ends_with($path, '/estudiante_representante')
+        ) {
+            if (!empty($escenario['desvincular_delete_error'])) {
+                return [
+                    'data' => null,
+                    'error' => 'Error simulado eliminando vínculo.',
+                    'status' => 500,
+                ];
+            }
+
+            return [
+                'data' => [],
+                'error' => null,
+                'status' => 200,
+            ];
+        }
+
+        /*
+         * ---------------------------------------------------------
+         * HORARIOS: TABLAS AUXILIARES DEL LISTADO
+         * ---------------------------------------------------------
+         */
+
+        $tablasHorario = [
+            'horarios' => [[
+                'id_horario' => 1,
+                'id_asignacion' => 10,
+                'id_aula' => 1,
+                'id_turno' => 1,
+                'dia_semana' => 'LUNES',
+                'hora_inicio' => '07:00:00',
+                'hora_fin' => '08:00:00',
+                'estado' => true,
+            ]],
+            'asignaciones_docentes' => [[
+                'id_asignacion' => 10,
+                'id_docente' => 3,
+                'id_asignatura' => 2,
+                'id_seccion' => 5,
+                'id_periodo' => 2026,
+                'estado' => true,
+            ]],
+            'docentes' => [[
+                'id_docente' => 3,
+                'nombres' => 'Luis',
+                'apellidos' => 'Gomez',
+                'estado' => true,
+            ]],
+            'asignaturas' => [[
+                'id_asignatura' => 2,
+                'nombre_asignatura' => 'Matematica',
+                'estado' => true,
+            ]],
+            'aulas' => [[
+                'id_aula' => 1,
+                'nombre_aula' => 'Aula 1',
+                'estado' => true,
+            ]],
+            'turnos' => [[
+                'id_turno' => 1,
+                'nombre_turno' => 'Manana',
+                'hora_inicio' => '07:00:00',
+                'hora_fin' => '12:00:00',
+                'estado' => true,
+            ]],
+        ];
+
+        if ($method === 'GET') {
+            foreach ($tablasHorario as $tabla => $filas) {
+                if (!str_ends_with($path, '/' . $tabla)) {
+                    continue;
+                }
+
+                if (
+                    !empty($escenario['horarios_error'])
+                    || ($escenario['horarios_error_tabla'] ?? null) === $tabla
+                ) {
+                    return [
+                        'data' => null,
+                        'error' => 'Error simulado consultando ' . $tabla . '.',
+                        'status' => 500,
+                    ];
+                }
+
+                return [
+                    'data' => $filas,
+                    'error' => null,
+                    'status' => 200,
+                ];
+            }
+        }
+
         return [
             'data' => [],
             'error' => null,
@@ -1322,6 +1519,98 @@ function ejecutarActualizacionInscripcionSecretaria(
             'id' => $id,
         ],
         'body' => $body,
+        'files' => [],
+    ]);
+
+    return [
+        'respuesta' => $respuesta,
+        'solicitudes' => $entorno['solicitudes'],
+    ];
+}
+
+/**
+ * Ejecuta la actualización de un representante.
+ */
+function ejecutarActualizarRepresentanteSecretaria(
+    array $escenario = [],
+    array $body = [],
+    mixed $id = 4
+): array {
+    $entorno = crearEntornoSecretaria($escenario);
+
+    if ($body === []) {
+        $body = [
+            'nombres' => 'Ana Maria',
+            'telefono' => '04149999999',
+        ];
+    }
+
+    $respuesta = $entorno['controller']->actualizarRepresentante([
+        'params' => ['id' => $id],
+        'body' => $body,
+        'files' => [],
+    ]);
+
+    return [
+        'respuesta' => $respuesta,
+        'solicitudes' => $entorno['solicitudes'],
+    ];
+}
+
+/**
+ * Ejecuta el listado de vínculos estudiante-representante.
+ */
+function ejecutarListarVinculosSecretaria(array $escenario = []): array
+{
+    $entorno = crearEntornoSecretaria($escenario);
+
+    $respuesta = $entorno['controller']->listarVinculosRepresentantes([
+        'params' => [],
+        'body' => [],
+        'files' => [],
+    ]);
+
+    return [
+        'respuesta' => $respuesta,
+        'solicitudes' => $entorno['solicitudes'],
+    ];
+}
+
+/**
+ * Ejecuta la desvinculación de un representante.
+ */
+function ejecutarDesvincularRepresentanteSecretaria(
+    array $escenario = [],
+    mixed $idEstudiante = 7,
+    mixed $idRepresentante = 4
+): array {
+    $entorno = crearEntornoSecretaria($escenario);
+
+    $respuesta = $entorno['controller']->desvincularRepresentante([
+        'params' => [
+            'idEstudiante' => $idEstudiante,
+            'idRepresentante' => $idRepresentante,
+        ],
+        'body' => [],
+        'files' => [],
+    ]);
+
+    return [
+        'respuesta' => $respuesta,
+        'solicitudes' => $entorno['solicitudes'],
+    ];
+}
+
+/**
+ * Ejecuta el listado de horarios y sus catálogos.
+ */
+function ejecutarListarHorariosSecretaria(array $escenario = []): array
+{
+    $entorno = crearEntornoSecretaria($escenario);
+
+    $respuesta = $entorno['controller']->listarHorarios([
+        'params' => [],
+        'body' => [],
         'files' => [],
     ]);
 
@@ -3507,6 +3796,312 @@ try {
         '87. Conserva el error 502 y registra el fallo si no puede eliminar la identidad Auth.'
     );
 
+    echo "\n--- Representantes: edición y desvinculación ---\n";
+
+    // 88. Actualización válida de representante.
+    $resultado = ejecutarActualizarRepresentanteSecretaria();
+
+    $payloadRepresentante = cuerpoSolicitudSecretaria(
+        $resultado['solicitudes'],
+        'PATCH',
+        '/representantes'
+    );
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 200
+        && is_array($payloadRepresentante)
+        && ($payloadRepresentante['nombres'] ?? '') === 'Ana Maria'
+        && ($payloadRepresentante['telefono'] ?? '') === '04149999999'
+        && !array_key_exists('correo', $payloadRepresentante),
+        '88. Actualiza nombres y teléfono del representante sin tocar el correo.'
+    );
+
+    // 89. ID inválido.
+    $resultado = ejecutarActualizarRepresentanteSecretaria([], [
+        'nombres' => 'Ana Maria',
+    ], 0);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 400
+        && $resultado['solicitudes'] === [],
+        '89. Rechaza actualizar un representante con ID inválido sin consultar la base.'
+    );
+
+    // 90. Cuerpo vacío rechazado.
+    $entorno = crearEntornoSecretaria();
+    $respuestaVacia = $entorno['controller']->actualizarRepresentante([
+        'params' => ['id' => 4],
+        'body' => [],
+        'files' => [],
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($respuestaVacia) === 400
+        && $entorno['solicitudes'] === [],
+        '90. Rechaza una actualización de representante sin datos.'
+    );
+
+    // 91. No permite editar el correo.
+    $resultado = ejecutarActualizarRepresentanteSecretaria([], [
+        'correo' => 'otro@example.com',
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 400
+        && $resultado['solicitudes'] === [],
+        '91. Bloquea la edición del correo del representante.'
+    );
+
+    // 92. Solo valores nulos.
+    $resultado = ejecutarActualizarRepresentanteSecretaria([], [
+        'nombres' => null,
+        'telefono' => null,
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 400
+        && $resultado['solicitudes'] === [],
+        '92. Rechaza actualizaciones de representante con todos los campos nulos.'
+    );
+
+    // 93. Nombre obligatorio vacío.
+    $resultado = ejecutarActualizarRepresentanteSecretaria([], [
+        'nombres' => '   ',
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 400
+        && $resultado['solicitudes'] === [],
+        '93. Rechaza nombres vacíos al actualizar un representante.'
+    );
+
+    // 94. Cédula negativa.
+    $resultado = ejecutarActualizarRepresentanteSecretaria([], [
+        'cedula' => '-12345678',
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 400
+        && $resultado['solicitudes'] === [],
+        '94. Rechaza cédulas negativas al actualizar un representante.'
+    );
+
+    // 95. Error de base de datos al actualizar.
+    $resultado = ejecutarActualizarRepresentanteSecretaria([
+        'actualizar_representante_error' => true,
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 400,
+        '95. Informa el error cuando falla la actualización del representante.'
+    );
+
+    // 96. Representante inexistente.
+    $resultado = ejecutarActualizarRepresentanteSecretaria([
+        'actualizar_representante_empty' => true,
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 404,
+        '96. Devuelve 404 al actualizar un representante inexistente.'
+    );
+
+    // 97. Listado de vínculos.
+    $resultado = ejecutarListarVinculosSecretaria();
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 200
+        && count($resultado['respuesta']['body']['vinculos'] ?? []) === 1
+        && ($resultado['solicitudes'][0]['method'] ?? '') === 'GET'
+        && str_ends_with(
+            (string) ($resultado['solicitudes'][0]['path'] ?? ''),
+            '/estudiante_representante'
+        ),
+        '97. Lista los vínculos estudiante-representante.'
+    );
+
+    // 98. Error al listar vínculos.
+    $resultado = ejecutarListarVinculosSecretaria([
+        'vinculos_listar_error' => true,
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 500,
+        '98. Informa el error cuando no se pueden listar los vínculos.'
+    );
+
+    // 99. Desvinculación válida.
+    $resultado = ejecutarDesvincularRepresentanteSecretaria();
+
+    $consultaVinculo = null;
+    $eliminacionVinculo = null;
+
+    foreach ($resultado['solicitudes'] as $solicitud) {
+        if (
+            ($solicitud['method'] ?? '') === 'GET'
+            && str_ends_with((string) ($solicitud['path'] ?? ''), '/estudiante_representante')
+        ) {
+            $consultaVinculo = $solicitud;
+        }
+
+        if (
+            ($solicitud['method'] ?? '') === 'DELETE'
+            && str_ends_with((string) ($solicitud['path'] ?? ''), '/estudiante_representante')
+        ) {
+            $eliminacionVinculo = $solicitud;
+        }
+    }
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 200
+        && is_array($consultaVinculo)
+        && ($consultaVinculo['query']['id_estudiante'] ?? null) === 'eq.7'
+        && ($consultaVinculo['query']['id_representante'] ?? null) === 'eq.4'
+        && is_array($eliminacionVinculo)
+        && ($eliminacionVinculo['query']['id_estudiante'] ?? null) === 'eq.7'
+        && ($eliminacionVinculo['query']['id_representante'] ?? null) === 'eq.4',
+        '99. Desvincula un representante tras comprobar el vínculo exacto.'
+    );
+
+    // 100. Parámetros inválidos.
+    $resultado = ejecutarDesvincularRepresentanteSecretaria([], 0, 4);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 400
+        && $resultado['solicitudes'] === [],
+        '100. Rechaza la desvinculación con identificadores inválidos.'
+    );
+
+    // 101. Error al comprobar el vínculo.
+    $resultado = ejecutarDesvincularRepresentanteSecretaria([
+        'desvincular_select_error' => true,
+    ]);
+
+    $eliminaciones = array_values(array_filter(
+        $resultado['solicitudes'],
+        static fn (array $s): bool =>
+            ($s['method'] ?? '') === 'DELETE'
+            && str_ends_with((string) ($s['path'] ?? ''), '/estudiante_representante')
+    ));
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 500
+        && count($eliminaciones) === 0,
+        '101. No desvincula si falla la comprobación previa del vínculo.'
+    );
+
+    // 102. Vínculo inexistente.
+    $resultado = ejecutarDesvincularRepresentanteSecretaria([
+        'desvincular_inexistente' => true,
+    ]);
+
+    $eliminaciones = array_values(array_filter(
+        $resultado['solicitudes'],
+        static fn (array $s): bool =>
+            ($s['method'] ?? '') === 'DELETE'
+            && str_ends_with((string) ($s['path'] ?? ''), '/estudiante_representante')
+    ));
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 404
+        && count($eliminaciones) === 0,
+        '102. Devuelve 404 y no elimina cuando el vínculo no existe.'
+    );
+
+    // 103. Error al eliminar el vínculo.
+    $resultado = ejecutarDesvincularRepresentanteSecretaria([
+        'desvincular_delete_error' => true,
+    ]);
+
+    $eliminaciones = array_values(array_filter(
+        $resultado['solicitudes'],
+        static fn (array $s): bool =>
+            ($s['method'] ?? '') === 'DELETE'
+            && str_ends_with((string) ($s['path'] ?? ''), '/estudiante_representante')
+    ));
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 400
+        && count($eliminaciones) === 1,
+        '103. Informa el error cuando falla la eliminación del vínculo.'
+    );
+
+    echo "\n--- Horarios de Secretaría ---\n";
+
+    // 104. Listado ampliado de horarios.
+    $resultado = ejecutarListarHorariosSecretaria();
+
+    $respuestaHorarios = $resultado['respuesta']['body'] ?? [];
+    $tablasConsultadas = array_map(
+        static fn (array $s): string => (string) (
+            $s['path'] ?? ''
+        ),
+        array_values(array_filter(
+            $resultado['solicitudes'],
+            static fn (array $s): bool => ($s['method'] ?? '') === 'GET'
+        ))
+    );
+
+    $todasLasTablas = true;
+
+    foreach (
+        [
+            '/secciones',
+            '/grados',
+            '/aulas',
+            '/turnos',
+            '/horarios',
+            '/asignaciones_docentes',
+            '/docentes',
+            '/asignaturas',
+        ] as $tabla
+    ) {
+        $encontrada = false;
+
+        foreach ($tablasConsultadas as $ruta) {
+            if (str_ends_with($ruta, $tabla)) {
+                $encontrada = true;
+                break;
+            }
+        }
+
+        if (!$encontrada) {
+            $todasLasTablas = false;
+            break;
+        }
+    }
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 200
+        && $todasLasTablas
+        && count($respuestaHorarios['horarios'] ?? []) === 1
+        && count($respuestaHorarios['asignaciones'] ?? []) === 1
+        && count($respuestaHorarios['docentes'] ?? []) === 1
+        && count($respuestaHorarios['asignaturas'] ?? []) === 1
+        && count($respuestaHorarios['aulas'] ?? []) === 1
+        && count($respuestaHorarios['turnos'] ?? []) === 1,
+        '104. El listado de horarios incluye catálogos, asignaciones y horarios.'
+    );
+
+    // 105. Error al consultar horarios.
+    $resultado = ejecutarListarHorariosSecretaria([
+        'horarios_error_tabla' => 'horarios',
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 500,
+        '105. Informa el error cuando falla la consulta de horarios.'
+    );
+
+    // 106. Error al consultar docentes.
+    $resultado = ejecutarListarHorariosSecretaria([
+        'horarios_error_tabla' => 'docentes',
+    ]);
+
+    verificarSecretaria(
+        estadoRespuestaSecretaria($resultado['respuesta']) === 500,
+        '106. Informa el error cuando falla un catálogo del listado de horarios.'
+    );
 
 } catch (Throwable $e) {
 
