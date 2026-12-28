@@ -15,7 +15,7 @@ Archivos relacionados:
 
 ## Flujo de operaciones
 
-1. **Subida o reemplazo** (`POST/PUT /api/secretaria/inscripciones/:id/recaudos/:idRecaudo/archivo`):
+1. **Subida o reemplazo** (`POST /api/secretaria/inscripciones/:id/recaudos/:idRecaudo/archivo`, `multipart/form-data` con campo `archivo`; PDF, JPEG o PNG de hasta 15 MB):
    - Se carga el archivo nuevo en Storage usando el JWT del usuario.
    - Se actualiza la referencia en `inscripcion_documentos`.
    - Si falla la actualización, se intenta revertir el archivo nuevo; si la
@@ -30,6 +30,10 @@ Archivos relacionados:
      `pendiente_reintento: true`.
    - Si la eliminación posterior es exitosa, cualquier entrada previa de esa
      ruta se retira de la cola.
+
+3. **Consulta y descarga**:
+   - `GET /api/secretaria/inscripciones/:id/recaudos` lista los recaudos de la inscripción.
+   - `GET /api/archivos/recaudos/:idRecaudo/descarga` devuelve una URL firmada temporal (`archivo.url`) solo si el usuario puede ver el recaudo.
 
 ## Cola de pendientes
 
