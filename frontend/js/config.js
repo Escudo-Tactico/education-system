@@ -22,10 +22,8 @@ const APP_CONFIG = Object.freeze({
   }),
 
   ESTADOS_INSCRIPCION: Object.freeze({
-    PENDIENTE: 'pendiente',
-    EN_REVISION: 'en_revision',
-    APROBADA: 'aprobada',
-    RECHAZADA: 'rechazada'
+    ACTIVA: 'ACTIVA',
+    INACTIVA: 'INACTIVA'
   }),
 
   // Tablas y columnas exactas de Supabase
@@ -79,10 +77,15 @@ const API_CONFIG = Object.freeze({
     directorSolicitudes: '/director/solicitudes',
     directorBitacora: '/director/bitacora',
     estudiantes: '/secretaria/estudiantes',
+    secretariaRepresentantes: '/secretaria/representantes',
+    secretariaVinculos: '/secretaria/estudiante-representante',
     secciones: '/secretaria/secciones',
     inscripciones: '/secretaria/inscripciones',
+    archivosRecaudos: '/archivos/recaudos',
     documentos: '/secretaria/documentos',
     secretariaHorarios: '/secretaria/horarios',
+    secretariaStoragePendientes: '/secretaria/storage/pendientes',
+    secretariaStorageReintentar: '/secretaria/storage/pendientes/reintentar',
     secretariaReportes: '/secretaria/reportes',
     docenteHorarios: '/docente/horarios',
     docenteCalificaciones: '/docente/calificaciones',

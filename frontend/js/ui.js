@@ -157,8 +157,9 @@ function traducirErrorConexion(error, mensajePorDefecto) {
 
 async function fetchSeguro(ruta, opciones = {}) {
   const token = localStorage.getItem('mf_token') || '';
+  const esFormData = typeof FormData !== 'undefined' && opciones.body instanceof FormData;
   const cabeceras = {
-    'Content-Type': 'application/json',
+    ...(esFormData ? {} : { 'Content-Type': 'application/json' }),
     ...(opciones.headers || {})
   };
   if (token) {
