@@ -162,6 +162,25 @@ function pintarHorariosSecretaria({
   });
 }
 
+function pintarNotificacionesSecretaria(reportes = []) {
+  const normalizadas = (Array.isArray(reportes) ? reportes : []).map((reporte) => ({
+    ...reporte,
+    fecha_notificacion: reporte.fecha_creacion
+      ? String(reporte.fecha_creacion).replace('T', ' ').slice(0, 16)
+      : '—'
+  }));
+
+  pintarTablaSecretaria('tabla-sec-notificaciones', normalizadas, [
+    'id_reporte',
+    'id_estudiante',
+    'id_representante',
+    'titulo',
+    'tipo_reporte',
+    'comentario',
+    'fecha_notificacion'
+  ]);
+}
+
 async function cargarPanelSecretaria() {
   const usuario = typeof obtenerUsuarioActual === 'function' ? obtenerUsuarioActual() : null;
   const nombreSecretaria = usuario
@@ -171,12 +190,13 @@ async function cargarPanelSecretaria() {
   if (bienvenida) bienvenida.textContent = `¡Bienvenido/a, ${nombreSecretaria}!`;
 
   try {
-    const [estRes, secRes, inscRes, docRes, horRes] = await Promise.all([
+    const [estRes, secRes, inscRes, docRes, horRes, repRes] = await Promise.all([
       fetchSeguro(API_CONFIG.endpoints.estudiantes),
       fetchSeguro(API_CONFIG.endpoints.secciones),
       fetchSeguro(API_CONFIG.endpoints.inscripciones),
       fetchSeguro(API_CONFIG.endpoints.documentos),
-      fetchSeguro(API_CONFIG.endpoints.secretariaHorarios)
+      fetchSeguro(API_CONFIG.endpoints.secretariaHorarios),
+      fetchSeguro(API_CONFIG.endpoints.secretariaReportes)
     ]);
 
     pintarTablaSecretaria('tabla-sec-estudiantes', estRes.estudiantes || [], [
@@ -232,6 +252,7 @@ async function cargarPanelSecretaria() {
     ]);
 
     pintarHorariosSecretaria(horRes || {});
+    pintarNotificacionesSecretaria(repRes.reportes || []);
   } catch (error) {
     mostrarToast(traducirErrorConexion(error), 'error');
   }
@@ -241,6 +262,44 @@ document.addEventListener('DOMContentLoaded', () => {
   inicializarNavegacionVistas('.btn-menu-nav', '.vista-panel');
   iniciarFechaInstitucional();
   document.getElementById('btn-cerrar-sesion')?.addEventListener('click', cerrarSesion);
+
+  const modalesSecretaria = [
+    { boton: 'btn-abrir-estudiante', modal: 'modal-estudiante' },
+    { boton: 'btn-abrir-seccion', modal: 'modal-seccion' },
+    { boton: 'btn-abrir-inscripcion', modal: 'modal-inscripcion' },
+    { boton: 'btn-abrir-documentos', modal: 'modal-documentos' },
+    { boton: 'btn-abrir-reportes', modal: 'modal-reportes' }
+  ];
+
+  const cerrarModalSecretaria = (modal) => {
+    modal.classList.remove('modal-fondo--activo');
+  };
+
+  modalesSecretaria.forEach(({ boton, modal: idModal }) => {
+    const abrir = document.getElementById(boton);
+    const modal = document.getElementById(idModal);
+    if (!abrir || !modal) return;
+
+    abrir.addEventListener('click', () => {
+      modal.classList.add('modal-fondo--activo');
+      modal.querySelector('input, select, textarea, button')?.focus();
+    });
+
+    modal.querySelectorAll('.btn-cerrar-modal').forEach((cerrar) => {
+      cerrar.addEventListener('click', () => cerrarModalSecretaria(modal));
+    });
+
+    modal.addEventListener('click', (event) => {
+      if (event.target === modal) cerrarModalSecretaria(modal);
+    });
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    document.querySelectorAll('.modal-fondo--activo').forEach((modal) => {
+      cerrarModalSecretaria(modal);
+    });
+  });
 
   const vincularFormulario = (idForm, endpoint, obtenerDatos) => {
     document.getElementById(idForm)?.addEventListener('submit', async (e) => {
@@ -252,6 +311,8 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         mostrarToast(res.mensaje, 'exito');
         e.target.reset();
+        const modal = e.target.closest('.modal-fondo');
+        if (modal) cerrarModalSecretaria(modal);
         cargarPanelSecretaria();
       } catch (error) {
         mostrarToast(traducirErrorConexion(error), 'error');
