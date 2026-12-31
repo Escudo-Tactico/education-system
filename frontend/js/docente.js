@@ -142,10 +142,11 @@ async function cargarCalificacionesDocente() {
 
 async function cargarPanelDocente() {
   const usuario = typeof obtenerUsuarioActual === 'function' ? obtenerUsuarioActual() : null;
+  const nombreDocente = usuario ? (usuario.nombre_usuario || usuario.correo || 'Docente') : 'Docente';
   const etiqueta = document.getElementById('docente-usuario-actual');
-  if (etiqueta && usuario) {
-    etiqueta.textContent = `Sesión activa: ${usuario.nombre_usuario || usuario.correo || 'Docente'}`;
-  }
+  if (etiqueta && usuario) etiqueta.textContent = `Sesión activa: ${nombreDocente}`;
+  const bienvenida = document.getElementById('docente-bienvenida-nombre');
+  if (bienvenida) bienvenida.textContent = `¡Bienvenido/a, ${nombreDocente}!`;
 
   try {
     const horRes = await fetchSeguro(API_CONFIG.endpoints.docenteHorarios);
@@ -179,6 +180,9 @@ document.addEventListener('DOMContentLoaded', () => {
   iniciarFechaInstitucional();
   document.getElementById('btn-cerrar-sesion')?.addEventListener('click', cerrarSesion);
   document.getElementById('filtro-seccion-alumnos')?.addEventListener('change', renderizarAlumnosDocente);
+  document.querySelectorAll('[data-ir-vista]').forEach((boton) => {
+    boton.addEventListener('click', () => cambiarVista(boton.dataset.irVista));
+  });
 
   const modalCalificacion = document.getElementById('modal-calificacion-doc');
   const formularioCalificacion = document.getElementById('form-calificacion-doc');
