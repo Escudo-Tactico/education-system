@@ -180,9 +180,6 @@ document.addEventListener('DOMContentLoaded', () => {
   iniciarFechaInstitucional();
   document.getElementById('btn-cerrar-sesion')?.addEventListener('click', cerrarSesion);
   document.getElementById('filtro-seccion-alumnos')?.addEventListener('change', renderizarAlumnosDocente);
-  document.querySelectorAll('[data-ir-vista]').forEach((boton) => {
-    boton.addEventListener('click', () => cambiarVista(boton.dataset.irVista));
-  });
 
   const modalCalificacion = document.getElementById('modal-calificacion-doc');
   const formularioCalificacion = document.getElementById('form-calificacion-doc');

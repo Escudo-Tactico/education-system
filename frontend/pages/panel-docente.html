@@ -33,13 +33,22 @@
       <h2 class="text-lg font-bold text-[#0d47a1]">Escuela Maestro Feliciano Rodríguez — Reporte Docente</h2>
     </div>
 
+    <section id="vista-inicio" class="vista-panel">
+      <article class="bg-white border border-[#d0d7de] rounded-2xl p-10 shadow-sm text-center min-h-72 flex flex-col items-center justify-center">
+        <div class="w-16 h-16 rounded-2xl bg-[#e3f2fd] flex items-center justify-center text-[#0d47a1] text-3xl mb-5">
+          <i class="fa-solid fa-chalkboard-user"></i>
+        </div>
+        <h3 id="docente-bienvenida-nombre" class="text-2xl font-bold text-[#0d47a1]">¡Bienvenido/a!</h3>
+        <p class="text-sm text-[#4a5568] mt-2">Te damos la bienvenida al Panel Docente de la Escuela Maestro Feliciano Rodríguez.</p>
+      </article>
+    </section>
+
     <div class="bg-white border border-[#d0d7de] rounded-2xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-3 no-print">
       <div>
         <h2 class="text-xl font-bold text-[#0d47a1]">Gestión Académica Docente</h2>
         <p id="docente-usuario-actual" class="text-xs text-[#4a5568]">Sesión docente activa</p>
       </div>
       <div class="flex flex-wrap gap-2">
-        <button type="button" class="btn-menu-nav activo" data-vista="inicio"><i class="fa-solid fa-house"></i> Inicio</button>
         <button type="button" class="btn-menu-nav" data-vista="horario"><i class="fa-solid fa-calendar-week"></i> Mi Horario</button>
         <button type="button" class="btn-menu-nav" data-vista="alumnos"><i class="fa-solid fa-users"></i> Lista de Alumnos</button>
         <button type="button" class="btn-menu-nav" data-vista="calificaciones"><i class="fa-solid fa-award"></i> Calificaciones</button>
@@ -47,46 +56,6 @@
         <button type="button" class="btn-menu-nav" data-vista="reportes"><i class="fa-solid fa-file-lines"></i> Reportes a Padres</button>
       </div>
     </div>
-
-    <section id="vista-inicio" class="vista-panel">
-      <article class="bg-white border border-[#d0d7de] rounded-2xl p-6 shadow-sm">
-        <div class="flex items-center gap-4 mb-6">
-          <div class="w-14 h-14 rounded-2xl bg-[#e3f2fd] flex items-center justify-center text-[#0d47a1] text-2xl">
-            <i class="fa-solid fa-chalkboard-user"></i>
-          </div>
-          <div>
-            <h3 id="docente-bienvenida-nombre" class="text-2xl font-bold text-[#0d47a1]">¡Bienvenido/a!</h3>
-            <p class="text-sm text-[#4a5568] mt-1">Este es tu espacio de gestión académica. ¿Qué deseas hacer hoy?</p>
-          </div>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <article class="bg-[#f4f7f9] border border-[#d0d7de] rounded-xl p-4">
-            <i class="fa-solid fa-calendar-week text-xl text-[#1976d2]" aria-hidden="true"></i>
-            <h4 class="font-bold text-[#0d47a1] mt-3">Mi horario</h4>
-            <p class="text-sm text-[#4a5568] mt-1 mb-4">Consulta tus clases y bloques de la semana.</p>
-            <button type="button" class="btn-aceptar" data-ir-vista="horario">Ver horario</button>
-          </article>
-          <article class="bg-[#f4f7f9] border border-[#d0d7de] rounded-xl p-4">
-            <i class="fa-solid fa-users text-xl text-[#1976d2]" aria-hidden="true"></i>
-            <h4 class="font-bold text-[#0d47a1] mt-3">Mis estudiantes</h4>
-            <p class="text-sm text-[#4a5568] mt-1 mb-4">Revisa la lista de estudiantes asignados.</p>
-            <button type="button" class="btn-aceptar" data-ir-vista="alumnos">Ver estudiantes</button>
-          </article>
-          <article class="bg-[#f4f7f9] border border-[#d0d7de] rounded-xl p-4">
-            <i class="fa-solid fa-award text-xl text-[#1976d2]" aria-hidden="true"></i>
-            <h4 class="font-bold text-[#0d47a1] mt-3">Calificaciones</h4>
-            <p class="text-sm text-[#4a5568] mt-1 mb-4">Registra y consulta las notas de tus estudiantes.</p>
-            <button type="button" class="btn-aceptar" data-ir-vista="calificaciones">Ir a calificaciones</button>
-          </article>
-          <article class="bg-[#f4f7f9] border border-[#d0d7de] rounded-xl p-4">
-            <i class="fa-solid fa-file-lines text-xl text-[#1976d2]" aria-hidden="true"></i>
-            <h4 class="font-bold text-[#0d47a1] mt-3">Reportes a padres</h4>
-            <p class="text-sm text-[#4a5568] mt-1 mb-4">Envía y consulta reportes para representantes.</p>
-            <button type="button" class="btn-aceptar" data-ir-vista="reportes">Ir a reportes</button>
-          </article>
-        </div>
-      </article>
-    </section>
 
     <section id="vista-horario" class="vista-panel hidden">
       <article class="bg-white border border-[#d0d7de] rounded-2xl p-6 shadow-sm">
