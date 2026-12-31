@@ -45,6 +45,28 @@ function normalizarFilaInscripcion(fila) {
   };
 }
 
+function normalizarReporteSecretaria(reporte) {
+  const fecha = reporte.fecha_creacion ? new Date(reporte.fecha_creacion) : null;
+  const fechaValida = fecha && Number.isFinite(fecha.getTime());
+  const tipo = String(reporte.tipo_reporte || '').toLowerCase();
+
+  return {
+    ...reporte,
+    fecha_creacion_formateada: fechaValida
+      ? fecha.toLocaleString('es-VE', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit'
+      })
+      : '—',
+    tipo_reporte_formateado: tipo === 'administrativo'
+      ? 'Administrativa'
+      : (reporte.tipo_reporte || '—')
+  };
+}
+
 function sincronizarChecklistConCatalogo(documentosBackend = []) {
   if (!Array.isArray(documentosBackend) || !documentosBackend.length) return;
   const checkboxes = document.querySelectorAll('.chk-recaudo-doc');
@@ -193,6 +215,23 @@ function actualizarResumenSecretaria(estudiantes, secciones, inscripciones) {
     estados[APP_CONFIG.ESTADOS_INSCRIPCION.RECHAZADA].toLocaleString('es-VE');
 }
 
+async function cargarNotificacionesSecretaria() {
+  try {
+    const reporteRes = await fetchSeguro(API_CONFIG.endpoints.secretariaReportes);
+    const reportes = (reporteRes.reportes || []).map(normalizarReporteSecretaria);
+    pintarTablaSecretaria('tabla-sec-reportes', reportes, [
+      'fecha_creacion_formateada',
+      'id_estudiante',
+      'id_representante',
+      'tipo_reporte_formateado',
+      'titulo',
+      'comentario'
+    ]);
+  } catch (error) {
+    mostrarToast(traducirErrorConexion(error), 'error');
+  }
+}
+
 async function cargarPanelSecretaria() {
   try {
     const [estRes, secRes, inscRes, docRes, horRes] = await Promise.all([
@@ -305,6 +344,7 @@ document.addEventListener('DOMContentLoaded', () => {
         e.target.reset();
         e.target.closest('.secretaria-dialog')?.close();
         cargarPanelSecretaria();
+        if (idForm === 'form-reporte-sec') cargarNotificacionesSecretaria();
       } catch (error) {
         mostrarToast(traducirErrorConexion(error), 'error');
       }
@@ -393,4 +433,5 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   cargarPanelSecretaria();
+  cargarNotificacionesSecretaria();
 });
