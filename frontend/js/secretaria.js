@@ -162,6 +162,37 @@ function pintarHorariosSecretaria({
   });
 }
 
+function actualizarResumenSecretaria(estudiantes, secciones, inscripciones) {
+  const estados = {
+    [APP_CONFIG.ESTADOS_INSCRIPCION.PENDIENTE]: 0,
+    [APP_CONFIG.ESTADOS_INSCRIPCION.EN_REVISION]: 0,
+    [APP_CONFIG.ESTADOS_INSCRIPCION.APROBADA]: 0,
+    [APP_CONFIG.ESTADOS_INSCRIPCION.RECHAZADA]: 0
+  };
+
+  inscripciones.forEach((inscripcion) => {
+    const estado = String(inscripcion.estado || '')
+      .trim()
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[\s-]+/g, '_');
+    if (Object.prototype.hasOwnProperty.call(estados, estado)) estados[estado] += 1;
+  });
+
+  document.getElementById('resumen-estudiantes').textContent = estudiantes.length.toLocaleString('es-VE');
+  document.getElementById('resumen-secciones').textContent = secciones.length.toLocaleString('es-VE');
+  document.getElementById('resumen-inscripciones').textContent = inscripciones.length.toLocaleString('es-VE');
+  document.getElementById('estado-inscripcion-pendiente').textContent =
+    estados[APP_CONFIG.ESTADOS_INSCRIPCION.PENDIENTE].toLocaleString('es-VE');
+  document.getElementById('estado-inscripcion-revision').textContent =
+    estados[APP_CONFIG.ESTADOS_INSCRIPCION.EN_REVISION].toLocaleString('es-VE');
+  document.getElementById('estado-inscripcion-aprobada').textContent =
+    estados[APP_CONFIG.ESTADOS_INSCRIPCION.APROBADA].toLocaleString('es-VE');
+  document.getElementById('estado-inscripcion-rechazada').textContent =
+    estados[APP_CONFIG.ESTADOS_INSCRIPCION.RECHAZADA].toLocaleString('es-VE');
+}
+
 async function cargarPanelSecretaria() {
   try {
     const [estRes, secRes, inscRes, docRes, horRes] = await Promise.all([
@@ -172,7 +203,12 @@ async function cargarPanelSecretaria() {
       fetchSeguro(API_CONFIG.endpoints.secretariaHorarios)
     ]);
 
-    pintarTablaSecretaria('tabla-sec-estudiantes', estRes.estudiantes || [], [
+    const estudiantes = estRes.estudiantes || [];
+    const secciones = secRes.secciones || [];
+    const inscripciones = inscRes.inscripciones || [];
+    actualizarResumenSecretaria(estudiantes, secciones, inscripciones);
+
+    pintarTablaSecretaria('tabla-sec-estudiantes', estudiantes, [
       'id_estudiante',
       'cedula_escolar',
       'nombres',
@@ -182,7 +218,7 @@ async function cargarPanelSecretaria() {
 
     renderizarSelectAulasSecretaria(horRes.aulas || []);
 
-    const seccionesNormalizadas = (secRes.secciones || []).map((seccion) => ({
+    const seccionesNormalizadas = secciones.map((seccion) => ({
       ...seccion,
       nombre_aula: (horRes.aulas || []).find((aula) => String(aula.id_aula) === String(seccion.id_aula))?.nombre_aula || '—'
     }));
@@ -195,7 +231,7 @@ async function cargarPanelSecretaria() {
       'estado'
     ]);
 
-    const inscripcionesNormalizadas = (inscRes.inscripciones || []).map(normalizarFilaInscripcion);
+    const inscripcionesNormalizadas = inscripciones.map(normalizarFilaInscripcion);
     pintarTablaSecretaria('tabla-sec-inscripciones', inscripcionesNormalizadas, [
       'id_inscripcion',
       'id_estudiante',
@@ -231,7 +267,12 @@ async function cargarPanelSecretaria() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  inicializarNavegacionVistas('.btn-menu-nav', '.vista-panel');
+  inicializarNavegacionVistas('.secretaria-nav .btn-menu-nav', '.vista-panel');
+  document.querySelectorAll('.secretaria-quick-action, .secretaria-status-link').forEach((boton) => {
+    boton.addEventListener('click', () => {
+      cambiarVista(boton.dataset.vista, '.secretaria-nav .btn-menu-nav', '.vista-panel');
+    });
+  });
   iniciarFechaInstitucional();
   document.getElementById('btn-cerrar-sesion')?.addEventListener('click', cerrarSesion);
 
