@@ -268,9 +268,26 @@ async function cargarPanelSecretaria() {
 
 document.addEventListener('DOMContentLoaded', () => {
   inicializarNavegacionVistas('.secretaria-nav .btn-menu-nav', '.vista-panel');
-  document.querySelectorAll('.secretaria-quick-action, .secretaria-status-link').forEach((boton) => {
+  document.querySelectorAll('.secretaria-quick-action, .secretaria-status-link, [data-dialog]').forEach((boton) => {
     boton.addEventListener('click', () => {
-      cambiarVista(boton.dataset.vista, '.secretaria-nav .btn-menu-nav', '.vista-panel');
+      const destino = boton.dataset.vista;
+      if (destino) {
+        cambiarVista(destino, '.secretaria-nav .btn-menu-nav', '.vista-panel');
+      }
+
+      if (!boton.dataset.dialog) return;
+      const dialogo = document.getElementById(boton.dataset.dialog);
+      if (!dialogo || typeof dialogo.showModal !== 'function') {
+        mostrarToast('No se pudo abrir el formulario solicitado.', 'error');
+        return;
+      }
+      dialogo.showModal();
+    });
+  });
+  document.querySelectorAll('.secretaria-dialog').forEach((dialogo) => {
+    dialogo.querySelector('.secretaria-dialog__close')?.addEventListener('click', () => dialogo.close());
+    dialogo.addEventListener('click', (event) => {
+      if (event.target === dialogo) dialogo.close();
     });
   });
   iniciarFechaInstitucional();
@@ -286,6 +303,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         mostrarToast(res.mensaje, 'exito');
         e.target.reset();
+        e.target.closest('.secretaria-dialog')?.close();
         cargarPanelSecretaria();
       } catch (error) {
         mostrarToast(traducirErrorConexion(error), 'error');
