@@ -180,8 +180,75 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('btn-cerrar-sesion')?.addEventListener('click', cerrarSesion);
   document.getElementById('filtro-seccion-alumnos')?.addEventListener('change', renderizarAlumnosDocente);
 
-  document.getElementById('form-calificacion-doc')?.addEventListener('submit', async (e) => {
+  const modalCalificacion = document.getElementById('modal-calificacion-doc');
+  const formularioCalificacion = document.getElementById('form-calificacion-doc');
+  const botonGuardarCalificacion = document.getElementById('btn-guardar-calificacion');
+  const botonCancelarCalificacion = document.getElementById('btn-cancelar-calificacion');
+  const botonCerrarCalificacion = document.getElementById('btn-cerrar-calificacion');
+  let guardandoCalificacion = false;
+
+  const cerrarModalCalificacion = () => {
+    if (!modalCalificacion || guardandoCalificacion) return;
+    modalCalificacion.classList.remove('modal-fondo--activo');
+    modalCalificacion.hidden = true;
+    formularioCalificacion?.reset();
+  };
+
+  document.getElementById('btn-abrir-calificacion')?.addEventListener('click', () => {
+    if (!modalCalificacion) return;
+    modalCalificacion.hidden = false;
+    modalCalificacion.classList.add('modal-fondo--activo');
+    document.getElementById('doc_id_estudiante')?.focus();
+  });
+  botonCerrarCalificacion?.addEventListener('click', cerrarModalCalificacion);
+  botonCancelarCalificacion?.addEventListener('click', cerrarModalCalificacion);
+  modalCalificacion?.addEventListener('click', (evento) => {
+    if (evento.target === modalCalificacion) cerrarModalCalificacion();
+  });
+  document.addEventListener('keydown', (evento) => {
+    if (evento.key === 'Escape' && modalCalificacion && !modalCalificacion.hidden) cerrarModalCalificacion();
+  });
+
+  const modalReporte = document.getElementById('modal-reporte-doc');
+  const formularioReporte = document.getElementById('form-reporte-doc');
+  const botonEnviarReporte = document.getElementById('btn-enviar-reporte');
+  const botonCancelarReporte = document.getElementById('btn-cancelar-reporte');
+  const botonCerrarReporte = document.getElementById('btn-cerrar-reporte');
+  let guardandoReporte = false;
+
+  const cerrarModalReporte = () => {
+    if (!modalReporte || guardandoReporte) return;
+    modalReporte.classList.remove('modal-fondo--activo');
+    modalReporte.hidden = true;
+    formularioReporte?.reset();
+  };
+
+  document.getElementById('btn-abrir-reporte')?.addEventListener('click', () => {
+    if (!modalReporte) return;
+    modalReporte.hidden = false;
+    modalReporte.classList.add('modal-fondo--activo');
+    document.getElementById('rep_id_estudiante')?.focus();
+  });
+  botonCerrarReporte?.addEventListener('click', cerrarModalReporte);
+  botonCancelarReporte?.addEventListener('click', cerrarModalReporte);
+  modalReporte?.addEventListener('click', (evento) => {
+    if (evento.target === modalReporte) cerrarModalReporte();
+  });
+  document.addEventListener('keydown', (evento) => {
+    if (evento.key === 'Escape' && modalReporte && !modalReporte.hidden) cerrarModalReporte();
+  });
+
+  formularioCalificacion?.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (guardandoCalificacion) return;
+    guardandoCalificacion = true;
+    if (botonGuardarCalificacion) {
+      botonGuardarCalificacion.disabled = true;
+      botonGuardarCalificacion.textContent = 'Guardando...';
+    }
+    if (botonCancelarCalificacion) botonCancelarCalificacion.disabled = true;
+    if (botonCerrarCalificacion) botonCerrarCalificacion.disabled = true;
+
     try {
       const res = await fetchSeguro(API_CONFIG.endpoints.docenteCalificaciones, {
         method: 'POST',
@@ -194,10 +261,19 @@ document.addEventListener('DOMContentLoaded', () => {
         })
       });
       mostrarToast(res.mensaje, 'exito');
-      e.target.reset();
+      guardandoCalificacion = false;
+      cerrarModalCalificacion();
       cargarCalificacionesDocente();
     } catch (error) {
       mostrarToast(traducirErrorConexion(error), 'error');
+    } finally {
+      guardandoCalificacion = false;
+      if (botonGuardarCalificacion) {
+        botonGuardarCalificacion.disabled = false;
+        botonGuardarCalificacion.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Guardar Calificación';
+      }
+      if (botonCancelarCalificacion) botonCancelarCalificacion.disabled = false;
+      if (botonCerrarCalificacion) botonCerrarCalificacion.disabled = false;
     }
   });
 
@@ -220,8 +296,17 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  document.getElementById('form-reporte-doc')?.addEventListener('submit', async (e) => {
+  formularioReporte?.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (guardandoReporte) return;
+    guardandoReporte = true;
+    if (botonEnviarReporte) {
+      botonEnviarReporte.disabled = true;
+      botonEnviarReporte.textContent = 'Enviando...';
+    }
+    if (botonCancelarReporte) botonCancelarReporte.disabled = true;
+    if (botonCerrarReporte) botonCerrarReporte.disabled = true;
+
     try {
       const repId = document.getElementById('rep_id_representante').value;
       const res = await fetchSeguro(API_CONFIG.endpoints.docenteReportes, {
@@ -237,9 +322,18 @@ document.addEventListener('DOMContentLoaded', () => {
       if (res.reporte) estadoDocente.reportes.unshift(res.reporte);
       renderizarReportesDocente();
       mostrarToast(res.mensaje, 'exito');
-      e.target.reset();
+      guardandoReporte = false;
+      cerrarModalReporte();
     } catch (error) {
       mostrarToast(traducirErrorConexion(error), 'error');
+    } finally {
+      guardandoReporte = false;
+      if (botonEnviarReporte) {
+        botonEnviarReporte.disabled = false;
+        botonEnviarReporte.innerHTML = '<i class="fa-solid fa-paper-plane"></i> Enviar Reporte';
+      }
+      if (botonCancelarReporte) botonCancelarReporte.disabled = false;
+      if (botonCerrarReporte) botonCerrarReporte.disabled = false;
     }
   });
 

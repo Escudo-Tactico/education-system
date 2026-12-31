@@ -86,36 +86,10 @@
     </section>
 
     <section id="vista-calificaciones" class="vista-panel hidden grid grid-cols-1 lg:grid-cols-3 gap-6">
-      <article class="bg-white border border-[#d0d7de] rounded-2xl p-6 shadow-sm">
-        <h3 class="text-lg font-bold text-[#0d47a1] mb-4">Registrar Calificación</h3>
-        <form id="form-calificacion-doc" class="space-y-3">
-          <div>
-            <label for="doc_id_estudiante" class="block text-sm font-semibold text-[#0d47a1] mb-1">id_estudiante</label>
-            <input type="number" id="doc_id_estudiante" min="1" step="1" inputmode="numeric" data-nombre-campo="ID Estudiante" class="w-full px-3 py-2 border border-[#d0d7de] rounded-lg" required />
-          </div>
-          <div>
-            <label for="doc_id_asignatura" class="block text-sm font-semibold text-[#0d47a1] mb-1">id_asignatura</label>
-            <input type="number" id="doc_id_asignatura" min="1" step="1" inputmode="numeric" data-nombre-campo="ID Asignatura" class="w-full px-3 py-2 border border-[#d0d7de] rounded-lg" required />
-          </div>
-          <div>
-            <label for="doc_calificacion" class="block text-sm font-semibold text-[#0d47a1] mb-1">calificacion</label>
-            <input type="number" id="doc_calificacion" step="0.01" min="0" max="20" inputmode="decimal" data-nombre-campo="Calificación" class="w-full px-3 py-2 border border-[#d0d7de] rounded-lg" required />
-          </div>
-          <div>
-            <label for="doc_actividad" class="block text-sm font-semibold text-[#0d47a1] mb-1">actividad</label>
-            <input type="text" id="doc_actividad" placeholder="Evaluación escrita" class="w-full px-3 py-2 border border-[#d0d7de] rounded-lg" required />
-          </div>
-          <div>
-            <label for="doc_observacion" class="block text-sm font-semibold text-[#0d47a1] mb-1">observacion</label>
-            <input type="text" id="doc_observacion" class="w-full px-3 py-2 border border-[#d0d7de] rounded-lg" />
-          </div>
-          <button type="submit" class="btn-aceptar w-full"><i class="fa-solid fa-floppy-disk"></i> Guardar Calificación</button>
-        </form>
-      </article>
-
-      <article class="lg:col-span-2 bg-white border border-[#d0d7de] rounded-2xl p-6 shadow-sm">
-        <div class="flex items-center justify-between mb-4">
+      <article class="lg:col-span-3 bg-white border border-[#d0d7de] rounded-2xl p-6 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
           <h3 class="text-lg font-bold text-[#0d47a1]">Calificaciones Registradas</h3>
+          <button type="button" id="btn-abrir-calificacion" class="btn-aceptar"><i class="fa-solid fa-plus"></i> Registrar Calificación</button>
           <button type="button" onclick="window.print()" class="btn-aceptar no-print"><i class="fa-solid fa-print"></i> Imprimir</button>
         </div>
         <div class="overflow-x-auto">
@@ -136,6 +110,41 @@
       </article>
     </section>
 
+    <div id="modal-calificacion-doc" class="modal-fondo" role="dialog" aria-modal="true" aria-labelledby="titulo-modal-calificacion" hidden>
+      <div class="modal-caja anim-entrada">
+        <div class="flex items-center justify-between mb-4">
+          <h3 id="titulo-modal-calificacion" class="text-lg font-bold text-[#0d47a1]">Registrar Calificación</h3>
+          <button type="button" id="btn-cerrar-calificacion" class="text-[#4a5568] hover:text-[#0d47a1] text-2xl leading-none cursor-pointer" aria-label="Cerrar">&times;</button>
+        </div>
+        <form id="form-calificacion-doc" class="space-y-3">
+          <div>
+            <label for="doc_id_estudiante" class="block text-sm font-semibold text-[#0d47a1] mb-1">id_estudiante</label>
+            <input type="number" id="doc_id_estudiante" min="1" step="1" inputmode="numeric" data-nombre-campo="ID Estudiante" class="w-full px-3 py-2 border border-[#d0d7de] rounded-lg" required />
+          </div>
+          <div>
+            <label for="doc_id_asignatura" class="block text-sm font-semibold text-[#0d47a1] mb-1">id_asignatura</label>
+            <input type="number" id="doc_id_asignatura" min="1" step="1" inputmode="numeric" data-nombre-campo="ID Asignatura" class="w-full px-3 py-2 border border-[#d0d7de] rounded-lg" required />
+          </div>
+          <div>
+            <label for="doc_calificacion" class="block text-sm font-semibold text-[#0d47a1] mb-1">calificacion (1-20)</label>
+            <input type="number" id="doc_calificacion" step="0.01" min="1" max="20" inputmode="decimal" data-nombre-campo="Calificación" class="w-full px-3 py-2 border border-[#d0d7de] rounded-lg" required />
+          </div>
+          <div>
+            <label for="doc_actividad" class="block text-sm font-semibold text-[#0d47a1] mb-1">actividad</label>
+            <input type="text" id="doc_actividad" placeholder="Evaluación escrita" class="w-full px-3 py-2 border border-[#d0d7de] rounded-lg" required />
+          </div>
+          <div>
+            <label for="doc_observacion" class="block text-sm font-semibold text-[#0d47a1] mb-1">observacion</label>
+            <input type="text" id="doc_observacion" class="w-full px-3 py-2 border border-[#d0d7de] rounded-lg" />
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" id="btn-cancelar-calificacion" class="btn-cancelar">Cancelar</button>
+            <button type="submit" id="btn-guardar-calificacion" class="btn-aceptar"><i class="fa-solid fa-floppy-disk"></i> Guardar Calificación</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
     <section id="vista-solicitudes" class="vista-panel hidden max-w-xl mx-auto">
       <article class="bg-white border border-[#d0d7de] rounded-2xl p-6 shadow-sm">
         <h3 class="text-lg font-bold text-[#0d47a1] mb-4">Solicitud de Modificación de Nota</h3>
@@ -146,11 +155,11 @@
           </div>
           <div>
             <label for="sol_nota_anterior" class="block text-sm font-semibold text-[#0d47a1] mb-1">nota_anterior</label>
-            <input type="number" id="sol_nota_anterior" step="0.01" min="0" inputmode="decimal" data-nombre-campo="Nota anterior" class="w-full px-3 py-2 border border-[#d0d7de] rounded-lg" />
+            <input type="number" id="sol_nota_anterior" step="0.01" min="1" max="20" inputmode="decimal" data-nombre-campo="Nota anterior" class="w-full px-3 py-2 border border-[#d0d7de] rounded-lg" />
           </div>
           <div>
             <label for="sol_nota_nueva" class="block text-sm font-semibold text-[#0d47a1] mb-1">nota_nueva</label>
-            <input type="number" id="sol_nota_nueva" step="0.01" min="0" max="20" inputmode="decimal" data-nombre-campo="Nota nueva" class="w-full px-3 py-2 border border-[#d0d7de] rounded-lg" required />
+            <input type="number" id="sol_nota_nueva" step="0.01" min="1" max="20" inputmode="decimal" data-nombre-campo="Nota nueva" class="w-full px-3 py-2 border border-[#d0d7de] rounded-lg" required />
           </div>
           <div>
             <label for="sol_motivo" class="block text-sm font-semibold text-[#0d47a1] mb-1">motivo</label>
@@ -161,9 +170,35 @@
       </article>
     </section>
 
-    <section id="vista-reportes" class="vista-panel hidden grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <section id="vista-reportes" class="vista-panel hidden">
       <article class="bg-white border border-[#d0d7de] rounded-2xl p-6 shadow-sm">
-        <h3 class="text-lg font-bold text-[#0d47a1] mb-4">Enviar Reporte al Representante</h3>
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <h3 class="text-lg font-bold text-[#0d47a1]">Reportes Enviados</h3>
+          <button type="button" id="btn-abrir-reporte" class="btn-aceptar"><i class="fa-solid fa-plus"></i> Crear Reporte</button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left border-collapse">
+            <thead class="bg-[#e3f2fd] text-[#0d47a1]">
+              <tr>
+                <th class="p-2.5 border-b">Fecha</th>
+                <th class="p-2.5 border-b">id_estudiante</th>
+                <th class="p-2.5 border-b">titulo</th>
+                <th class="p-2.5 border-b">tipo_reporte</th>
+                <th class="p-2.5 border-b">comentario</th>
+              </tr>
+            </thead>
+            <tbody id="tabla-docente-reportes" class="divide-y divide-[#d0d7de]"></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <div id="modal-reporte-doc" class="modal-fondo" role="dialog" aria-modal="true" aria-labelledby="titulo-modal-reporte" hidden>
+      <div class="modal-caja anim-entrada">
+        <div class="flex items-center justify-between mb-4">
+          <h3 id="titulo-modal-reporte" class="text-lg font-bold text-[#0d47a1]">Enviar Reporte al Representante</h3>
+          <button type="button" id="btn-cerrar-reporte" class="text-[#4a5568] hover:text-[#0d47a1] text-2xl leading-none cursor-pointer" aria-label="Cerrar">&times;</button>
+        </div>
         <form id="form-reporte-doc" class="space-y-3">
           <div>
             <label for="rep_id_estudiante" class="block text-sm font-semibold text-[#0d47a1] mb-1">id_estudiante</label>
@@ -189,28 +224,13 @@
             <label for="rep_comentario" class="block text-sm font-semibold text-[#0d47a1] mb-1">comentario</label>
             <textarea id="rep_comentario" rows="3" class="w-full px-3 py-2 border border-[#d0d7de] rounded-lg" required></textarea>
           </div>
-          <button type="submit" class="btn-aceptar w-full"><i class="fa-solid fa-paper-plane"></i> Enviar Reporte</button>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" id="btn-cancelar-reporte" class="btn-cancelar">Cancelar</button>
+            <button type="submit" id="btn-enviar-reporte" class="btn-aceptar"><i class="fa-solid fa-paper-plane"></i> Enviar Reporte</button>
+          </div>
         </form>
-      </article>
-
-      <article class="lg:col-span-2 bg-white border border-[#d0d7de] rounded-2xl p-6 shadow-sm">
-        <h3 class="text-lg font-bold text-[#0d47a1] mb-4">Reportes Enviados</h3>
-        <div class="overflow-x-auto">
-          <table class="w-full text-sm text-left border-collapse">
-            <thead class="bg-[#e3f2fd] text-[#0d47a1]">
-              <tr>
-                <th class="p-2.5 border-b">Fecha</th>
-                <th class="p-2.5 border-b">id_estudiante</th>
-                <th class="p-2.5 border-b">titulo</th>
-                <th class="p-2.5 border-b">tipo_reporte</th>
-                <th class="p-2.5 border-b">comentario</th>
-              </tr>
-            </thead>
-            <tbody id="tabla-docente-reportes" class="divide-y divide-[#d0d7de]"></tbody>
-          </table>
-        </div>
-      </article>
-    </section>
+      </div>
+    </div>
   </main>
 
   <footer class="bg-white border-t border-[#d0d7de] text-center py-4 text-xs text-[#4a5568] no-print">
