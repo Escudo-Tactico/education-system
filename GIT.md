@@ -181,7 +181,7 @@ Crea un branch
 ```
 Lista los branches
 ```ssh
-	git branch
+	
 ```
 Comando -d elimina el branch y lo une al master
 ```ssh

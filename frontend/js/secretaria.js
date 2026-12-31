@@ -163,6 +163,13 @@ function pintarHorariosSecretaria({
 }
 
 async function cargarPanelSecretaria() {
+  const usuario = typeof obtenerUsuarioActual === 'function' ? obtenerUsuarioActual() : null;
+  const nombreSecretaria = usuario
+    ? (usuario.nombre_usuario || usuario.correo || 'Secretaría')
+    : 'Secretaría';
+  const bienvenida = document.getElementById('secretaria-bienvenida-nombre');
+  if (bienvenida) bienvenida.textContent = `¡Bienvenido/a, ${nombreSecretaria}!`;
+
   try {
     const [estRes, secRes, inscRes, docRes, horRes] = await Promise.all([
       fetchSeguro(API_CONFIG.endpoints.estudiantes),
